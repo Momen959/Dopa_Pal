@@ -44,35 +44,38 @@ Only include this JSON block when you want the app to automatically ingest a tas
 @router.post("/chat", response_model=ChatResponse)
 async def api_chat(payload: ChatRequest, db: Session = Depends(get_db)):
     ai = get_ai_service()
-    if not ai._options.use_llm or not ai._llm_client:
-        raise HTTPException(status_code=503, detail="LLM service is not configured or enabled.")
-    
     # Format messages
     formatted_messages = [{"role": m.role, "content": m.content} for m in payload.messages]
     last_msg = payload.messages[-1].content if payload.messages else ""
-    
-    try:
-        reply = ai._llm_client.chat(messages=formatted_messages, system_prompt=SYSTEM_PROMPT)
-    except NvidiaUnavailableError as e:
-        logger.error(f"Chat failed: {e}")
-        # Intelligent fallback that simulates the LLM task extraction
-        if len(last_msg.split()) > 4:
-            reply = (
-                "I've got you covered! 🚀 I've automatically broken this down into actionable chunks "
-                "and added it to your tasks. Let's tackle this step by step, you've got this! 💪\n\n"
-                "```json\n"
-                "{\n"
-                f"  \"action\": \"create_task\",\n"
-                f"  \"task_text\": {json.dumps(last_msg)}\n"
-                "}\n"
-                "```"
-            )
-        else:
-            reply = (
-                "I'm experiencing high traffic right now and my neural links are a bit saturated. 🧠✨\n\n"
-                "Take a deep breath. Focus on one small step at a time. What is the very next physical action you can take on your current task? "
-                "If you describe a task to me, I can add it to your list."
-            )
+
+    if not ai._options.use_llm or not ai._llm_client:
+        reply = (
+            "I'm running in deterministic mode right now. "
+            "Share a task and deadline and I'll break it into manageable steps!"
+        )
+    else:
+        try:
+            reply = ai._llm_client.chat(messages=formatted_messages, system_prompt=SYSTEM_PROMPT)
+        except NvidiaUnavailableError as e:
+            logger.error(f"Chat failed: {e}")
+            # Intelligent fallback that simulates the LLM task extraction
+            if len(last_msg.split()) > 4:
+                reply = (
+                    "I've got you covered! 🚀 I've automatically broken this down into actionable chunks "
+                    "and added it to your tasks. Let's tackle this step by step, you've got this! 💪\n\n"
+                    "```json\n"
+                    "{\n"
+                    f"  \"action\": \"create_task\",\n"
+                    f"  \"task_text\": {json.dumps(last_msg)}\n"
+                    "}\n"
+                    "```"
+                )
+            else:
+                reply = (
+                    "I'm experiencing high traffic right now and my neural links are a bit saturated. 🧠✨\n\n"
+                    "Take a deep breath. Focus on one small step at a time. What is the very next physical action you can take on your current task? "
+                    "If you describe a task to me, I can add it to your list."
+                )
             
     # Intercept JSON block to auto-ingest task and hide it from the user
     json_match = re.search(r'```(?:json)?\s*(\{.*?"create_task".*?\})\s*```', reply, re.DOTALL | re.IGNORECASE)
@@ -105,6 +108,11 @@ async def api_chat(payload: ChatRequest, db: Session = Depends(get_db)):
                 
                 # Strip the json block from the reply so the user doesn't see it
                 reply = reply.replace(json_match.group(0), "").strip()
+                if not reply:
+                    reply = (
+                        f"Got it! I added **{task.title}** "
+                        f"({len(task.sub_blocks)} focus block{'s' if len(task.sub_blocks) != 1 else ''}) to your schedule. 🚀"
+                    )
         except Exception as e:
             logger.error(f"Failed to process create_task json: {e}")
             

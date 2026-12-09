@@ -412,6 +412,13 @@ def api_get_next_bubble(db: Session = Depends(get_db)):
     state_score = last_log.computed_state_score if last_log else 75.0
 
     scored_blocks = task_service.get_ranked_pending_blocks(db, user.id, state_score)
+    focus_multiplier = focus_mode.focus_mode_service.get_focus_mode_priority_multiplier()
+    if focus_multiplier != 1.0 and scored_blocks:
+        scored_blocks = sorted(
+            [(sb, round(score * focus_multiplier, 4)) for sb, score in scored_blocks],
+            key=lambda item: item[1],
+            reverse=True,
+        )
 
     if not scored_blocks:
         return {
@@ -456,32 +463,66 @@ def api_get_next_bubble(db: Session = Depends(get_db)):
 @router.get("/bubble/summary")
 def api_get_ai_summary(db: Session = Depends(get_db)):
     """
-    Returns an AI-generated motivational summary of remaining tasks.
+    Returns an AI-generated motivational summary of remaining tasks,
+    localized to the user's configured language with deterministic fallback.
     """
     user = get_or_create_default_user(db)
+    lang = (user.language or "en").lower()
+    is_ar = lang.startswith("ar")
+
     pending_tasks = db.query(Task).filter(
         Task.user_id == user.id,
         Task.status == "pending"
-    ).all()
+    ).order_by(Task.pinch_score.desc()).all()
 
     if not pending_tasks:
-        return {"text": "أنت بطل! 🌟 لقد أنهيت كل مهامك لليوم. استرح الآن واستمتع بجرعة الدوبامين! 🧠✨"}
-    
-    task_count = len(pending_tasks)
-    titles = [t.title for t in pending_tasks[:2]]
-    
-    names_str = " و ".join(titles)
-    if task_count > 2:
-        names_str += f" و {task_count - 2} مهام أخرى"
+        return {
+            "text": (
+                "أنت بطل! 🌟 لقد أنهيت كل مهامك لليوم. استرح الآن واستمتع بجرعة الدوبامين! 🧠✨"
+                if is_ar
+                else "All clear! You've finished every pending task. Take a well-earned breather."
+            )
+        }
 
-    messages = [
-        f"أهلاً بك! 🔥 أمامك {task_count} مهام متبقية. أهمها الآن: {names_str}. أنا أثق بقدراتك، لننطلق وندمر هذه المهام! 💪",
-        f"مرحباً يا بطل! 🧠 لديك {task_count} مهام تنتظر إنجازك، مثل {names_str}. كل مهمة تنهيها ستعطيك جرعة رائعة من الدوبامين. ابدأ الآن! 🚀",
-        f"وقت التركيز! ⚡ باقي {task_count} مهام لليوم. ركز على {names_str} وستشعر بإنجاز عظيم. أنا هنا لدعمك! 🎯"
-    ]
-    
-    import random
-    return {"text": random.choice(messages)}
+    task_count = len(pending_tasks)
+    titles = [t.title for t in pending_tasks[:3]]
+
+    ai = task_service.get_ai_service()
+    if ai._options.use_llm and ai._llm_client is not None:
+        try:
+            task_lines = "; ".join(
+                f"{t.title} (~{t.estimated_hours}h)" for t in pending_tasks[:4]
+            )
+            target_lang = "Arabic" if is_ar else "English"
+            prompt = (
+                f"Write 2 concise, warm, neurodivergent-friendly sentences in {target_lang} "
+                f"summarizing {task_count} pending tasks: {task_lines}. "
+                f"Recommend starting with '{titles[0]}' as the easiest first step. "
+                "Do not output JSON or markdown."
+            )
+            summary_text = ai._llm_client.chat(
+                messages=[{"role": "user", "content": prompt}],
+                system_prompt="You are DopaPal, a warm, encouraging ADHD productivity coach.",
+            ).strip()
+            if summary_text:
+                return {"text": summary_text}
+        except Exception as exc:
+            logger.debug("LLM summary fallback engaged: %s", exc)
+
+    if is_ar:
+        names_str = " و ".join(titles[:2])
+        if task_count > 2:
+            names_str += f" و {task_count - 2} مهام أخرى"
+        return {
+            "text": f"وقت التركيز! ⚡ لديك {task_count} مهام متبقية، أهمها الآن: {names_str}. ابدأ بأول خطوة صغيرة وسينطلق الدوبامين! 🎯"
+        }
+
+    names_str = ", ".join(titles[:2])
+    if task_count > 2:
+        names_str += f" (+{task_count - 2} more)"
+    return {
+        "text": f"You have {task_count} pending task{'s' if task_count != 1 else ''}, starting with {names_str}. Pick just the first micro-step and let momentum carry you."
+    }
 
 # ---------- Duration Parser Endpoint ----------
 
@@ -590,7 +631,7 @@ class EnhancedNotificationRequest(BaseModel):
     metadata: Optional[Dict[str, Any]] = Field(None, description="Notification metadata")
 
 @router.post("/notifications/enhanced", response_model=dict)
-def create_enhanced_notification_endpoint(request: EnhancedNotificationRequest, db: Session = Depends(get_db)):
+async def create_enhanced_notification_endpoint(request: EnhancedNotificationRequest, db: Session = Depends(get_db)):
     """
     Create an enhanced notification with audio feedback.
     
@@ -609,7 +650,7 @@ def create_enhanced_notification_endpoint(request: EnhancedNotificationRequest, 
         parsed_actions = [enhanced_notification.NotificationAction(**a) for a in request.actions]
     
     # Create enhanced notification
-    notification = enhanced_notification.create_enhanced_notification(
+    notification = await enhanced_notification.create_enhanced_notification(
         notification_type=request.type,
         title=request.title,
         body=request.body,
@@ -617,7 +658,8 @@ def create_enhanced_notification_endpoint(request: EnhancedNotificationRequest, 
         actions=parsed_actions,
         audio_type=request.audio_type,
         priority=request.priority,
-        metadata=request.metadata
+        metadata=request.metadata,
+        user_id=user.id,
     )
     
     return {

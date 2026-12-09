@@ -72,6 +72,17 @@ def parse_deadline(text: str, reference: datetime | None = None) -> DateParseRes
             matched_text="tonight",
         )
 
+    for pattern, days_offset, label in (
+        (r"(?:بعد\s+(?:بكرة|بكره|غد)|بعده)", 2, "day after tomorrow"),
+        (r"(?:بكرة|بكره|بكرا|غداً|غدا)", 1, "tomorrow"),
+        (r"(?:النهاردة|النهارده|اليوم)", 0, "today"),
+    ):
+        if re.search(pattern, text):
+            target = (reference + timedelta(days=days_offset)).replace(
+                hour=23, minute=59, second=59, microsecond=0,
+            )
+            return DateParseResult(deadline=target, confidence=0.8, matched_text=label)
+
     clause_match = _DEADLINE_CLAUSE_RE.search(text)
     if clause_match:
         clause = clause_match.group("clause").strip()

@@ -165,6 +165,9 @@ export default function Bubble() {
   /* ── Click-through logic ───────────────────────────── */
   useEffect(() => {
     if (!IS_ELECTRON) return;
+    if (view !== 'icon') {
+      window.electronAPI.setIgnoreMouse(false);
+    }
     const handleMouseMove = (e) => {
       // Never interfere while a window drag is in progress
       if (drag.current.on) return;
@@ -184,7 +187,7 @@ export default function Bubble() {
     };
     window.addEventListener('mousemove', handleMouseMove);
     return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, []);
+  }, [view]);
 
   const isDragBlocked = (target) => {
     if (!target || !target.closest) return false;
@@ -235,6 +238,9 @@ export default function Bubble() {
       currentIndex: 0,
       current: null,
       overallSeconds: queue.reduce((sum, item) => sum + item.remaining_seconds, 0),
+      bonusXp: 0,
+      penaltyXp: 0,
+      netXp: 0,
     });
     goTo('play');
   }, [buildPlayQueue, goTo]);
@@ -250,6 +256,9 @@ export default function Bubble() {
         current: queue[0],
         queue,
         overallSeconds: queue.reduce((sum, item) => sum + item.remaining_seconds, 0),
+        bonusXp: 0,
+        penaltyXp: 0,
+        netXp: 0,
       };
     });
   }, []);
@@ -326,34 +335,41 @@ export default function Bubble() {
       return nx;
     });
 
-    setPlaySession(prev => {
-      if (!prev) return prev;
-      const queue = prev.queue.map((item, idx) => idx === prev.currentIndex ? {
-        ...item,
-        completed: true,
-        actualSeconds: Math.max(0, item.original_minutes * 60 - item.remaining_seconds),
-      } : item);
-      const nextIndex = prev.currentIndex + 1;
-      const nextCurrent = queue[nextIndex] || null;
-      if (!nextCurrent) {
-        setPlaySummary({
-          totalBlocks: queue.length,
-          totalBaseXp: queue.reduce((sum, item) => sum + Math.max(20, Math.round((item.original_minutes * 60) / 8)), 0),
-          totalBonusXp: bonus,
-          totalPenalty: penalty,
-          netXp: net,
-          blocks: queue,
-        });
-        return null;
-      }
-      return {
-        ...prev,
-        queue,
-        currentIndex: nextIndex,
-        current: nextCurrent,
-        stage: 'running',
-        overallSeconds: Math.max(0, prev.overallSeconds - (current.original_minutes * 60)),
-      };
+    const totalBonusXp = (playSession.bonusXp || 0) + bonus;
+    const totalPenalty = (playSession.penaltyXp || 0) + penalty;
+    const totalNetXp = (playSession.netXp || 0) + net;
+
+    const completedQueue = playSession.queue.map((item, idx) => idx === playSession.currentIndex ? {
+      ...item,
+      completed: true,
+      actualSeconds: Math.max(0, item.original_minutes * 60 - item.remaining_seconds),
+    } : item);
+    const nextIndex = playSession.currentIndex + 1;
+    const nextCurrent = completedQueue[nextIndex] || null;
+
+    if (!nextCurrent) {
+      setPlaySummary({
+        totalBlocks: completedQueue.length,
+        totalBaseXp: completedQueue.reduce((sum, item) => sum + Math.max(20, Math.round((item.original_minutes * 60) / 8)), 0),
+        totalBonusXp,
+        totalPenalty,
+        netXp: totalNetXp,
+        blocks: completedQueue,
+      });
+      setPlaySession(null);
+      return;
+    }
+
+    setPlaySession({
+      ...playSession,
+      queue: completedQueue,
+      currentIndex: nextIndex,
+      current: nextCurrent,
+      stage: 'running',
+      overallSeconds: Math.max(0, playSession.overallSeconds - (current.original_minutes * 60)),
+      bonusXp: totalBonusXp,
+      penaltyXp: totalPenalty,
+      netXp: totalNetXp,
     });
   }, [playSession]);
 
@@ -460,18 +476,27 @@ export default function Bubble() {
           }
         }
 
-        await window.electronAPI.createTask({
+        const manualPayload = {
           title: task.title,
           deadline: task.due ? new Date(task.due).toISOString() : new Date(Date.now() + 86400000 * 7).toISOString(),
           estimatedHours: hours,
           sourceType: 'manual',
           interestTag: null
-        });
+        };
+        if (IS_ELECTRON && window.electronAPI.createTask) {
+          await window.electronAPI.createTask(manualPayload);
+        } else {
+          await api.createTask(manualPayload);
+        }
       } else if (source === 'ai') {
-        await window.electronAPI.ingestTask({
-          source_text: aiText,
-          source_type: 'highlight'
-        });
+        if (IS_ELECTRON && window.electronAPI.ingestTask) {
+          await window.electronAPI.ingestTask({
+            source_text: aiText,
+            source_type: 'highlight'
+          });
+        } else {
+          await api.ingestTask(aiText, 'highlight');
+        }
       }
 
       // Reset forms
@@ -525,25 +550,34 @@ export default function Bubble() {
   const stopRecording = () => {
     if (!mediaRecorder.current) return;
     mediaRecorder.current.onstop = async () => {
+      const stream = mediaRecorder.current?.stream;
+      const stopTracks = () => stream?.getTracks().forEach(track => track.stop());
       const duration = Date.now() - recordingStartTime.current;
       const totalBytes = audioChunks.current.reduce((sum, c) => sum + c.size, 0);
       console.log('[Voice] Recording stopped. Duration:', duration, 'ms | Chunks:', audioChunks.current.length, '| Total bytes:', totalBytes);
-      
+
       if (audioChunks.current.length === 0) {
         console.warn('[Voice] No audio chunks recorded');
+        stopTracks();
+        audioChunks.current = [];
         setRecording(false);
         return;
       }
       if (duration < 500) {
         console.warn('[Voice] Recording too short:', duration, 'ms');
+        stopTracks();
+        audioChunks.current = [];
         setRecording(false);
         alert('Recording too short — please hold the button longer.');
         return;
       }
       const audioBlob = new Blob(audioChunks.current, { type: 'audio/webm' });
-      await submitVoiceTask(audioBlob);
-      mediaRecorder.current.stream.getTracks().forEach(track => track.stop());
-      audioChunks.current = [];
+      try {
+        await submitVoiceTask(audioBlob);
+      } finally {
+        stopTracks();
+        audioChunks.current = [];
+      }
     };
     mediaRecorder.current.stop();
     setRecording(false);
@@ -656,6 +690,7 @@ export default function Bubble() {
             className={`b-voice-btn ${recording ? 'b-voice-btn--active' : ''}`}
             onMouseDown={startRecording}
             onMouseUp={stopRecording}
+            onMouseLeave={() => { if (recording) stopRecording(); }}
             disabled={isLoading}
           >
             <MicIcon />

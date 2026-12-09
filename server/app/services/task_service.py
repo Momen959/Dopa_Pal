@@ -10,6 +10,7 @@ pure (no SQLAlchemy dependency) and can be tested/iterated independently.
 from __future__ import annotations
 
 import logging
+import os
 from datetime import date, datetime, timedelta
 from typing import List, Optional, Tuple
 
@@ -18,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models.state import StateLog
 from app.models.task import Task, SubBlock
+from app.services.ai.chunking import ChunkingEngine
 from app.services.ai.llm.nvidia_client import NvidiaConfig
 from app.services.ai.schemas import IngestResult, PinchInput, SourceType
 from app.services.ai.service import AIService, IngestOptions
@@ -37,11 +39,30 @@ def _build_ai_service() -> AIService:
         base_url=settings.NVIDIA_BASE_URL,
         model=settings.NVIDIA_MODEL,
     )
+    fallback_configs: list[NvidiaConfig] = []
+    if settings.LLM_FALLBACK_BASE_URL and settings.LLM_FALLBACK_MODEL:
+        fb_key = settings.LLM_FALLBACK_API_KEY or "ollama"
+        primary_fb_url = settings.LLM_FALLBACK_BASE_URL
+        local_fb_url = primary_fb_url.replace("host.docker.internal", "127.0.0.1")
+        in_container = os.path.exists("/.dockerenv")
+        fb_url = primary_fb_url if in_container else local_fb_url
+        fallback_configs.append(
+            NvidiaConfig(
+                api_key=fb_key,
+                base_url=fb_url,
+                model=settings.LLM_FALLBACK_MODEL,
+                timeout_seconds=10.0,
+            )
+        )
     options = IngestOptions(
         use_llm=settings.AI_USE_LLM,
         block_minutes=120,
     )
-    return AIService(options=options, nvidia_config=nvidia_cfg)
+    return AIService(
+        options=options,
+        nvidia_config=nvidia_cfg,
+        fallback_configs=fallback_configs,
+    )
 
 
 _ai_service: AIService | None = None
@@ -65,6 +86,7 @@ def ingest_from_raw_text(
     raw_text: str,
     source_type: str,
     interest_tag_override: str | None = None,
+    deadline_override: Optional[datetime] = None,
 ) -> Task:
     """
     Full NLP-powered ingestion: parse raw text through the AI pipeline,
@@ -72,11 +94,47 @@ def ingest_from_raw_text(
 
     If ``interest_tag_override`` is provided it replaces whatever tag the
     AI pipeline extracted (used by Google sync to honour user-configured tags).
+    If ``deadline_override`` is provided it overrides the parsed deadline
+    and redistributes sub-blocks onto the resulting window.
     """
     ai = get_ai_service()
     ingest_result = ai.ingest(raw_text=raw_text, source_type=source_type)
     if interest_tag_override:
         ingest_result.interest_tag = interest_tag_override
+    if deadline_override is not None:
+        norm_deadline = (
+            deadline_override.replace(tzinfo=None)
+            if deadline_override.tzinfo
+            else deadline_override
+        )
+        ingest_result.deadline = norm_deadline
+        existing_steps = [
+            {"duration_minutes": b.duration_minutes, "title": b.title}
+            for b in ingest_result.sub_blocks
+        ]
+        chunk_res = ChunkingEngine(block_minutes=120).plan_sub_blocks(
+            estimated_hours=ingest_result.estimated_hours,
+            deadline=norm_deadline,
+            title=ingest_result.title,
+            interest_tag=ingest_result.interest_tag or "",
+            raw_source_text=raw_text,
+            ai_sub_tasks=existing_steps or None,
+        )
+        ingest_result.sub_blocks = chunk_res.sub_blocks
+        scored = ai.score_for_bubble(
+            candidates={
+                "override": PinchInput(
+                    deadline=norm_deadline,
+                    created_at=datetime.now(),
+                    interest_tag=ingest_result.interest_tag,
+                    estimated_hours=ingest_result.estimated_hours,
+                    raw_source_text=raw_text,
+                )
+            },
+            state_score=50.0,
+        )
+        if scored:
+            ingest_result.pinch_score = scored[0][1].total
     return persist_ingested_task(
         db=db,
         user_id=user_id,
@@ -166,14 +224,45 @@ def create_manual_task(
         source_type=source_type,
     )
 
-    # Override with the user-provided structured values, but use the AI-refined title if available
+    norm_deadline = deadline.replace(tzinfo=None) if deadline.tzinfo else deadline
+    sub_blocks = full_result.sub_blocks
+    planned_minutes = sum(b.duration_minutes for b in sub_blocks)
+    expected_minutes = max(1, round(estimated_hours * 60))
+    ai_steps = (
+        [{"duration_minutes": b.duration_minutes, "title": b.title} for b in sub_blocks]
+        if sub_blocks and abs(planned_minutes - expected_minutes) <= 15
+        else None
+    )
+    chunk_res = ChunkingEngine(block_minutes=120).plan_sub_blocks(
+        estimated_hours=estimated_hours,
+        deadline=norm_deadline,
+        title=title,
+        interest_tag=interest_tag or "",
+        raw_source_text=synthetic_text,
+        ai_sub_tasks=ai_steps,
+    )
+    scored = ai.score_for_bubble(
+        candidates={
+            "manual": PinchInput(
+                deadline=norm_deadline,
+                created_at=datetime.now(),
+                interest_tag=interest_tag,
+                estimated_hours=estimated_hours,
+                raw_source_text=synthetic_text,
+            )
+        },
+        state_score=50.0,
+    )
+    pinch_score = scored[0][1].total if scored else full_result.pinch_score
+
+    # Preserve caller-provided structured title, deadline, hours, and tag
     ingest_result = IngestResult(
-        title=full_result.title if full_result.title else title,
-        deadline=deadline,
+        title=title,
+        deadline=norm_deadline,
         estimated_hours=estimated_hours,
         interest_tag=interest_tag,
-        sub_blocks=full_result.sub_blocks,
-        pinch_score=full_result.pinch_score,
+        sub_blocks=chunk_res.sub_blocks,
+        pinch_score=pinch_score,
     )
 
     return persist_ingested_task(
@@ -271,31 +360,32 @@ def get_ranked_pending_blocks(
 # Schedule reflow (kept from original — this is a DB-level concern)
 # ---------------------------------------------------------------------------
 
-def recalculate_schedule(db: Session, user_id: int, start_date: date) -> None:
+def recalculate_schedule(db: Session, user_id: int, start_date: date) -> int:
     """
     Reflow remaining sub-blocks for skipped or missed days without shame triggers.
-    Spreads pending subblocks of active tasks starting from start_date.
+    Spreads all pending subblocks of active tasks starting from start_date.
     """
-    # Fetch all tasks of the user that are still pending
     active_tasks = db.query(Task).filter(
         Task.user_id == user_id,
         Task.status == "pending"
     ).all()
-    
+
+    updated_count = 0
     for task in active_tasks:
-        # Fetch remaining pending subblocks for this task
+        # Include missed blocks from earlier dates (< start_date) as well as upcoming blocks
         pending_blocks = db.query(SubBlock).filter(
             SubBlock.task_id == task.id,
             SubBlock.status == "pending",
-            SubBlock.scheduled_date >= start_date
         ).order_by(SubBlock.sequence).all()
-        
+
         if not pending_blocks:
             continue
-            
-        deadline_date = task.deadline.date()
-        total_days_remaining = (deadline_date - start_date).days
-        
+
+        deadline_date = (
+            task.deadline.date() if isinstance(task.deadline, datetime) else task.deadline
+        )
+        total_days_remaining = (deadline_date - start_date).days if deadline_date else 0
+
         if total_days_remaining <= 1:
             # Shift everything to start_date
             for block in pending_blocks:
@@ -305,5 +395,7 @@ def recalculate_schedule(db: Session, user_id: int, start_date: date) -> None:
             for idx, block in enumerate(pending_blocks):
                 offset_days = min(idx * interval, total_days_remaining - 1)
                 block.scheduled_date = start_date + timedelta(days=offset_days)
-                
+        updated_count += len(pending_blocks)
+
     db.commit()
+    return updated_count

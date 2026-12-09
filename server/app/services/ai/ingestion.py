@@ -88,11 +88,22 @@ class IngestionPipeline:
 
         # Enhanced LLM integration for more comprehensive parsing
         if self._use_llm and self._llm_client is not None:
-            parsed = self._try_enrich(parsed, title, challenge.hint)
+            parsed = self._try_enrich(
+                parsed,
+                title,
+                challenge.hint,
+                effort_confidence=effort_result.confidence,
+            )
 
         return parsed
 
-    def _try_enrich(self, parsed: ParsedTask, deterministic_title: str, challenge_hint: str) -> ParsedTask:
+    def _try_enrich(
+        self,
+        parsed: ParsedTask,
+        deterministic_title: str,
+        challenge_hint: str,
+        effort_confidence: float = 0.2,
+    ) -> ParsedTask:
         """
         Best-effort LLM pass. Any failure (timeout, Ollama down, bad JSON)
         is caught and logged — the deterministic ParsedTask is returned
@@ -118,17 +129,25 @@ class IngestionPipeline:
     
         difficulty = enrichment.get("difficulty")
         if difficulty:
+            updates["difficulty"] = str(difficulty)
             logger.info("LLM difficulty assessment for %r: %s (deterministic: %s)",
                          parsed.title[:60], difficulty, challenge_hint)
 
-        # Refine estimated_hours with LLM's better understanding of context
+        # Refine estimated_hours only when deterministic effort parser had no explicit time signal
         estimated_hours = enrichment.get("estimated_hours")
-        if estimated_hours and isinstance(estimated_hours, (int, float)) and estimated_hours > 0:
-            # Validate reasonable range (0.25 to 200 hours)
-            if 0.25 <= estimated_hours <= 200:
-                updates["estimated_hours"] = round(float(estimated_hours), 2)
-                logger.info("LLM refined estimated_hours for %r: %.2f (deterministic: %.2f)",
-                           parsed.title[:60], updates["estimated_hours"], parsed.estimated_hours)
+        if (
+            effort_confidence < 0.8
+            and estimated_hours
+            and isinstance(estimated_hours, (int, float))
+            and 0.25 <= estimated_hours <= 8.0
+        ):
+            updates["estimated_hours"] = round(float(estimated_hours), 2)
+            logger.info(
+                "LLM refined estimated_hours for %r: %.2f (deterministic: %.2f)",
+                parsed.title[:60],
+                updates["estimated_hours"],
+                parsed.estimated_hours,
+            )
 
         # Refine interest_tag with LLM's semantic understanding
         interest_tag = enrichment.get("interest_tag")

@@ -46,28 +46,37 @@ class FocusModeService:
         if is_active:
             self._focus_state.is_active = True
             self._focus_state.start_time = self._get_current_timestamp()
+            self._focus_state.priority_boost = 1.25
             if duration_minutes:
                 self._focus_state.end_time = self._focus_state.start_time + (duration_minutes * 60.0)
+            else:
+                self._focus_state.end_time = None
         else:
             self._focus_state.is_active = False
+            self._focus_state.start_time = None
             self._focus_state.end_time = None
-        
+            self._focus_state.priority_boost = 1.0
+
         return self._focus_state
-    
+
     def is_focus_mode_active(self) -> bool:
         """
         Check if focus mode is currently active.
-        
+
         Returns:
             True if focus mode is active, False otherwise
         """
         if not self._focus_state.is_active:
             return False
-        
+
         if self._focus_state.end_time:
             current_time = self._get_current_timestamp()
-            return current_time < self._focus_state.end_time
-        
+            if current_time >= self._focus_state.end_time:
+                self._focus_state.is_active = False
+                self._focus_state.end_time = None
+                self._focus_state.priority_boost = 1.0
+                return False
+
         return True
     
     def get_focus_mode_priority_multiplier(self) -> float:
@@ -97,8 +106,8 @@ class FocusModeService:
             List of (sub_block, score) tuples ranked by priority
         """
         ai = get_ai_service()
-        from datetime import datetime, timezone
-        now_dt = datetime.now(timezone.utc)
+        from datetime import datetime
+        now_dt = datetime.now()
         now = self._get_current_timestamp()
         
         # Fetch pending sub-blocks for the user

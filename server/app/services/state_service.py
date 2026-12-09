@@ -8,24 +8,26 @@ def get_completion_rate_48h(db: Session, user_id: int) -> float:
     """
     Calculates sub-block completion rate over the last 48 hours.
     """
-    cutoff = datetime.utcnow() - timedelta(days=2)
-    
-    # Query all sub-blocks of the user scheduled in the last 48 hours
-    # Join with tasks to filter by user_id
+    today = date.today()
+    cutoff_date = (datetime.utcnow() - timedelta(days=2)).date()
+
+    # Query sub-blocks scheduled in the last 48 hours up through today (exclude future days)
     total_blocks = db.query(SubBlock).join(Task).filter(
         Task.user_id == user_id,
-        SubBlock.scheduled_date >= cutoff.date()
+        SubBlock.scheduled_date >= cutoff_date,
+        SubBlock.scheduled_date <= today,
     ).count()
-    
+
     if total_blocks == 0:
-        return 1.0 # Default to full completion if no tasks were scheduled
-        
+        return 1.0  # Default to full completion if no tasks were scheduled
+
     completed_blocks = db.query(SubBlock).join(Task).filter(
         Task.user_id == user_id,
-        SubBlock.scheduled_date >= cutoff.date(),
-        SubBlock.status == "completed"
+        SubBlock.scheduled_date >= cutoff_date,
+        SubBlock.scheduled_date <= today,
+        SubBlock.status == "completed",
     ).count()
-    
+
     return float(completed_blocks) / total_blocks
 
 def calculate_state_score_from_metrics(
@@ -58,16 +60,22 @@ def log_morning_state(
     mood_score: int,
     early_actions: int = 0
 ) -> StateLog:
+    startup_naive = startup_time.replace(tzinfo=None) if startup_time.tzinfo else startup_time
+    wake_naive = wake_time.replace(tzinfo=None) if (wake_time and wake_time.tzinfo) else wake_time
+
     # 1. Wake to startup delta calculation
     if wake_time:
-        delta = (startup_time - wake_time).total_seconds() / 60.0
+        if (wake_time.tzinfo is not None) == (startup_time.tzinfo is not None):
+            delta = (startup_time - wake_time).total_seconds() / 60.0
+        else:
+            delta = (startup_naive - wake_naive).total_seconds() / 60.0
         startup_delta_mins = int(max(0, delta))
     else:
-        startup_delta_mins = 0 # No penalty if wake time is unlogged
-        
+        startup_delta_mins = 0  # No penalty if wake time is unlogged
+
     # 2. Get historical 48h completion rate
     completion_rate = get_completion_rate_48h(db, user_id)
-    
+
     # 3. Calculate score
     score = calculate_state_score_from_metrics(
         startup_delta_mins=startup_delta_mins,
@@ -75,13 +83,13 @@ def log_morning_state(
         completion_rate_48h=completion_rate,
         early_actions=early_actions
     )
-    
+
     # Create log entry
     log_entry = StateLog(
         user_id=user_id,
         date=date.today(),
-        wake_time=wake_time,
-        startup_time=startup_time,
+        wake_time=wake_naive,
+        startup_time=startup_naive,
         mood_score=mood_score,
         computed_state_score=score
     )

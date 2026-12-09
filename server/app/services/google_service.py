@@ -282,7 +282,7 @@ def _event_to_raw_text(event: dict) -> str:
 # ── Sync implementations ───────────────────────────────────────────────
 
 def _sync_tasks(db: Session, user_id: int, access_token: str, settings: dict) -> dict:
-    synced_ids: set[str] = set(settings.get("synced_task_ids", {}))
+    synced_ids: set[str] = set(settings.get("synced_task_ids") or [])
     new_count = 0
     skipped = 0
 
@@ -318,7 +318,7 @@ def _sync_tasks(db: Session, user_id: int, access_token: str, settings: dict) ->
 
 
 def _sync_events(db: Session, user_id: int, access_token: str, settings: dict) -> dict:
-    synced_ids: set[str] = set(settings.get("synced_event_ids", {}))
+    synced_ids: set[str] = set(settings.get("synced_event_ids") or [])
     new_count = 0
     skipped = 0
 
@@ -365,6 +365,14 @@ def sync_google(db: Session, user_id: int, sync_settings: dict | None = None) ->
     settings = dict(token.settings_json or {})
     if sync_settings is None:
         sync_settings = dict(settings.get("sync_settings", DEFAULT_SYNC_SETTINGS))
+    else:
+        sync_settings = dict(sync_settings)
+
+    # Carry persisted deduplication IDs from top-level settings_json
+    for dedup_key in ("synced_task_ids", "synced_event_ids"):
+        combined = set(settings.get(dedup_key) or []) | set(sync_settings.get(dedup_key) or [])
+        if combined:
+            sync_settings[dedup_key] = list(combined)
 
     task_result = None
     event_result = None
@@ -391,6 +399,10 @@ def sync_google(db: Session, user_id: int, sync_settings: dict | None = None) ->
     except Exception as e:
         event_result = {"error": f"Events sync failed: {e}"}
 
+    if "synced_task_ids" in sync_settings:
+        settings["synced_task_ids"] = list(sync_settings["synced_task_ids"])
+    if "synced_event_ids" in sync_settings:
+        settings["synced_event_ids"] = list(sync_settings["synced_event_ids"])
     settings["last_sync_at"] = datetime.utcnow().isoformat()
     settings["sync_settings"] = sync_settings
     token.settings_json = settings

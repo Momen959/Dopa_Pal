@@ -223,7 +223,9 @@ class SegmentationEngine:
         if llm_steps:
             day1_llm = [s for s in llm_steps if s.get("day_index") == 1]
             if day1_llm:
-                return self._llm_dicts_to_steps(day1_llm, step_counter, day_budget)
+                return self._llm_dicts_to_steps(
+                    day1_llm, step_counter, day_budget, title=title, day_index=1,
+                )
 
         # Deterministic friction-curve fallback
         steps: list[MicroStep] = []
@@ -236,26 +238,46 @@ class SegmentationEngine:
             duration = min(MAX_STEP_MINUTES, max(MIN_STEP_MINUTES, remaining))
             # Cap individual setup step at 15 mins (low friction)
             duration = min(15, duration)
+            if remaining < duration:
+                duration = remaining
+            if duration < 5 and steps:
+                # Fold tiny remainder (<5m) into the previous setup step
+                prev = steps[-1]
+                steps[-1] = prev.model_copy(update={"estimated_minutes": prev.estimated_minutes + duration})
+                remaining = 0
+                break
             steps.append(MicroStep(
                 step_id=f"step_{idx:03d}",
                 step_number=idx,
                 action_title=setup_title,
-                estimated_minutes=duration,
+                estimated_minutes=max(5, duration),
                 behavioral_tip="Just get the environment ready. No real thinking required yet.",
             ))
             remaining -= duration
             idx += 1
 
-        # If budget still remains after setup, add a small "review" step
+        # Allocate any remaining Day-1 budget without truncating or violating MicroStep >= 5m
         if remaining > 0:
-            chunk_duration = min(MAX_STEP_MINUTES, remaining)
-            steps.append(MicroStep(
-                step_id=f"step_{idx:03d}",
-                step_number=idx,
-                action_title=f"Skim the first section of '{title[:60]}' to build mental context",
-                estimated_minutes=chunk_duration,
-                behavioral_tip="You're done setting up. Just read — no action required yet.",
-            ))
+            if remaining < 5 and steps:
+                prev = steps[-1]
+                steps[-1] = prev.model_copy(update={"estimated_minutes": prev.estimated_minutes + remaining})
+            elif remaining <= MAX_STEP_MINUTES:
+                steps.append(MicroStep(
+                    step_id=f"step_{idx:03d}",
+                    step_number=idx,
+                    action_title=f"Skim the first section of '{title[:60]}' to build mental context",
+                    estimated_minutes=remaining,
+                    behavioral_tip="You're done setting up. Just read — no action required yet.",
+                ))
+            else:
+                extra_steps = self._deterministic_steps(
+                    remaining,
+                    title,
+                    day_index=1,
+                    step_counter_start=idx,
+                    max_milestones=max(6, math.ceil(remaining / 30)),
+                )
+                steps.extend(extra_steps)
 
         return steps
 
@@ -270,7 +292,9 @@ class SegmentationEngine:
     ) -> list[MicroStep]:
         """Build micro-steps for a single day, using LLM or deterministic."""
         if llm_steps:
-            return self._llm_dicts_to_steps(llm_steps, step_counter_start, day_budget)
+            return self._llm_dicts_to_steps(
+                llm_steps, step_counter_start, day_budget, title=title, day_index=day_index,
+            )
 
         return self._deterministic_steps(
             day_budget, title, day_index,
@@ -335,6 +359,8 @@ class SegmentationEngine:
         llm_steps: list[dict],
         step_counter: int,
         day_budget: int,
+        title: str = "",
+        day_index: int = 1,
     ) -> list[MicroStep]:
         """Convert and validate LLM-provided step dicts into MicroStep models."""
         validated: list[MicroStep] = []
@@ -373,15 +399,36 @@ class SegmentationEngine:
             budget_remaining -= minutes
             idx += 1
 
-        # If LLM produced nothing valid, fall back to a single block
         if not validated:
-            validated.append(MicroStep(
-                step_id=f"step_{step_counter:03d}",
-                step_number=step_counter,
-                action_title="Complete the next chunk of this task",
-                estimated_minutes=max(MIN_STEP_MINUTES, min(MAX_STEP_MINUTES, day_budget)),
-                behavioral_tip="One small step. You've got this.",
-            ))
+            return self._deterministic_steps(
+                day_budget,
+                title or "this task",
+                day_index=day_index,
+                step_counter_start=step_counter,
+                max_milestones=max(6, math.ceil(day_budget / 30)),
+            )
+
+        # Conserve the day's effort budget if LLM steps fell short
+        if budget_remaining >= MIN_STEP_MINUTES:
+            extra = self._deterministic_steps(
+                budget_remaining,
+                title or "this task",
+                day_index=day_index,
+                step_counter_start=idx,
+                max_milestones=max(6, math.ceil(budget_remaining / 30)),
+            )
+            validated.extend(extra)
+        elif budget_remaining > 0:
+            for i in range(len(validated)):
+                if budget_remaining <= 0:
+                    break
+                room = MAX_STEP_MINUTES - validated[i].estimated_minutes
+                if room > 0:
+                    add = min(room, budget_remaining)
+                    validated[i] = validated[i].model_copy(
+                        update={"estimated_minutes": validated[i].estimated_minutes + add}
+                    )
+                    budget_remaining -= add
 
         return validated
 

@@ -18,6 +18,8 @@ class SourceType(str, Enum):
     GMAIL = "gmail"
     NOTION = "notion"
     JIRA = "jira"
+    ASSISTANT = "assistant"
+    CANVAS = "canvas"
 
 
 class ParsedTask(BaseModel):
@@ -33,6 +35,7 @@ class ParsedTask(BaseModel):
     deadline: datetime
     estimated_hours: float = Field(..., gt=0, le=200)
     interest_tag: Optional[str] = Field(default=None, max_length=100)
+    difficulty: Optional[str] = Field(default=None, max_length=20)
     ai_sub_tasks: Optional[list[dict]] = Field(default=None)
 
     # Parsing confidence is not stored in Postgres, but i think it's useful to the

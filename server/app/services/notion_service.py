@@ -536,6 +536,7 @@ async def sync_notion(
                 raw_text=raw_text,
                 source_type="notion",
                 interest_tag_override=task_data["interest_tag"],
+                deadline_override=task_data.get("deadline"),
             )
             synced_page_ids.add(page_id)
             new_count += 1

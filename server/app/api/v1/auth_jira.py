@@ -159,6 +159,8 @@ async def handle_jira_callback(request: Request, db: Session = Depends(get_db)):
 
 
 def _oauth_html(kind: str, title: str, message: str) -> HTMLResponse:
+    import html
+
     if kind == "success":
         icon = "✅"
         title_color = "#2684ff"
@@ -168,16 +170,19 @@ def _oauth_html(kind: str, title: str, message: str) -> HTMLResponse:
         title_color = "#ef4444"
         auto_close = False
 
+    safe_kind = html.escape(kind)
+    safe_title = html.escape(title)
+    safe_message = html.escape(message)
     auto_close_script = '<script>setTimeout(function(){window.close()},1500)</script>' if auto_close else ""
 
     return HTMLResponse(f"""<!DOCTYPE html>
 <html>
-<head><title>dopapal-oauth-{kind}</title></head>
+<head><title>dopapal-oauth-{safe_kind}</title></head>
 <body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#1a1a2e;color:#e0e0e0">
 <div style="text-align:center;padding:2rem">
 <div style="font-size:3rem;margin-bottom:1rem">{icon}</div>
-<h1 style="color:{title_color};margin:0 0 0.5rem">{title}</h1>
-<p style="color:#94a3b8">{message}</p>
+<h1 style="color:{title_color};margin:0 0 0.5rem">{safe_title}</h1>
+<p style="color:#94a3b8">{safe_message}</p>
 </div>
 {auto_close_script}
 </body>

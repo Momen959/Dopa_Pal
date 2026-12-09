@@ -32,7 +32,10 @@ class Settings(BaseSettings):
     # AI / NLP Module Configuration
     NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
     NVIDIA_API_KEY: str = ""
-    NVIDIA_MODEL: str = "nvidia/nemotron-3-super-120b-a12b"
+    NVIDIA_MODEL: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    LLM_FALLBACK_BASE_URL: str = "http://host.docker.internal:11434/v1"
+    LLM_FALLBACK_API_KEY: str = "ollama"
+    LLM_FALLBACK_MODEL: str = "qwen2.5:0.5b-instruct"
     AI_USE_LLM: bool = False  # Deterministic-first: LLM enrichment is opt-in
     OPENAI_API_KEY: str = ""
     

@@ -63,12 +63,8 @@ class AudioFeedbackService:
         self._is_supported = self._check_audio_support()
     
     def _check_audio_support(self) -> bool:
-        """Check if audio playback is supported in the current environment."""
-        try:
-            import audioop
-            return True
-        except ImportError:
-            return False
+        """Check if audio feedback generation is supported in the current environment."""
+        return True
     
     async def play_notification_sound(self, sound_type: str, volume: float = 0.5) -> None:
         """
@@ -106,32 +102,14 @@ class AudioFeedbackService:
     
     async def _generate_audio(self, sound_type: str) -> Any:
         """
-        Generate audio for a sound type.
-        
-        Args:
-            sound_type: Type of sound
-            
-        Returns:
-            Generated audio buffer
+        Generate metadata descriptor for a notification sound type without native audio deps.
         """
-        # This is a placeholder implementation
-        # In production, this would use a proper audio generation library
-        # or load pre-recorded sound files
-        
-        # For now, return a simple tone
-        import numpy as np
-        import asyncio
-        
-        # Generate a simple tone based on sound type
-        frequency = self._get_frequency_for_sound_type(sound_type)
-        duration = self._get_duration_for_sound_type(sound_type)
-        sample_rate = 44100
-        
-        # Generate sine wave
-        t = np.linspace(0, duration, int(duration * sample_rate), endpoint=False)
-        audio_data = np.sin(2 * np.pi * frequency * t).astype(np.float32)
-        
-        return audio_data
+        return {
+            "sound_type": sound_type,
+            "frequency": self._get_frequency_for_sound_type(sound_type),
+            "duration": self._get_duration_for_sound_type(sound_type),
+            "sample_rate": 44100,
+        }
     
     def _get_frequency_for_sound_type(self, sound_type: str) -> float:
         """
@@ -202,7 +180,8 @@ class EnhancedNotificationService:
         actions: Optional[List[NotificationAction]] = None,
         audio_type: Optional[str] = None,
         priority: str = "normal",
-        metadata: Optional[Dict[str, Any]] = None
+        metadata: Optional[Dict[str, Any]] = None,
+        user_id: int = 1,
     ) -> EnhancedNotification:
         """
         Create an enhanced notification with audio feedback.
@@ -247,7 +226,7 @@ class EnhancedNotificationService:
             await self._audio_service.play_notification_sound(audio_type)
         
         # Broadcast notification via WebSocket
-        await self._broadcast_notification(notification)
+        await self._broadcast_notification(notification, user_id=user_id)
         
         return notification
     
@@ -358,7 +337,7 @@ class EnhancedNotificationService:
             priority='normal'
         )
     
-    async def _broadcast_notification(self, notification: EnhancedNotification) -> None:
+    async def _broadcast_notification(self, notification: EnhancedNotification, user_id: int = 1) -> None:
         """
         Broadcast notification via WebSocket.
         
@@ -388,9 +367,9 @@ class EnhancedNotificationService:
             'metadata': notification.metadata
         }
         
-        # Broadcast to all connected clients
+        # Broadcast to user's WebSocket channel
         await ws_manager.publish(
-            user_id=0,  # Broadcast to all users
+            user_id=user_id,
             event='enhanced_notification',
             data=notification_data
         )
@@ -421,7 +400,7 @@ class EnhancedNotificationService:
 enhanced_notification_service = EnhancedNotificationService()
 
 
-def create_enhanced_notification(
+async def create_enhanced_notification(
     notification_type: NotificationType,
     title: str,
     body: str,
@@ -429,25 +408,13 @@ def create_enhanced_notification(
     actions: Optional[List[NotificationAction]] = None,
     audio_type: Optional[str] = None,
     priority: str = "normal",
-    metadata: Optional[Dict[str, Any]] = None
+    metadata: Optional[Dict[str, Any]] = None,
+    user_id: int = 1,
 ) -> EnhancedNotification:
     """
-    Convenience function to create an enhanced notification.
-    
-    Args:
-        notification_type: Type of notification
-        title: Notification title
-        body: Notification body
-        icon: Optional icon
-        actions: Optional notification actions
-        audio_type: Optional audio type for feedback
-        priority: Notification priority
-        metadata: Optional metadata
-        
-    Returns:
-        Created notification
+    Convenience coroutine to create an enhanced notification.
     """
-    return enhanced_notification_service.create_notification(
+    return await enhanced_notification_service.create_notification(
         notification_type=notification_type,
         title=title,
         body=body,
@@ -455,29 +422,21 @@ def create_enhanced_notification(
         actions=actions,
         audio_type=audio_type,
         priority=priority,
-        metadata=metadata
+        metadata=metadata,
+        user_id=user_id,
     )
 
 
-def create_task_completion_notification(
+async def create_task_completion_notification(
     task_title: str,
     task_id: str,
     reward_info: Optional[Dict[str, Any]] = None,
     interest_vault_fact: Optional[str] = None
 ) -> EnhancedNotification:
     """
-    Convenience function to create a task completion notification.
-    
-    Args:
-        task_title: Title of the completed task
-        task_id: ID of the completed task
-        reward_info: Optional reward information
-        interest_vault_fact: Optional interest vault fact
-        
-    Returns:
-        Created notification
+    Convenience coroutine to create a task completion notification.
     """
-    return enhanced_notification_service.create_task_completion_notification(
+    return await enhanced_notification_service.create_task_completion_notification(
         task_title=task_title,
         task_id=task_id,
         reward_info=reward_info,
@@ -485,21 +444,14 @@ def create_task_completion_notification(
     )
 
 
-def create_focus_mode_notification(
+async def create_focus_mode_notification(
     is_entered: bool,
     duration_minutes: Optional[int] = None
 ) -> EnhancedNotification:
     """
-    Convenience function to create a focus mode notification.
-    
-    Args:
-        is_entered: Whether focus mode is being entered or exited
-        duration_minutes: Optional duration in minutes
-        
-    Returns:
-        Created notification
+    Convenience coroutine to create a focus mode notification.
     """
-    return enhanced_notification_service.create_focus_mode_notification(
+    return await enhanced_notification_service.create_focus_mode_notification(
         is_entered=is_entered,
         duration_minutes=duration_minutes
     )

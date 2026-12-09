@@ -18,7 +18,19 @@ INTEREST_VAULT = {
     "languages": [
         "German compound words can be incredibly long. 'Kraftfahrzeug-Haftpflichtversicherung' means automobile liability insurance.",
         "Syntax is what binds language semantics; in coding languages, syntax is strict, whereas human languages tolerate colloquial faults."
-    ]
+    ],
+    "language_learning": [
+        "Spaced repetition leverages the spacing effect—reviewing vocabulary right before you forget it boosts long-term retention by over 200%.",
+        "Children acquire language phonology first; adult learners accelerate fluency fastest by pairing comprehensible input with active recall."
+    ],
+    "programming": [
+        "The first compiler was written by Grace Hopper in 1952 for the A-0 System—translating symbolic math into machine code.",
+        "Rubber duck debugging works because verbalizing assumptions forces the brain to switch from pattern-matching to step-by-step verification."
+    ],
+    "ai_ml": [
+        "The Transformer architecture introduced self-attention in 2017, replacing sequential recurrence so models could process entire contexts in parallel.",
+        "Small specialized models quantized to 4-bit can achieve near-frontier accuracy on structured JSON extraction at a fraction of the latency."
+    ],
 }
 
 THEMES = [
@@ -33,16 +45,25 @@ def complete_sub_block(db: Session, user_id: int, sub_block_id: int) -> Dict[str
     sub_block = db.query(SubBlock).filter(SubBlock.id == sub_block_id).first()
     if not sub_block:
         return {"error": "Sub-block not found"}
-        
+
+    # Verify parent task ownership before mutating anything
+    task = db.query(Task).filter(Task.id == sub_block.task_id, Task.user_id == user_id).first()
+    if not task:
+        return {"error": "Parent task not found or user unauthorized"}
+
+    # Idempotency guard: avoid double-awarding on repeated completion calls
+    if sub_block.status == "completed":
+        return {
+            "status": "already_completed",
+            "sub_block_id": sub_block_id,
+            "task_completed": task.status == "completed",
+            "unlocked_theme": None,
+            "interest_vault_fact": None,
+        }
+
     # Mark completed
     sub_block.status = "completed"
     sub_block.completed_at = datetime.utcnow()
-    
-    # Check parent task
-    task = db.query(Task).filter(Task.id == sub_block.task_id, Task.user_id == user_id).first()
-    if not task:
-        db.commit()
-        return {"error": "Parent task not found or user unauthorized"}
         
     # Check if all subblocks of the task are complete
     total_blocks = db.query(SubBlock).filter(SubBlock.task_id == task.id).count()

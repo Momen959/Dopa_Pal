@@ -61,13 +61,34 @@ def get_interest_vault_drops(db: Session = Depends(get_db)):
 
     return drops
 
+_ALLOWED_THEMES = {"default", "ocean", "sunset", "cyber", "gold"}
+_ALLOWED_SHOP_ITEMS = {"music-lofi", "music-rain", "visual-glass", "visual-compact"}
+
+
 @router.post("/rewards/purchase", response_model=RewardResponse, status_code=status.HTTP_201_CREATED)
 def purchase_reward(payload: PurchaseRequest, db: Session = Depends(get_db)):
+    if payload.type == "theme" and payload.item_id not in _ALLOWED_THEMES:
+        raise HTTPException(status_code=400, detail=f"Unknown theme item_id: {payload.item_id}")
+    if payload.type == "shop_item" and payload.item_id not in _ALLOWED_SHOP_ITEMS:
+        raise HTTPException(status_code=400, detail=f"Unknown shop item_id: {payload.item_id}")
+
     user = get_or_create_default_user(db)
+    existing = db.query(Reward).filter(
+        Reward.user_id == user.id,
+        Reward.type == payload.type,
+    ).all()
+    if any(
+        isinstance(r.metadata_json, dict) and r.metadata_json.get("item_id") == payload.item_id
+        for r in existing
+    ):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Reward item already unlocked")
+
+    meta = dict(payload.metadata) if payload.metadata else {}
+    meta.setdefault("item_id", payload.item_id)
     reward = Reward(
         user_id=user.id,
         type=payload.type,
-        metadata_json=payload.metadata or {"item_id": payload.item_id},
+        metadata_json=meta,
     )
     db.add(reward)
     db.commit()

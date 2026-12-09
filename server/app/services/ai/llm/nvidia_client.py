@@ -2,22 +2,26 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+import time
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from openai import OpenAI, APIError
+from openai import OpenAI, APIError, APIConnectionError, APITimeoutError
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_NVIDIA_URL = "https://integrate.api.nvidia.com/v1"
-DEFAULT_MODEL = "nvidia/nemotron-3-super-120b-a12b"
+DEFAULT_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
 DEFAULT_TIMEOUT_SECONDS = 15.0
+_PRIMARY_COOLDOWN_SECONDS = 60.0
+_CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
 
 
 class NvidiaUnavailableError(Exception):
-    """Raised when Nvidia API can't be reached or returns an unusable response.
+    """Raised when LLM APIs can't be reached or return an unusable response.
 
-    Callers MUST catch this and fall back to deterministic parsing,
+    Callers MUST catch this and fall back to deterministic parsing;
     the AI module's core promise is that task capture
     never breaks just because the model isn't reachable.
     """
@@ -31,17 +35,42 @@ class NvidiaConfig:
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
 
 
+def _extract_json_text(raw_output: str, expect_array: bool = False) -> str:
+    """Strip markdown fences and locate the JSON payload if wrapped in prose."""
+    text = raw_output.strip()
+    if text.startswith("```json"):
+        text = text.replace("```json", "", 1).strip()
+    elif text.startswith("```"):
+        text = text.replace("```", "", 1).strip()
+    if text.endswith("```"):
+        text = text.rsplit("```", 1)[0].strip()
+
+    open_ch, close_ch = ("[", "]") if expect_array else ("{", "}")
+    if not text.startswith(open_ch):
+        start = text.find(open_ch)
+        end = text.rfind(close_ch)
+        if start != -1 and end > start:
+            text = text[start : end + 1]
+    return text.strip()
+
+
+def _supports_nemotron_thinking(cfg: NvidiaConfig) -> bool:
+    return "nemotron" in cfg.model.lower() and "nvidia" in cfg.base_url.lower()
+
+
 class NvidiaClient:
     """
-    Thin wrapper around Nvidia's OpenAI-compatible API, scoped to exactly
-    what this module needs: structured JSON enrichment of an already-parsed
-    task, never raw task creation. The deterministic pipeline stays the
-    source of truth for title/deadline/effort; this client only ever
-    *adds* optional semantic signal on top.
+    Thin wrapper around OpenAI-compatible LLM endpoints (Nvidia NIM primary
+    with optional local/secondary fallbacks such as Ollama).
     """
 
-    def __init__(self, config: Optional[NvidiaConfig] = None):
+    def __init__(
+        self,
+        config: Optional[NvidiaConfig] = None,
+        fallback_configs: Optional[list[NvidiaConfig]] = None,
+    ):
         self._config = config or NvidiaConfig(api_key="")
+        self._fallback_configs = list(fallback_configs or [])
         self._client = None
         if self._config.api_key:
             self._client = OpenAI(
@@ -50,92 +79,144 @@ class NvidiaClient:
                 timeout=self._config.timeout_seconds,
             )
 
+        self._fallback_clients: list[tuple[NvidiaConfig, OpenAI]] = []
+        for fb in self._fallback_configs:
+            if fb.api_key and fb.base_url:
+                self._fallback_clients.append((
+                    fb,
+                    OpenAI(
+                        base_url=fb.base_url,
+                        api_key=fb.api_key,
+                        timeout=fb.timeout_seconds,
+                    ),
+                ))
+
+        self._primary_cooldown_until: float = 0.0
+
+    def _active_endpoints(self) -> list[tuple[NvidiaConfig, OpenAI, bool]]:
+        """Yield (config, client, is_primary) ordered by health and priority."""
+        now = time.monotonic()
+        endpoints: list[tuple[NvidiaConfig, OpenAI, bool]] = []
+        if self._client and now >= self._primary_cooldown_until:
+            endpoints.append((self._config, self._client, True))
+        for fb_cfg, fb_client in self._fallback_clients:
+            endpoints.append((fb_cfg, fb_client, False))
+        # If primary is cooling down and no fallback exists, allow primary attempt
+        if not endpoints and self._client:
+            endpoints.append((self._config, self._client, True))
+        return endpoints
+
+    def _create_completion(
+        self,
+        cfg: NvidiaConfig,
+        client: OpenAI,
+        *,
+        messages: list[dict[str, str]],
+        temperature: float,
+        top_p: float,
+        max_tokens: int,
+        use_thinking: bool = False,
+        json_mode: bool = False,
+    ) -> str:
+        kwargs: dict[str, Any] = {
+            "model": cfg.model,
+            "messages": messages,
+            "temperature": temperature,
+            "top_p": top_p,
+            "max_tokens": max_tokens,
+            "stream": False,
+        }
+        if json_mode and "11434" in cfg.base_url:
+            kwargs["response_format"] = {"type": "json_object"}
+        if use_thinking and _supports_nemotron_thinking(cfg):
+            kwargs["extra_body"] = {
+                "chat_template_kwargs": {"enable_thinking": True},
+                "reasoning_budget": 16384,
+            }
+        completion = client.chat.completions.create(**kwargs)
+        content = completion.choices[0].message.content
+        if not content or not isinstance(content, str):
+            raise ValueError("LLM returned empty content")
+        return content
+
     def is_available(self) -> bool:
-        # We can't really "ping" the Nvidia API without cost, but we can assume
-        # it's available if an API key is provided, or do a cheap models request.
-        if not self._client:
-            return False
-        try:
-            self._client.models.list()
-            return True
-        except Exception:
-            return False
+        for _cfg, client, _is_primary in self._active_endpoints():
+            try:
+                client.models.list()
+                return True
+            except Exception:
+                continue
+        return False
 
     def enrich_task(self, raw_text: str, deterministic_title: str) -> dict[str, Any]:
         """
-        Ask the model for optional refinements: a cleaner title and
-        a difficulty assessment with a one-line rationale. Returns a dict
-        with only the keys the model actually produced, callers should
-        treat every key as optional and fall back to deterministic values
-        for anything missing.
-
-        Raises NvidiaUnavailableError on any failure, by design, never
-        returns a partially-broken/garbage result silently.
+        Ask the model for optional refinements: a cleaner title, difficulty,
+        hours estimate, interest tag, and actionable sub-tasks.
         """
-        if not self._client:
+        endpoints = self._active_endpoints()
+        if not endpoints:
             raise NvidiaUnavailableError("No API key provided for Nvidia API")
-            
+
         prompt = self._build_prompt(raw_text, deterministic_title)
+        last_exc: Exception | None = None
 
-        try:
-            # According to Nvidia Nemotron specs requested:
-            # temperature=1, top_p=0.95, extra_body={"chat_template_kwargs":{"enable_thinking":True},"reasoning_budget":16384}
-            completion = self._client.chat.completions.create(
-                model=self._config.model,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=1,
-                top_p=0.95,
-                max_tokens=16384,
-                extra_body={
-                    "chat_template_kwargs": {"enable_thinking": True},
-                    "reasoning_budget": 16384
-                },
-                stream=False
-            )
-            
-            raw_model_output = completion.choices[0].message.content
-            
-            # The model might output markdown code blocks (e.g., ```json ... ```)
-            # We strip them for robust JSON parsing.
-            if raw_model_output.startswith("```json"):
-                raw_model_output = raw_model_output.replace("```json", "", 1)
-            if raw_model_output.startswith("```"):
-                raw_model_output = raw_model_output.replace("```", "", 1)
-            if raw_model_output.endswith("```"):
-                raw_model_output = raw_model_output.rsplit("```", 1)[0]
-                
-            raw_model_output = raw_model_output.strip()
+        for cfg, client, is_primary in endpoints:
+            try:
+                raw_model_output = self._create_completion(
+                    cfg,
+                    client,
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0.4 if not _supports_nemotron_thinking(cfg) else 1,
+                    top_p=0.95,
+                    max_tokens=2048 if not _supports_nemotron_thinking(cfg) else 16384,
+                    use_thinking=True,
+                    json_mode=True,
+                )
+                cleaned_text = _extract_json_text(raw_model_output, expect_array=False)
+                parsed = json.loads(cleaned_text)
+                if not isinstance(parsed, dict):
+                    raise ValueError("Expected JSON object")
+                return self._validate_enrichment(parsed, raw_text=raw_text)
+            except (APIError, APIConnectionError, APITimeoutError) as exc:
+                if is_primary and self._fallback_clients:
+                    self._primary_cooldown_until = time.monotonic() + _PRIMARY_COOLDOWN_SECONDS
+                logger.warning("LLM enrich failed on %s (%s): %s", cfg.model, cfg.base_url, exc)
+                last_exc = exc
+            except (json.JSONDecodeError, AttributeError, KeyError, IndexError, ValueError, TypeError) as exc:
+                logger.warning("LLM enrich unparseable on %s: %s", cfg.model, exc)
+                last_exc = exc
 
-            parsed = json.loads(raw_model_output)
-        except APIError as exc:
-            raise NvidiaUnavailableError(f"Nvidia API request failed: {exc}") from exc
-        except (json.JSONDecodeError, AttributeError, KeyError, IndexError) as exc:
-            raise NvidiaUnavailableError(
-                f"Nvidia returned unparseable output: {exc}"
-            ) from exc
-
-        return self._validate_enrichment(parsed)
+        if isinstance(last_exc, APIError):
+            raise NvidiaUnavailableError(f"Nvidia API request failed: {last_exc}") from last_exc
+        raise NvidiaUnavailableError(f"Nvidia returned unparseable output: {last_exc}") from last_exc
 
     def chat(self, messages: list[dict[str, str]], system_prompt: str) -> str:
-        """
-        Send a conversation to the LLM and return the assistant's reply.
-        """
-        if not self._client:
+        """Send a conversation to the LLM and return the assistant's reply."""
+        endpoints = self._active_endpoints()
+        if not endpoints:
             raise NvidiaUnavailableError("No API key provided for Nvidia API")
-            
+
         full_messages = [{"role": "system", "content": system_prompt}] + messages
-        try:
-            completion = self._client.chat.completions.create(
-                model=self._config.model,
-                messages=full_messages,
-                temperature=0.7,
-                top_p=0.95,
-                max_tokens=4096,
-                stream=False
-            )
-            return completion.choices[0].message.content
-        except APIError as exc:
-            raise NvidiaUnavailableError(f"Nvidia API request failed: {exc}") from exc
+        last_exc: Exception | None = None
+
+        for cfg, client, is_primary in endpoints:
+            try:
+                return self._create_completion(
+                    cfg,
+                    client,
+                    messages=full_messages,
+                    temperature=0.7,
+                    top_p=0.95,
+                    max_tokens=2048 if not _supports_nemotron_thinking(cfg) else 4096,
+                    use_thinking=False,
+                )
+            except (APIError, APIConnectionError, APITimeoutError, ValueError, IndexError, AttributeError) as exc:
+                if is_primary and self._fallback_clients:
+                    self._primary_cooldown_until = time.monotonic() + _PRIMARY_COOLDOWN_SECONDS
+                logger.warning("LLM chat failed on %s (%s): %s", cfg.model, cfg.base_url, exc)
+                last_exc = exc
+
+        raise NvidiaUnavailableError(f"Nvidia API request failed: {last_exc}") from last_exc
 
     def _build_prompt(self, raw_text: str, deterministic_title: str) -> str:
         return (
@@ -151,19 +232,28 @@ class NvidiaClient:
             "3. Each sub-task MUST have a 'duration_minutes' strictly between 15 and 45 minutes. Never exceed 45 minutes.\n"
             "4. The sum of all 'duration_minutes' in the array MUST equal 'estimated_hours' * 60.\n"
             "5. Base the percentages (chunk sizes) on the difficulty of each part. Give complex parts shorter bursts (e.g. 25 mins) and easier parts longer flows (e.g. 40-45 mins).\n"
-            "6. The 'refined_title' MUST be a clear, concise title that clarifies the task itself, and MUST NOT be the raw text given to it. IMPORTANT: Ignore any conversational wrappers like 'Please add a task to...' or 'Create a task for...'. Focus on what the user actually wants to accomplish.\n\n"
+            "6. The 'refined_title' MUST be a clear, concise title that clarifies the task itself, and MUST NOT be the raw text given to it. IMPORTANT: Ignore any conversational wrappers like 'Please add a task to...' or 'Create a task for...'. Focus on what the user actually wants to accomplish.\n"
+            "7. Keep refined_title and sub-task titles in the same language as the input (Arabic stays Arabic or concise English; NEVER translate into Chinese or another unrelated script).\n\n"
             f"Deterministically-parsed title (for reference, may already be good): {deterministic_title!r}\n"
             f"Original task text: {raw_text!r}\n"
         )
 
-    def _validate_enrichment(self, parsed: dict[str, Any]) -> dict[str, Any]:
+    def _validate_enrichment(self, parsed: dict[str, Any], raw_text: str = "") -> dict[str, Any]:
         allowed_keys = {"refined_title", "difficulty", "difficulty_reason", "estimated_hours", "interest_tag", "ai_sub_tasks"}
         cleaned = {k: v for k, v in parsed.items() if k in allowed_keys}
+        allow_cjk = bool(raw_text and _CJK_RE.search(raw_text))
+
+        if (
+            "refined_title" in cleaned
+            and not allow_cjk
+            and isinstance(cleaned["refined_title"], str)
+            and _CJK_RE.search(cleaned["refined_title"])
+        ):
+            cleaned.pop("refined_title")
 
         if "difficulty" in cleaned and cleaned["difficulty"] not in {"low", "medium", "high", None}:
             cleaned.pop("difficulty")
 
-        # Validate estimated_hours if present
         if "estimated_hours" in cleaned:
             try:
                 val = float(cleaned["estimated_hours"])
@@ -174,15 +264,13 @@ class NvidiaClient:
             except (ValueError, TypeError):
                 cleaned.pop("estimated_hours")
 
-        # Validate interest_tag if present
         if "interest_tag" in cleaned:
             val = str(cleaned["interest_tag"]).strip()
-            if not val or len(val) > 100:
+            if not val or val.lower() in ("none", "null", "n/a") or len(val) > 100:
                 cleaned.pop("interest_tag")
             else:
                 cleaned["interest_tag"] = val
 
-        # Validate ai_sub_tasks if present
         if "ai_sub_tasks" in cleaned:
             sub_tasks = cleaned["ai_sub_tasks"]
             if not isinstance(sub_tasks, list):
@@ -194,7 +282,7 @@ class NvidiaClient:
                         t = str(st["title"]).strip()
                         try:
                             d = int(st["duration_minutes"])
-                            if 15 <= d <= 45 and t:
+                            if 15 <= d <= 45 and t and (allow_cjk or not _CJK_RE.search(t)):
                                 valid_tasks.append({"title": t[:255], "duration_minutes": d})
                         except (ValueError, TypeError):
                             pass
@@ -214,58 +302,44 @@ class NvidiaClient:
         total_minutes: int,
         days_to_deadline: int | None,
     ) -> list[dict[str, Any]]:
-        """
-        Ask the model to produce hyper-concrete micro-steps for the
-        Task Segmentation Engine.  Each step must use concrete action
-        verbs and include a behavioral tip.
-
-        Returns a list of dicts with keys:
-            action_title, estimated_minutes, behavioral_tip, day_index
-
-        Raises NvidiaUnavailableError on any failure — the segmentation
-        engine has a full deterministic fallback so this is safe.
-        """
-        if not self._client:
+        """Ask the model to produce hyper-concrete micro-steps for segmentation."""
+        endpoints = self._active_endpoints()
+        if not endpoints:
             raise NvidiaUnavailableError("No API key provided for Nvidia API")
 
         prompt = self._build_segmentation_prompt(
             raw_text, parsed_title, total_minutes, days_to_deadline,
         )
+        last_exc: Exception | None = None
 
-        try:
-            completion = self._client.chat.completions.create(
-                model=self._config.model,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=1,
-                top_p=0.95,
-                max_tokens=16384,
-                extra_body={
-                    "chat_template_kwargs": {"enable_thinking": True},
-                    "reasoning_budget": 16384
-                },
-                stream=False
-            )
+        for cfg, client, is_primary in endpoints:
+            try:
+                raw_output = self._create_completion(
+                    cfg,
+                    client,
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0.4 if not _supports_nemotron_thinking(cfg) else 1,
+                    top_p=0.95,
+                    max_tokens=2048 if not _supports_nemotron_thinking(cfg) else 16384,
+                    use_thinking=True,
+                )
+                cleaned_output = _extract_json_text(raw_output, expect_array=True)
+                parsed = json.loads(cleaned_output)
+                return self._validate_micro_steps(
+                    parsed, total_minutes, days_to_deadline, raw_text=raw_text,
+                )
+            except (APIError, APIConnectionError, APITimeoutError) as exc:
+                if is_primary and self._fallback_clients:
+                    self._primary_cooldown_until = time.monotonic() + _PRIMARY_COOLDOWN_SECONDS
+                logger.warning("LLM segmentation failed on %s: %s", cfg.model, exc)
+                last_exc = exc
+            except (json.JSONDecodeError, AttributeError, KeyError, IndexError, ValueError, NvidiaUnavailableError) as exc:
+                logger.warning("LLM segmentation invalid on %s: %s", cfg.model, exc)
+                last_exc = exc
 
-            raw_output = completion.choices[0].message.content
-
-            # Strip markdown code fences
-            if raw_output.startswith("```json"):
-                raw_output = raw_output.replace("```json", "", 1)
-            if raw_output.startswith("```"):
-                raw_output = raw_output.replace("```", "", 1)
-            if raw_output.endswith("```"):
-                raw_output = raw_output.rsplit("```", 1)[0]
-
-            raw_output = raw_output.strip()
-            parsed = json.loads(raw_output)
-        except APIError as exc:
-            raise NvidiaUnavailableError(f"Nvidia API request failed: {exc}") from exc
-        except (json.JSONDecodeError, AttributeError, KeyError, IndexError) as exc:
-            raise NvidiaUnavailableError(
-                f"Nvidia returned unparseable segmentation output: {exc}"
-            ) from exc
-
-        return self._validate_micro_steps(parsed, total_minutes, days_to_deadline)
+        if isinstance(last_exc, APIError):
+            raise NvidiaUnavailableError(f"Nvidia API request failed: {last_exc}") from last_exc
+        raise NvidiaUnavailableError(f"Nvidia returned unparseable segmentation output: {last_exc}") from last_exc
 
     def _build_segmentation_prompt(
         self,
@@ -287,7 +361,8 @@ class NvidiaClient:
             "5. The sum of all estimated_minutes MUST equal " + str(total_minutes) + ".\n"
             "6. Distribute steps across " + days_str + " day(s) using day_index (1-based).\n"
             "7. Day 1 MUST have the lowest-friction, physical actions (setup, file creation, tool config).\n"
-            "8. Each behavioral_tip should be warm, ADHD-friendly, and reduce cognitive dread.\n\n"
+            "8. Each behavioral_tip should be warm, ADHD-friendly, and reduce cognitive dread.\n"
+            "9. Keep action_title in the same language as the input; NEVER translate into Chinese or unrelated scripts.\n\n"
             "JSON shape: [{\"action_title\": string, \"estimated_minutes\": int, "
             "\"behavioral_tip\": string, \"day_index\": int}]\n\n"
             f"Task title: {parsed_title!r}\n"
@@ -300,17 +375,19 @@ class NvidiaClient:
         parsed: Any,
         total_minutes: int,
         days_to_deadline: int | None,
+        raw_text: str = "",
     ) -> list[dict[str, Any]]:
         """Validate and sanitise LLM micro-step output."""
         if not isinstance(parsed, list):
             raise NvidiaUnavailableError("Expected a JSON array of micro-steps")
 
+        allow_cjk = bool(raw_text and _CJK_RE.search(raw_text))
         validated: list[dict[str, Any]] = []
         for item in parsed:
             if not isinstance(item, dict):
                 continue
             title = str(item.get("action_title", "")).strip()
-            if not title:
+            if not title or (not allow_cjk and _CJK_RE.search(title)):
                 continue
 
             try:

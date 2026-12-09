@@ -153,7 +153,7 @@ async def fetch_jira_issues(
     Supports incremental sync by appending an ``updated >= …`` clause.
     """
     if last_synced_at:
-        ts = last_synced_at.isoformat()
+        ts = last_synced_at.strftime("%Y-%m-%d %H:%M")
         jql = f"{jql} AND updated >= '{ts}'"
 
     body = {
@@ -261,7 +261,11 @@ def _extract_issue_data(
 
 def _is_resolved(status_name: str, sync_filters: dict[str, Any]) -> bool:
     """Check if a status name counts as 'resolved'."""
-    if not sync_filters.get("ignore_resolved", True):
+    ignore_resolved = sync_filters.get(
+        "ignore_resolved",
+        sync_filters.get("resolved_filter", True),
+    )
+    if not ignore_resolved:
         return False
     resolved = sync_filters.get("resolved_statuses", ["Done", "Closed", "Resolved"])
     return status_name.strip().lower() in (s.strip().lower() for s in resolved)
@@ -394,6 +398,7 @@ async def sync_jira(
                 raw_text=raw_text,
                 source_type=SourceType.JIRA.value,
                 interest_tag_override=data["interest_tag"],
+                deadline_override=data.get("deadline"),
             )
             synced_ids.add(issue_id)
             new_count += 1

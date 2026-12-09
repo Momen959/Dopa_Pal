@@ -2,6 +2,7 @@ export const translations = {
   en: {
     // Bubble
     "bubble.newTask": "New Task",
+    "bubble.captureSub": "Pick a way to capture",
     "bubble.taskTitle": "Task Title",
     "bubble.taskPlaceholder": "What needs to be done?",
     "bubble.duration": "Duration",
@@ -84,6 +85,7 @@ export const translations = {
   ar: {
     // Bubble
     "bubble.newTask": "مهمة جديدة",
+    "bubble.captureSub": "اختر طريقة الإدخال",
     "bubble.taskTitle": "عنوان المهمة",
     "bubble.taskPlaceholder": "ما الذي يجب إنجازه؟",
     "bubble.duration": "المدة الزمنية",

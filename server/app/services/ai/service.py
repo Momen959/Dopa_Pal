@@ -40,6 +40,7 @@ class AIService:
         self,
         options: Optional[IngestOptions] = None,
         nvidia_config: Optional[NvidiaConfig] = None,
+        fallback_configs: Optional[list[NvidiaConfig]] = None,
     ):
         self._options = options or IngestOptions()
         
@@ -52,9 +53,20 @@ class AIService:
                     base_url=settings.NVIDIA_BASE_URL,
                     model=settings.NVIDIA_MODEL
                 )
+            if fallback_configs is None and settings.LLM_FALLBACK_BASE_URL and settings.LLM_FALLBACK_MODEL:
+                fallback_configs = [
+                    NvidiaConfig(
+                        api_key=settings.LLM_FALLBACK_API_KEY or "ollama",
+                        base_url=settings.LLM_FALLBACK_BASE_URL,
+                        model=settings.LLM_FALLBACK_MODEL,
+                        timeout_seconds=30.0,
+                    )
+                ]
                 
         self._llm_client = (
-            NvidiaClient(config=nvidia_config) if self._options.use_llm and nvidia_config else None
+            NvidiaClient(config=nvidia_config, fallback_configs=fallback_configs)
+            if self._options.use_llm and (nvidia_config or fallback_configs)
+            else None
         )
         self._chunker = ChunkingEngine(block_minutes=self._options.block_minutes)
         self._pinch = PinchEngine()
@@ -79,7 +91,7 @@ class AIService:
         pipeline = IngestionPipeline(reference_time=now, llm_client=self._llm_client, use_llm=self._options.use_llm)
 
         parsed = pipeline.parse(raw_text, source_type)
-        llm_challenge_hint = self._llm_challenge_hint(parsed) if self._options.use_llm else None
+        llm_challenge_hint = parsed.difficulty if self._options.use_llm else None
 
         chunk_result = self._chunker.plan_sub_blocks(
             estimated_hours=parsed.estimated_hours,

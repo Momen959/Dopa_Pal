@@ -103,7 +103,12 @@ def update_google_sync_settings(body: SyncSettingsUpdate, db: Session = Depends(
     if not token:
         return SyncSettingsResponse(settings=DEFAULT_SYNC_SETTINGS)
     settings = dict(token.settings_json or {})
-    settings["sync_settings"] = body.settings
+    prev_sync = dict(settings.get("sync_settings") or {})
+    updated_sync = dict(body.settings)
+    for dedup_key in ("synced_task_ids", "synced_event_ids"):
+        if dedup_key not in updated_sync and dedup_key in prev_sync:
+            updated_sync[dedup_key] = prev_sync[dedup_key]
+    settings["sync_settings"] = updated_sync
     token.settings_json = settings
     db.commit()
     merged = {**DEFAULT_SYNC_SETTINGS, **body.settings}

@@ -1,3 +1,4 @@
+import html
 import json
 import logging
 import os
@@ -23,14 +24,21 @@ router = APIRouter(tags=["Authentication"])
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 _SECRET_PATH = os.path.join(_PROJECT_ROOT, "secret", "client_secret.json")
 
-with open(_SECRET_PATH) as f:
-    _web = json.load(f)["web"]
+if os.path.exists(_SECRET_PATH):
+    with open(_SECRET_PATH) as f:
+        _web = json.load(f).get("web", {})
+else:
+    logger.warning("Google OAuth client_secret.json not found at %s; falling back to env vars", _SECRET_PATH)
+    _web = {}
 
-GOOGLE_CLIENT_ID = _web["client_id"]
-GOOGLE_CLIENT_SECRET = _web["client_secret"]
-GOOGLE_REDIRECT_URI = _web["redirect_uris"][0]
-GOOGLE_AUTH_URI = _web["auth_uri"]
-GOOGLE_TOKEN_URI = _web["token_uri"]
+GOOGLE_CLIENT_ID = _web.get("client_id") or os.getenv("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = _web.get("client_secret") or os.getenv("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_REDIRECT_URI = (
+    (_web.get("redirect_uris") or [None])[0]
+    or os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/v1/auth/google/callback")
+)
+GOOGLE_AUTH_URI = _web.get("auth_uri") or "https://accounts.google.com/o/oauth2/auth"
+GOOGLE_TOKEN_URI = _web.get("token_uri") or "https://oauth2.googleapis.com/token"
 
 GOOGLE_SCOPES = " ".join([
     "https://www.googleapis.com/auth/calendar.readonly",
@@ -139,16 +147,19 @@ def _oauth_html(kind: str, title: str, message: str) -> HTMLResponse:
         title_color = "#ef4444"
         auto_close = False
 
+    safe_kind = html.escape(kind)
+    safe_title = html.escape(title)
+    safe_message = html.escape(message)
     auto_close_script = '<script>setTimeout(function(){window.close()},1500)</script>' if auto_close else ""
 
     return HTMLResponse(f"""<!DOCTYPE html>
 <html>
-<head><title>dopapal-oauth-{kind}</title></head>
+<head><title>dopapal-oauth-{safe_kind}</title></head>
 <body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#1a1a2e;color:#e0e0e0">
 <div style="text-align:center;padding:2rem">
 <div style="font-size:3rem;margin-bottom:1rem">{icon}</div>
-<h1 style="color:{title_color};margin:0 0 0.5rem">{title}</h1>
-<p style="color:#94a3b8">{message}</p>
+<h1 style="color:{title_color};margin:0 0 0.5rem">{safe_title}</h1>
+<p style="color:#94a3b8">{safe_message}</p>
 </div>
 {auto_close_script}
 </body>

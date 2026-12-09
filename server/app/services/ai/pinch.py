@@ -62,12 +62,13 @@ class PinchEngine:
         interest = self._interest_alignment(task)
         passion = self._passion_alignment(task)
 
+        combined_interest = min(1.0, max(interest, (0.7 * interest) + (0.3 * passion)))
+
         total = (
             urgency * weights.urgency
             + novelty * weights.novelty
             + challenge * weights.challenge
-            + interest * weights.interest
-            + passion * weights.interest  # Passion shares interest weight in this model
+            + combined_interest * weights.interest
         ) * 100.0
 
         return PinchScoreBreakdown(
@@ -144,7 +145,8 @@ class PinchEngine:
         passion_keywords = [
             "programming", "coding", "development", "software", "hardware",
             "architecture", "design", "creative", "art", "music", "writing",
-            "research", "learning", "skill", "project", "hobby", "passion"
+            "research", "learning", "skill", "project", "hobby", "passion",
+            "ai_ml", "cybersecurity", "language_learning",
         ]
         
         interest_lower = task.interest_tag.lower()

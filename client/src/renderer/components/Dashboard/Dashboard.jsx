@@ -1313,9 +1313,7 @@ export default function Dashboard() {
       setTasks(mapped);
 
       const nextBubble = await api.getNextBubbleTask();
-      if (nextBubble && nextBubble.primary_block) {
-        setBubbleTask(nextBubble);
-      }
+      setBubbleTask(nextBubble && nextBubble.primary_block ? nextBubble : null);
     } catch (err) {
       console.error('Error fetching data:', err);
     }
@@ -1326,7 +1324,7 @@ export default function Dashboard() {
 
     // Optional: listen for IPC reload events
     if (IS_ELECTRON && window.electronAPI.onDashboardRefresh) {
-      window.electronAPI.onDashboardRefresh(() => fetchTasksAndBubble());
+      return window.electronAPI.onDashboardRefresh(() => fetchTasksAndBubble());
     }
   }, [tab]); // Refresh when tab changes
 
@@ -1389,7 +1387,7 @@ export default function Dashboard() {
         if (taskData.duration && taskData.duration.trim()) {
           try {
             // Call the server's duration parser API
-            const response = await fetch('/api/v1/parse-duration', {
+            const response = await fetch(`${API_BASE_URL}/parse-duration`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ duration: taskData.duration })
@@ -1480,31 +1478,37 @@ export default function Dashboard() {
   const stopRecording = () => {
     if (mediaRecorder.current && isRecording) {
       mediaRecorder.current.onstop = async () => {
+        const stream = mediaRecorder.current?.stream;
+        const stopTracks = () => stream?.getTracks().forEach(track => track.stop());
         const duration = Date.now() - recordingStartTime.current;
         const totalBytes = audioChunks.current.reduce((sum, c) => sum + c.size, 0);
         console.log('[Voice] Recording stopped. Duration:', duration, 'ms | Chunks:', audioChunks.current.length, '| Total bytes:', totalBytes);
-        
+
         if (audioChunks.current.length === 0) {
           console.warn('[Voice] No audio chunks recorded');
+          stopTracks();
+          audioChunks.current = [];
           setIsRecording(false);
           setIsSubmittingTask(false);
           return;
         }
         if (duration < 500) {
           console.warn('[Voice] Recording too short:', duration, 'ms');
+          stopTracks();
+          audioChunks.current = [];
           setIsRecording(false);
           setIsSubmittingTask(false);
           pushToast('Recording too short — please hold the button longer.', 'error');
           return;
         }
         const audioBlob = new Blob(audioChunks.current, { type: 'audio/webm' });
-        
+
         // Show loading state while processing voice
         setIsSubmittingTask(true);
         const toastId = pushToast('Analyzing voice with AI...', 'loading', 0);
-        
+
         // Stop all tracks to release the mic
-        mediaRecorder.current.stream.getTracks().forEach(track => track.stop());
+        stopTracks();
         
         // Submit the audio blob
         try {
@@ -1912,7 +1916,12 @@ export default function Dashboard() {
                 <div className="d-card-header">
                   <IconTask />
                   <span>{t('dashboard.allTasks')}</span>
-                  <span className="d-chip">{pending.filter(t => t.due === 'Today').length} {t('dashboard.upNext')}</span>
+                  <span className="d-chip">{pending.filter(t => {
+                    if (!t.deadlineRaw) return false;
+                    const dl = new Date(t.deadlineRaw);
+                    const now = new Date();
+                    return dl.getFullYear() === now.getFullYear() && dl.getMonth() === now.getMonth() && dl.getDate() === now.getDate();
+                  }).length} {t('dashboard.upNext')}</span>
                 </div>
                 {/* PINCH Filter */}
                 <PinchFilterBar value={pinchFilter} onChange={setPinchFilter} />
@@ -3181,8 +3190,13 @@ export default function Dashboard() {
                     });
                   };
                   const d = syncSettingsDraft;
-                  const parseChips = (str) => (str || '').split(/[,;]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
-                  const chipsToStr = (arr) => arr.join(', ');
+                  const parseChips = (val) => Array.isArray(val)
+                    ? val.map(s => String(s).trim().toLowerCase()).filter(Boolean)
+                    : (val || '').split(/[,;]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+                  const setResolvedFilter = (checked) => {
+                    set('sync_filters.ignore_resolved', checked);
+                    set('sync_filters.resolved_filter', checked);
+                  };
                   return (
                     <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -3223,19 +3237,23 @@ export default function Dashboard() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                           <label className="d-toggle-row" style={{ marginBottom: 0 }}>
                             <span style={{ fontSize: 13 }}>Skip resolved issues</span>
-                            <input type="checkbox" checked={(d.sync_filters || {}).resolved_filter !== false} onChange={e => set('sync_filters.resolved_filter', e.target.checked)} />
+                            <input
+                              type="checkbox"
+                              checked={(d.sync_filters || {}).ignore_resolved !== false && (d.sync_filters || {}).resolved_filter !== false}
+                              onChange={e => setResolvedFilter(e.target.checked)}
+                            />
                           </label>
                           <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <span className="d-field-label">Exclude resolutions</span>
-                            <ChipInput values={parseChips((d.sync_filters || {}).exclude_resolution)} onChange={vals => set('sync_filters.exclude_resolution', chipsToStr(vals))} placeholder="e.g. Won't Do, Duplicate" />
+                            <ChipInput values={parseChips((d.sync_filters || {}).exclude_resolution)} onChange={vals => set('sync_filters.exclude_resolution', vals)} placeholder="e.g. Won't Do, Duplicate" />
                           </label>
                           <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <span className="d-field-label">Include statuses</span>
-                            <ChipInput values={parseChips((d.sync_filters || {}).include_statuses)} onChange={vals => set('sync_filters.include_statuses', chipsToStr(vals))} placeholder="e.g. In Progress, To Do" />
+                            <ChipInput values={parseChips((d.sync_filters || {}).include_statuses)} onChange={vals => set('sync_filters.include_statuses', vals)} placeholder="e.g. In Progress, To Do" />
                           </label>
                           <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <span className="d-field-label">Exclude statuses</span>
-                            <ChipInput values={parseChips((d.sync_filters || {}).exclude_statuses)} onChange={vals => set('sync_filters.exclude_statuses', chipsToStr(vals))} placeholder="e.g. Done, Cancelled" />
+                            <ChipInput values={parseChips((d.sync_filters || {}).exclude_statuses)} onChange={vals => set('sync_filters.exclude_statuses', vals)} placeholder="e.g. Done, Cancelled" />
                           </label>
                         </div>
                       </div>
@@ -3258,8 +3276,13 @@ export default function Dashboard() {
                     });
                   };
                   const d = syncSettingsDraft;
-                  const parseChips = (str) => (str || '').split(/[,;]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
-                  const chipsToStr = (arr) => arr.join(', ');
+                  const parseChips = (val) => Array.isArray(val)
+                    ? val.map(s => String(s).trim().toLowerCase()).filter(Boolean)
+                    : (val || '').split(/[,;]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+                  const setResolvedFilter = (checked) => {
+                    set('sync_filters.ignore_resolved', checked);
+                    set('sync_filters.resolved_filter', checked);
+                  };
 
                   return ['tasks', 'calendar', 'gmail'].map((app, idx) => {
                     const appDraft = d[app] || {};

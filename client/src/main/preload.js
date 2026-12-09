@@ -14,8 +14,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ingestTask     : (payload)    => ipcRenderer.invoke('ingest-task', payload),
   ingestVoiceTask: (audioBuffer)=> ipcRenderer.invoke('ingest-voice-task', audioBuffer),
   openBubbleAddMenu: () => ipcRenderer.send('open-bubble-add-menu'),
-  onDashboardRefresh: (callback) => ipcRenderer.on('dashboard-refresh', callback),
-  onOpenAddMenu: (callback) => ipcRenderer.on('open-add-menu', callback),
+  stopBubbleDrag: () => ipcRenderer.send('stop-bubble-drag'),
+  onDashboardRefresh: (callback) => {
+    const handler = (_e, ...args) => callback(...args);
+    ipcRenderer.on('dashboard-refresh', handler);
+    return () => ipcRenderer.removeListener('dashboard-refresh', handler);
+  },
+  onOpenAddMenu: (callback) => {
+    const handler = (_e, ...args) => callback(...args);
+    ipcRenderer.on('open-add-menu', handler);
+    return () => ipcRenderer.removeListener('open-add-menu', handler);
+  },
   setIgnoreMouse: (ignore) => ipcRenderer.send('set-ignore-mouse', ignore),
   startGoogleOAuth: () => ipcRenderer.invoke('start-google-oauth'),
   startNotionOAuth: () => ipcRenderer.invoke('start-notion-oauth'),

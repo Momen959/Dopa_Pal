@@ -209,22 +209,16 @@ ipcMain.handle('update-task', async (_e, id, payload) => {
 
 ipcMain.handle('ingest-voice-task', async (_e, audioBuffer) => {
   try {
-    // Create multipart form data for streaming upload
-    const FormData = (await import('form-data')).default;
+    // Use Node built-in FormData + Blob for multipart streaming upload with native fetch
     const formData = new FormData();
-    
-    // Append the audio buffer as a file
-    formData.append('file', Buffer.from(audioBuffer), {
-      filename: 'voice_recording.webm',
-      contentType: 'audio/webm'
-    });
+    const audioBlob = new Blob([Buffer.from(audioBuffer)], { type: 'audio/webm' });
+    formData.append('file', audioBlob, 'voice_recording.webm');
     formData.append('source_type', 'voice');
-    
+
     // Send to backend voice ingestion endpoint using multipart/form-data
     const response = await fetch(apiUrl('/tasks/ingest-voice'), {
       method: "POST",
       body: formData,
-      // Don't set Content-Type header - fetch will set it with the boundary
     });
     
     if (!response.ok) {
@@ -252,36 +246,46 @@ ipcMain.handle('ingest-voice-task', async (_e, audioBuffer) => {
   }
 });
 
+ipcMain.on('stop-bubble-drag', () => {});
+
 ipcMain.on('set-ignore-mouse', (_e, ignore) => {
   if (bubbleWin) {
     bubbleWin.setIgnoreMouseEvents(ignore, { forward: true });
   }
 });
 
-/* ── Google OAuth ───────────────────────────────────────── */
-ipcMain.handle('start-google-oauth', async () => {
-  const res = await fetch(apiUrl('/auth/google/url'));
-  if (!res.ok) return { success: false, error: 'Could not reach backend.' };
-  const { url } = await res.json();
+/* ── OAuth popup helper ────────────────────────────────── */
+async function runOAuthPopup(urlEndpoint, title, notConfiguredMsg) {
+  let url = '';
+  try {
+    const res = await fetch(apiUrl(urlEndpoint));
+    if (!res.ok) return { success: false, error: 'Could not reach backend.' };
+    const payload = await res.json();
+    url = payload?.url || '';
+  } catch (err) {
+    return { success: false, error: err?.message || 'Could not reach backend.' };
+  }
+
+  if (!url) return { success: false, error: notConfiguredMsg };
 
   return new Promise((resolve) => {
     const authWin = new BrowserWindow({
       width: 600, height: 700,
-      title: 'Connect Google',
+      title,
       webPreferences: { nodeIntegration: false, contextIsolation: true },
     });
 
     let done = false;
 
-    authWin.webContents.on('page-title-updated', async (event, title) => {
-      if (title === 'dopapal-oauth-success') {
+    authWin.webContents.on('page-title-updated', async (event, pageTitle) => {
+      if (pageTitle === 'dopapal-oauth-success') {
         event.preventDefault();
         if (done) return;
         done = true;
         if (!authWin.isDestroyed()) authWin.close();
         resolve({ success: true });
       }
-      if (title === 'dopapal-oauth-error') {
+      if (pageTitle === 'dopapal-oauth-error') {
         event.preventDefault();
         if (done) return;
         done = true;
@@ -304,164 +308,76 @@ ipcMain.handle('start-google-oauth', async () => {
 
     authWin.loadURL(url);
   });
-});
+}
+
+/* ── Google OAuth ───────────────────────────────────────── */
+ipcMain.handle('start-google-oauth', () =>
+  runOAuthPopup('/auth/google/url', 'Connect Google', 'Google OAuth is not configured on the server.')
+);
 
 /* ── Notion OAuth ──────────────────────────────────────── */
-ipcMain.handle('start-notion-oauth', async () => {
-  const res = await fetch(apiUrl('/auth/notion/url'));
-  if (!res.ok) return { success: false, error: 'Could not reach backend.' };
-  const { url } = await res.json();
-
-  if (!url) return { success: false, error: 'Notion OAuth is not configured on the server.' };
-
-  return new Promise((resolve) => {
-    const authWin = new BrowserWindow({
-      width: 600, height: 700,
-      title: 'Connect Notion',
-      webPreferences: { nodeIntegration: false, contextIsolation: true },
-    });
-
-    let done = false;
-
-    authWin.webContents.on('page-title-updated', async (event, title) => {
-      if (title === 'dopapal-oauth-success') {
-        event.preventDefault();
-        if (done) return;
-        done = true;
-        if (!authWin.isDestroyed()) authWin.close();
-        resolve({ success: true });
-      }
-      if (title === 'dopapal-oauth-error') {
-        event.preventDefault();
-        if (done) return;
-        done = true;
-        let errorMsg = 'Connection failed';
-        try {
-          if (!authWin.isDestroyed()) {
-            errorMsg = await authWin.webContents.executeJavaScript(
-              'document.querySelector("p")?.textContent || "Unknown error"'
-            );
-          }
-        } catch {}
-        if (!authWin.isDestroyed()) authWin.close();
-        resolve({ success: false, error: errorMsg });
-      }
-    });
-
-    authWin.on('closed', () => {
-      if (!done) { done = true; resolve({ success: false, error: 'Authorization window closed.' }); }
-    });
-
-    authWin.loadURL(url);
-  });
-});
+ipcMain.handle('start-notion-oauth', () =>
+  runOAuthPopup('/auth/notion/url', 'Connect Notion', 'Notion OAuth is not configured on the server.')
+);
 
 /* ── Jira OAuth ──────────────────────────────────────── */
-ipcMain.handle('start-jira-oauth', async () => {
-  const res = await fetch(apiUrl('/auth/jira/url'));
-  if (!res.ok) return { success: false, error: 'Could not reach backend.' };
-  const { url } = await res.json();
-
-  if (!url) return { success: false, error: 'Jira OAuth is not configured on the server.' };
-
-  return new Promise((resolve) => {
-    const authWin = new BrowserWindow({
-      width: 600, height: 700,
-      title: 'Connect Jira',
-      webPreferences: { nodeIntegration: false, contextIsolation: true },
-    });
-
-    let done = false;
-
-    authWin.webContents.on('page-title-updated', async (event, title) => {
-      if (title === 'dopapal-oauth-success') {
-        event.preventDefault();
-        if (done) return;
-        done = true;
-        if (!authWin.isDestroyed()) authWin.close();
-        resolve({ success: true });
-      }
-      if (title === 'dopapal-oauth-error') {
-        event.preventDefault();
-        if (done) return;
-        done = true;
-        let errorMsg = 'Connection failed';
-        try {
-          if (!authWin.isDestroyed()) {
-            errorMsg = await authWin.webContents.executeJavaScript(
-              'document.querySelector("p")?.textContent || "Unknown error"'
-            );
-          }
-        } catch {}
-        if (!authWin.isDestroyed()) authWin.close();
-        resolve({ success: false, error: errorMsg });
-      }
-    });
-
-    authWin.on('closed', () => {
-      if (!done) { done = true; resolve({ success: false, error: 'Authorization window closed.' }); }
-    });
-
-    authWin.loadURL(url);
-  });
-});
+ipcMain.handle('start-jira-oauth', () =>
+  runOAuthPopup('/auth/jira/url', 'Connect Jira', 'Jira OAuth is not configured on the server.')
+);
 
 /* ── App lifecycle ─────────────────────────────────────── */
-app.on('second-instance', () => {
-  // If second instance tries to open, focus the dashboard or bubble
-  if (dashboardWin) dashboardWin.focus();
-  else if (bubbleWin) bubbleWin.show();
-});
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    // If second instance tries to open, focus the dashboard or bubble
+    if (dashboardWin) {
+      if (dashboardWin.isMinimized()) dashboardWin.restore();
+      dashboardWin.focus();
+    } else if (bubbleWin) {
+      bubbleWin.show();
+    }
+  });
+}
 
 let lastNotifiedTasks = new Set();
 let lastDailyReminder = 0;
 
 const startNotificationSystem = () => {
-  // Run every 1 minute for testing purposes
+  // Run every 1 minute for pending task reminders
   setInterval(async () => {
     try {
       const response = await fetch(apiUrl('/tasks'));
       if (!response.ok) return;
       const tasks = await response.json();
-      
+
       const pendingTasks = tasks.filter(t => t.status !== 'completed');
-      
-      // 1. Check for High Priority tasks
-      const highPriority = pendingTasks.filter(t => t.priority === 'high');
+
+      // 1. Check for High Priority tasks (pinch_score >= 80)
+      const highPriority = pendingTasks.filter(t => (t.pinch_score ?? 0) >= 80);
       for (const t of highPriority) {
         if (!lastNotifiedTasks.has(t.id)) {
-          // Use enhanced notification service
-          await enhancedElectronNotificationService.createEnhancedNotification({
-            title: '⚠️ High Priority Task Pending!',
-            body: `Don't forget: "${t.title}" needs your attention. Estimated time: ${t.duration_minutes || 15} min.`,
-            icon: '⚠️',
-            audio_file: 'warning',
-            priority: 'high',
-            metadata: {
-              task_id: t.id,
-              task_title: t.title,
-              duration_minutes: t.duration_minutes || 15
-            }
-          });
+          const estMins = Math.round((t.estimated_hours || 0.25) * 60);
+          if (Notification.isSupported()) {
+            new Notification({
+              title: 'High Priority Task Pending',
+              body: `Don't forget: "${t.title}" (~${estMins} min).`,
+            }).show();
+          }
           lastNotifiedTasks.add(t.id);
         }
       }
 
-      // 2. Daily reminder logic (cooldown: 10 minutes for demo)
+      // 2. Daily reminder logic (cooldown: 10 minutes)
       const now = Date.now();
-      if (pendingTasks.length > 0 && now - lastDailyReminder > 600000) { 
-        // Use enhanced notification service
-        await enhancedElectronNotificationService.createEnhancedNotification({
-          title: '👋 DopaPal Reminder',
-          body: `You have ${pendingTasks.length} pending tasks. Don't forget to follow up on your goals today!`,
-          icon: '👋',
-          audio_file: 'notification',
-          priority: 'normal',
-          metadata: {
-            task_count: pendingTasks.length,
-            reminder_type: 'daily'
-          }
-        });
+      if (pendingTasks.length > 0 && now - lastDailyReminder > 600000) {
+        if (Notification.isSupported()) {
+          new Notification({
+            title: 'DopaPal Reminder',
+            body: `You have ${pendingTasks.length} pending tasks ready for a quick win today.`,
+          }).show();
+        }
         lastDailyReminder = now;
       }
     } catch (e) {
@@ -471,12 +387,12 @@ const startNotificationSystem = () => {
 };
 
 // Required for Notifications to work on Windows 10/11
-app.setAppUserModelId('com.dopapal.app');
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.dopapal.app');
+}
 
 app.whenReady().then(() => {
-  if (process.platform === 'win32') {
-    app.setAppUserModelId('DopaPal.App');
-  }
+  if (!gotSingleInstanceLock) return;
   createBubble();
   startNotificationSystem();
   app.on('activate', () => {

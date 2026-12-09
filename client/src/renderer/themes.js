@@ -7,7 +7,7 @@ export const THEMES = [
 ];
 
 export const THEME_VARS = [
-  'accent', 'accent-rgb', 'accent-glow', 'accent-dim',
+  'accent', 'accent-rgb', 'glow', 'dim',
   'bg', 'bg-rgb', 'surface', 'surface-rgb', 'surface2', 'surface-alt', 'surface-alt2',
   'border', 'text', 'text2', 'text3', 'text3-rgb',
   'high', 'high-rgb', 'med', 'low', 'low-rgb',
@@ -16,9 +16,14 @@ export const THEME_VARS = [
 
 export function applyTheme(themeId) {
   const theme = THEMES.find(t => t.id === themeId) || THEMES[0];
+  const rootStyle = document.documentElement.style;
   for (const v of THEME_VARS) {
-    document.documentElement.style.setProperty(`--${v}`, theme[v]);
+    if (theme[v] !== undefined) {
+      rootStyle.setProperty(`--${v}`, theme[v]);
+    }
   }
+  rootStyle.setProperty('--accent-glow', theme.glow);
+  rootStyle.setProperty('--accent-dim', theme.dim);
 }
 
 export function getActiveThemeId() {

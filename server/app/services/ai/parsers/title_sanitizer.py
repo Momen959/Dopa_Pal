@@ -15,6 +15,9 @@ _TRAILING_EFFORT_RE = re.compile(
     r"\s*(,?\s*(should|will|it)?\s*take\s+about\s+.+)$", re.IGNORECASE
 )
 
+_CHAT_TIMESTAMP_RE = re.compile(
+    r"\[\d{1,2}:\d{2}(?:\s*[AP]M)?,\s*[^\]]+\]\s*", re.IGNORECASE
+)
 _MAX_TITLE_LENGTH = 255
 
 
@@ -27,7 +30,8 @@ def sanitize_title(raw_text: str) -> str:
     step. Here we just strip filler and trailing date/effort clauses so
     the deterministic title stays accurate to what the user wrote.
     """
-    text = raw_text.strip()
+    text = _CHAT_TIMESTAMP_RE.sub("", raw_text)
+    text = " ".join(text.split())
     text = _LEADING_FILLER_RE.sub("", text)
     text = _TRAILING_CLAUSE_RE.sub("", text)
     text = _TRAILING_EFFORT_RE.sub("", text)
