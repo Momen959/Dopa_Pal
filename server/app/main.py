@@ -14,6 +14,7 @@ from app.models.task import Task, SubBlock
 from app.models.state import StateLog
 from app.models.reward import Reward
 from app.models.integration import IntegrationToken
+from app.models.memory import ChatHistoryMessage, UserMemory
 
 # Import routers
 from app.api.v1.tasks import router as tasks_router

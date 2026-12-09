@@ -1,160 +1,305 @@
 """
-Speech-to-text service for voice task ingestion.
+Async multilingual Speech-to-Text service (Whisper API / faster-whisper / non-blocking fallback).
 
-This service converts audio data to text using SpeechRecognition and Google Web Speech API.
+Supports all 11 dopaPal languages (`en`, `ar`, `fr`, `es`, `de`, `tr`, `fa`, `ur`, `hi`, `ja`, `zh`)
+with optional LLM voice-dump distillation while preserving sync backwards-compatible helpers.
 """
 
+from __future__ import annotations
+
+import asyncio
 import base64
 import io
 import logging
+import os
+import tempfile
+from typing import Any, Optional
+
+import httpx
 import speech_recognition as sr
 from pydub import AudioSegment
 
+from app.core.config import settings
+
 logger = logging.getLogger(__name__)
+
+_ISO_LANG_MAP: dict[str, str] = {
+    "en": "en",
+    "ar": "ar",
+    "fr": "fr",
+    "es": "es",
+    "de": "de",
+    "tr": "tr",
+    "fa": "fa",
+    "ur": "ur",
+    "hi": "hi",
+    "ja": "ja",
+    "zh": "zh",
+}
+
+_BCP47_FALLBACK_MAP: dict[str, str] = {
+    "en": "en-US",
+    "ar": "ar-EG",
+    "fr": "fr-FR",
+    "es": "es-ES",
+    "de": "de-DE",
+    "tr": "tr-TR",
+    "fa": "fa-IR",
+    "ur": "ur-PK",
+    "hi": "hi-IN",
+    "ja": "ja-JP",
+    "zh": "zh-CN",
+}
+
+
+def resolve_stt_language(language: Optional[str]) -> tuple[str, str]:
+    """Return `(whisper_iso_code, google_bcp47_code)` for a dopaPal language code."""
+    raw = (language or "en").strip().lower()
+    base = raw.split("-")[0].split("_")[0]
+    iso = _ISO_LANG_MAP.get(base, "en")
+    bcp47 = raw if "-" in raw else _BCP47_FALLBACK_MAP.get(iso, "en-US")
+    return iso, bcp47
+
+
+def _is_real_key(key: Optional[str]) -> bool:
+    cleaned = (key or "").strip()
+    if not cleaned:
+        return False
+    low = cleaned.lower()
+    return not low.startswith("your_") and low not in {"changeme", "none", "ollama"}
+
+
+def _run_coro_sync(coro: Any) -> Any:
+    """Execute an async coroutine safely from synchronous wrappers."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
 
 
 class SpeechToTextService:
+    """Converts voice audio streams/base64 payloads into clean multilingual text."""
+
     def __init__(self):
         self.recognizer = sr.Recognizer()
+        self._local_whisper_model: Any = None
 
-    def audio_bytes_to_text(self, audio_bytes: bytes) -> str:
-        """
-        Accepts raw file binary bytes (WebM/Ogg), converts it via ffmpeg stream buffers,
-        and transcribes it directly using the Google Web Speech API.
-        """
+    @staticmethod
+    def _decode_and_normalize_wav(audio_bytes: bytes) -> bytes:
+        """Validate audio duration/signal and convert raw media bytes into PCM WAV."""
+        if not audio_bytes:
+            raise ValueError("Uploaded audio is empty")
+
+        audio_segment = AudioSegment.from_file(io.BytesIO(audio_bytes))
+        if audio_segment.duration_seconds < 0.3:
+            raise ValueError(f"Recording too short ({audio_segment.duration_seconds:.1f}s). Please speak longer.")
+
+        if audio_segment.max_dBFS < -75:
+            logger.warning("Received audio stream appears near silence (%.2f dBFS).", audio_segment.max_dBFS)
+
+        wav_io = io.BytesIO()
+        audio_segment.export(wav_io, format="wav")
+        return wav_io.getvalue()
+
+    @staticmethod
+    def _resolve_whisper_endpoint() -> tuple[str, str, str]:
+        base_url = (settings.STT_API_BASE_URL or "").strip()
+        api_key = (settings.STT_API_KEY or "").strip()
+        if not _is_real_key(api_key):
+            if _is_real_key(settings.OPENAI_API_KEY):
+                api_key = settings.OPENAI_API_KEY.strip()
+                base_url = base_url or "https://api.openai.com/v1"
+            elif _is_real_key(settings.LLM_API_KEY) and "openai.com" in (settings.LLM_API_BASE_URL or "https://api.openai.com"):
+                api_key = settings.LLM_API_KEY.strip()
+                base_url = base_url or (settings.LLM_API_BASE_URL or "https://api.openai.com/v1")
+        else:
+            base_url = base_url or "https://api.openai.com/v1"
+
+        return base_url.rstrip("/"), api_key, (settings.WHISPER_MODEL or "whisper-1").strip()
+
+    async def _transcribe_whisper_api(self, wav_bytes: bytes, iso_lang: str) -> str:
+        base_url, api_key, model = self._resolve_whisper_endpoint()
+        if not _is_real_key(api_key):
+            raise ValueError("No Whisper API key configured")
+
+        endpoint = f"{base_url}/audio/transcriptions"
+        files = {"file": ("voice_note.wav", wav_bytes, "audio/wav")}
+        data = {"model": model, "language": iso_lang}
+        headers = {"Authorization": f"Bearer {api_key}"}
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(endpoint, headers=headers, data=data, files=files)
+            resp.raise_for_status()
+            payload = resp.json()
+            text = (payload.get("text") or "").strip()
+            if not text:
+                raise ValueError("Whisper API returned empty transcript")
+            return text
+
+    def _transcribe_faster_whisper_sync(self, wav_bytes: bytes, iso_lang: str) -> str:
+        from faster_whisper import WhisperModel  # type: ignore
+
+        if self._local_whisper_model is None:
+            model_name = os.getenv("LOCAL_WHISPER_SIZE", "base")
+            self._local_whisper_model = WhisperModel(model_name, device="cpu", compute_type="int8")
+
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+            tmp.write(wav_bytes)
+            tmp_path = tmp.name
         try:
-            if not audio_bytes:
-                logger.error("❌ Received empty audio bytes")
-                raise ValueError("Uploaded file is empty")
-
-            logger.info(f"📥 [STREAMING AUDIO] Received {len(audio_bytes)} bytes")
-
-            # 1. Initialize input buffer directly from raw stream memory
-            audio_file = io.BytesIO(audio_bytes)
-            
-            # 2. Parse inside pydub 
-            audio_segment = AudioSegment.from_file(audio_file)
-            
-            logger.info(f"📊 [STREAMING AUDIO STATS] Duration: {audio_segment.duration_seconds:.2f}s")
-            logger.info(f"🔊 [STREAMING AUDIO STATS] Max Decibel Level: {audio_segment.max_dBFS:.2f} dBFS")
-
-            if audio_segment.duration_seconds < 0.3:
-                raise ValueError("Recording too short (%.1fs). Please speak longer." % audio_segment.duration_seconds)
-            
-            if audio_segment.max_dBFS < -75:
-                logger.warning("⚠️ Received stream file consists entirely of digital silence.")
-
-            # 3. Stream convert straight into intermediate PCM WAV block
-            wav_io = io.BytesIO()
-            audio_segment.export(wav_io, format="wav")
-            wav_io.seek(0)
-            
-            # 4. Transcribe
-            with sr.AudioFile(wav_io) as source:
-                audio = self.recognizer.record(source)
-                
-            transcribed_text = self.recognizer.recognize_google(audio, language='en-US')
-            logger.info(f"🗣️ Transcribed Result: '{transcribed_text}'")
-            return transcribed_text
-            
-        except sr.UnknownValueError:
-            logger.error("Speech Recognition layer could not decode speech elements.")
-            raise ValueError("Speech not understood. Please speak more clearly or record longer.")
-        except sr.RequestError as e:
-            logger.error(f"Google Web Speech upstream connection drop: {e}")
-            raise ValueError("Upstream speech processing service temporarily unavailable.")
-        except Exception as e:
-            logger.error(f"Error handling system audio stream parsing down line: {e}")
-            raise ValueError(f"Media translation engine failure: {str(e)}")
-
-    def audio_to_text(self, audio_data: str, source_type: str = "voice") -> str:
-        """
-        Converts base64 encoded audio to text using SpeechRecognition (Google).
-        """
-        try:
-            # 1. Inspect raw payload format before processing
-            if not audio_data:
-                logger.error("❌ RAW DATA IS COMPLETELY EMPTY")
-                raise ValueError("Received empty audio data")
-                
-            logger.info(f"📋 [RAW INCOMING] Length: {len(audio_data)} characters")
-            logger.info(f"📋 [RAW INCOMING] Start snippet: '{audio_data[:60]}'")
-            logger.info(f"📋 [RAW INCOMING] End snippet: '{audio_data[-60:]}'")
-
-            # 2. Handle data URI stripping safely if sent by browser APIs
-            if "," in audio_data:
-                logger.info("Stripping data URI header from incoming base64 payload.")
-                audio_data = audio_data.split(",")[1]
-
-            # 3. Decode base64 audio data with protective logging
+            segments, _info = self._local_whisper_model.transcribe(tmp_path, language=iso_lang)
+            text = " ".join(seg.text.strip() for seg in segments if seg.text).strip()
+            if not text:
+                raise ValueError("Local Whisper did not detect speech")
+            return text
+        finally:
             try:
-                audio_bytes = base64.b64decode(audio_data)
-                logger.info(f"🔓 [DECODED] Success! Output byte size: {len(audio_bytes)} bytes")
-            except Exception as b64_err:
-                logger.error(f"❌ BASE64 DECODING FAILED: {str(b64_err)}")
-                raise ValueError("Payload is not valid base64 encoding")
-            
-            if not audio_bytes:
-                raise ValueError("Received empty audio data or corrupted base64 string")
-            
-            logger.info("Converting audio to WAV format via ffmpeg...")
-            # Load WebM/Ogg audio from memory
-            audio_file = io.BytesIO(audio_bytes)
-            audio_segment = AudioSegment.from_file(audio_file)
-            
-            # 4. Extract track diagnostics
-            logger.info(f"📊 [AUDIO STATS] Duration: {audio_segment.duration_seconds:.2f} seconds")
-            logger.info(f"🔊 [AUDIO STATS] Max Decibel Level (dBFS): {audio_segment.max_dBFS:.2f}")
+                os.unlink(tmp_path)
+            except OSError:
+                pass
 
-            if audio_segment.duration_seconds < 0.3:
-                raise ValueError("Recording too short (%.1fs). Please speak longer." % audio_segment.duration_seconds)
-            
-            if audio_segment.max_dBFS < -80:
-                logger.warning("⚠️ [AUDIO STATS WARNING] The received audio file contains nothing but silence!")
-            
-            # Export as WAV to a new BytesIO buffer
-            wav_io = io.BytesIO()
-            audio_segment.export(wav_io, format="wav")  # type: ignore
-            wav_io.seek(0)
-            
-            logger.info("Sending audio to SpeechRecognition (Google Web API)...")
-            with sr.AudioFile(wav_io) as source:
-                audio = self.recognizer.record(source)
-            
-            # Using Google Web Speech API tuned for English tasks
-            transcribed_text = self.recognizer.recognize_google(audio, language='en-US')  # type: ignore
-            
-            logger.info("Successfully transcribed audio: %s", transcribed_text)
-            
-            return transcribed_text
-            
+    def _transcribe_google_sync(self, wav_bytes: bytes, bcp47_lang: str) -> str:
+        with sr.AudioFile(io.BytesIO(wav_bytes)) as source:
+            audio = self.recognizer.record(source)
+        return self.recognizer.recognize_google(audio, language=bcp47_lang)
+
+    @staticmethod
+    def distill_voice_transcript(text: str, llm_client: Optional[Any] = None, language: str = "en") -> str:
+        """Distill messy spoken brain-dumps into crisp task text without losing deadline/effort signals."""
+        cleaned = " ".join((text or "").split()).strip()
+        if not cleaned or llm_client is None or len(cleaned) < 28:
+            return cleaned
+
+        prompt = (
+            "Clean up this raw voice transcription into one concise actionable task sentence "
+            "keeping every deadline, time estimate, and key topic intact. "
+            f"Keep the original language ({language}). Return ONLY the cleaned sentence:\n{cleaned!r}"
+        )
+        try:
+            refined = llm_client.chat(
+                messages=[{"role": "user", "content": prompt}],
+                system_prompt="You distill voice memos into clean task sentences without adding new facts.",
+                max_tokens=160,
+            ).strip().strip('"').strip("'")
+            return refined or cleaned
+        except Exception:
+            return cleaned
+
+    async def audio_bytes_to_text_async(
+        self,
+        audio_bytes: bytes,
+        language: Optional[str] = "en",
+        cleanup_llm: Optional[Any] = None,
+    ) -> str:
+        """Non-blocking multilingual audio-to-text transcription."""
+        try:
+            wav_bytes = await asyncio.to_thread(self._decode_and_normalize_wav, audio_bytes)
         except ValueError:
             raise
-        except sr.UnknownValueError:
-            logger.error("Google Speech Recognition could not understand audio")
-            raise ValueError("Voice transcription failed: Could not understand audio")
-        except sr.RequestError as e:
-            logger.error("Could not request results from Google Speech Recognition service; {0}".format(e))
-            raise ValueError(f"Voice transcription failed: API error {e}")
-        except Exception as e:
-            logger.error("Error converting audio to text: %s", e)
-            raise ValueError(f"Voice transcription failed: {str(e)}")
+        except Exception as exc:
+            logger.error("Failed decoding audio stream: %s", exc)
+            raise ValueError(f"Media translation engine failure: {exc}") from exc
+
+        iso_lang, bcp47_lang = resolve_stt_language(language)
+        provider = (settings.STT_PROVIDER or "auto").strip().lower()
+        _base_url, api_key, _model = self._resolve_whisper_endpoint()
+
+        transcribed: Optional[str] = None
+        last_err: Optional[Exception] = None
+
+        # 1. Whisper HTTP API (OpenAI-compatible)
+        if provider in {"openai", "whisper", "api"} or (provider == "auto" and _is_real_key(api_key)):
+            try:
+                transcribed = await self._transcribe_whisper_api(wav_bytes, iso_lang)
+            except Exception as exc:
+                logger.warning("Whisper API transcription failed (%s), trying fallback", exc)
+                last_err = exc
+                if provider in {"openai", "whisper", "api"}:
+                    raise ValueError(f"Whisper API transcription failed: {exc}") from exc
+
+        # 2. Local faster-whisper (if installed)
+        if transcribed is None and provider in {"local", "faster-whisper", "auto"}:
+            try:
+                transcribed = await asyncio.to_thread(self._transcribe_faster_whisper_sync, wav_bytes, iso_lang)
+            except ImportError:
+                if provider in {"local", "faster-whisper"}:
+                    raise ValueError("faster-whisper is not installed for local STT mode.")
+            except Exception as exc:
+                logger.warning("Local faster-whisper failed (%s), falling back to Google STT", exc)
+                last_err = exc
+                if provider in {"local", "faster-whisper"}:
+                    raise ValueError(f"Local Whisper transcription failed: {exc}") from exc
+
+        # 3. Non-blocking SpeechRecognition Google fallback with user's language
+        if transcribed is None:
+            try:
+                transcribed = await asyncio.to_thread(self._transcribe_google_sync, wav_bytes, bcp47_lang)
+            except sr.UnknownValueError as exc:
+                raise ValueError("Speech not understood. Please speak more clearly or record longer.") from exc
+            except sr.RequestError as exc:
+                raise ValueError("Upstream speech processing service temporarily unavailable.") from exc
+            except Exception as exc:
+                raise ValueError(f"Voice transcription failed: {last_err or exc}") from exc
+
+        if cleanup_llm is not None:
+            transcribed = await asyncio.to_thread(
+                self.distill_voice_transcript,
+                transcribed,
+                cleanup_llm,
+                iso_lang,
+            )
+
+        logger.info("Transcribed voice (%s): %r", iso_lang, transcribed)
+        return transcribed
+
+    async def audio_to_text_async(
+        self,
+        audio_data: str,
+        source_type: str = "voice",
+        language: Optional[str] = "en",
+        cleanup_llm: Optional[Any] = None,
+    ) -> str:
+        """Async base64 audio-to-text transcription."""
+        if not audio_data:
+            raise ValueError("Received empty audio data")
+        if "," in audio_data:
+            audio_data = audio_data.split(",", 1)[1]
+        try:
+            audio_bytes = base64.b64decode(audio_data)
+        except Exception as exc:
+            raise ValueError("Payload is not valid base64 encoding") from exc
+        return await self.audio_bytes_to_text_async(audio_bytes, language=language, cleanup_llm=cleanup_llm)
+
+    def audio_bytes_to_text(self, audio_bytes: bytes, language: Optional[str] = "en") -> str:
+        """Synchronous compatibility wrapper around `audio_bytes_to_text_async`."""
+        return _run_coro_sync(self.audio_bytes_to_text_async(audio_bytes, language=language))
+
+    def audio_to_text(self, audio_data: str, source_type: str = "voice", language: Optional[str] = "en") -> str:
+        """Synchronous compatibility wrapper around `audio_to_text_async`."""
+        return _run_coro_sync(self.audio_to_text_async(audio_data, source_type=source_type, language=language))
 
 
-# Global service instance
 speech_to_text_service = SpeechToTextService()
 
 
-def convert_audio_to_text(audio_data: str, source_type: str = "voice") -> str:
-    """
-    Module-level function to convert audio to text.
-    Uses the global SpeechToTextService instance.
-    
-    Args:
-        audio_data: Base64 encoded audio data
-        source_type: Type of source (voice, etc.)
-        
-    Returns:
-        Transcribed text
-    """
-    return speech_to_text_service.audio_to_text(audio_data, source_type)
+def convert_audio_to_text(audio_data: str, source_type: str = "voice", language: Optional[str] = "en") -> str:
+    """Module-level sync voice-to-text helper."""
+    return speech_to_text_service.audio_to_text(audio_data, source_type=source_type, language=language)
+
+
+async def convert_audio_to_text_async(
+    audio_data: str,
+    source_type: str = "voice",
+    language: Optional[str] = "en",
+    cleanup_llm: Optional[Any] = None,
+) -> str:
+    """Module-level async multilingual voice-to-text helper."""
+    return await speech_to_text_service.audio_to_text_async(
+        audio_data,
+        source_type=source_type,
+        language=language,
+        cleanup_llm=cleanup_llm,
+    )

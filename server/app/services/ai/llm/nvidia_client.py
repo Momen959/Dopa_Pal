@@ -16,6 +16,17 @@ DEFAULT_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
 DEFAULT_TIMEOUT_SECONDS = 15.0
 _PRIMARY_COOLDOWN_SECONDS = 60.0
 _CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+_THINK_TAG_RE = re.compile(r"<think>[\s\S]*?</think>", re.IGNORECASE)
+
+
+def _strip_thinking_tags(text: str) -> str:
+    """Remove model reasoning traces such as <think>...</think> before parsing or display."""
+    if not text:
+        return ""
+    cleaned = _THINK_TAG_RE.sub("", text)
+    if "<think>" in cleaned.lower():
+        cleaned = re.split(r"<think>", cleaned, flags=re.IGNORECASE)[0]
+    return cleaned.strip()
 
 
 class NvidiaUnavailableError(Exception):
@@ -36,12 +47,15 @@ class NvidiaConfig:
 
 
 def _extract_json_text(raw_output: str, expect_array: bool = False) -> str:
-    """Strip markdown fences and locate the JSON payload if wrapped in prose."""
-    text = raw_output.strip()
-    if text.startswith("```json"):
-        text = text.replace("```json", "", 1).strip()
+    """Strip reasoning traces/markdown fences and locate the JSON payload if wrapped in prose."""
+    text = _strip_thinking_tags(raw_output).strip()
+    fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", text, re.IGNORECASE)
+    if fence_match:
+        text = fence_match.group(1).strip()
+    elif text.lower().startswith("```json"):
+        text = text[7:].strip()
     elif text.startswith("```"):
-        text = text.replace("```", "", 1).strip()
+        text = text[3:].strip()
     if text.endswith("```"):
         text = text.rsplit("```", 1)[0].strip()
 
@@ -139,10 +153,10 @@ class NvidiaClient:
                 "reasoning_budget": 16384,
             }
         completion = client.chat.completions.create(**kwargs)
-        content = completion.choices[0].message.content
-        if not content or not isinstance(content, str):
+        content = getattr(completion.choices[0].message, "content", None)
+        if not content or not isinstance(content, str) or not content.strip():
             raise ValueError("LLM returned empty content")
-        return content
+        return _strip_thinking_tags(content) or content.strip()
 
     def is_available(self) -> bool:
         for _cfg, client, _is_primary in self._active_endpoints():
@@ -173,7 +187,7 @@ class NvidiaClient:
                     messages=[{"role": "user", "content": prompt}],
                     temperature=0.4 if not _supports_nemotron_thinking(cfg) else 1,
                     top_p=0.95,
-                    max_tokens=2048 if not _supports_nemotron_thinking(cfg) else 16384,
+                    max_tokens=512 if _is_ollama_endpoint(cfg) else (2048 if not _supports_nemotron_thinking(cfg) else 16384),
                     use_thinking=True,
                     json_mode=True,
                 )
@@ -195,7 +209,12 @@ class NvidiaClient:
             raise NvidiaUnavailableError(f"Nvidia API request failed: {last_exc}") from last_exc
         raise NvidiaUnavailableError(f"Nvidia returned unparseable output: {last_exc}") from last_exc
 
-    def chat(self, messages: list[dict[str, str]], system_prompt: str) -> str:
+    def chat(
+        self,
+        messages: list[dict[str, str]],
+        system_prompt: str,
+        max_tokens: Optional[int] = None,
+    ) -> str:
         """Send a conversation to the LLM and return the assistant's reply."""
         endpoints = self._active_endpoints()
         if not endpoints:
@@ -206,13 +225,16 @@ class NvidiaClient:
 
         for cfg, client, is_primary in endpoints:
             try:
+                tok_limit = max_tokens or (
+                    768 if _is_ollama_endpoint(cfg) else (2048 if not _supports_nemotron_thinking(cfg) else 4096)
+                )
                 return self._create_completion(
                     cfg,
                     client,
                     messages=full_messages,
                     temperature=0.7,
                     top_p=0.95,
-                    max_tokens=2048 if not _supports_nemotron_thinking(cfg) else 4096,
+                    max_tokens=tok_limit,
                     use_thinking=False,
                 )
             except (APIError, APIConnectionError, APITimeoutError, ValueError, IndexError, AttributeError) as exc:
@@ -222,6 +244,77 @@ class NvidiaClient:
                 last_exc = exc
 
         raise NvidiaUnavailableError(f"Nvidia API request failed: {last_exc}") from last_exc
+
+    def chat_with_tools(
+        self,
+        messages: list[dict[str, Any]],
+        system_prompt: str,
+        tools: list[dict[str, Any]],
+        tool_choice: str = "auto",
+        temperature: float = 0.4,
+        max_tokens: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """
+        Send a multi-turn conversation with OpenAI function-calling tools.
+
+        Returns a dict containing:
+          - content: Optional[str]
+          - tool_calls: list[{"id": str, "name": str, "arguments": dict}]
+        """
+        endpoints = self._active_endpoints()
+        if not endpoints:
+            raise NvidiaUnavailableError("No LLM endpoint configured")
+
+        full_messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}] + list(messages)
+        last_exc: Exception | None = None
+
+        for cfg, client, is_primary in endpoints:
+            try:
+                tok_limit = max_tokens or (768 if _is_ollama_endpoint(cfg) else 1536)
+                kwargs: dict[str, Any] = {
+                    "model": cfg.model,
+                    "messages": full_messages,
+                    "temperature": temperature,
+                    "top_p": 0.95,
+                    "max_tokens": tok_limit,
+                    "stream": False,
+                }
+                if tools:
+                    kwargs["tools"] = tools
+                    kwargs["tool_choice"] = tool_choice
+
+                completion = client.chat.completions.create(**kwargs)
+                msg = completion.choices[0].message
+                raw_content = getattr(msg, "content", None)
+                content = _strip_thinking_tags(raw_content) if isinstance(raw_content, str) else None
+
+                parsed_calls: list[dict[str, Any]] = []
+                raw_calls = getattr(msg, "tool_calls", None) or []
+                for idx, call in enumerate(raw_calls):
+                    fn = getattr(call, "function", None)
+                    name = getattr(fn, "name", "") if fn else ""
+                    raw_args = getattr(fn, "arguments", "{}") if fn else "{}"
+                    try:
+                        args = json.loads(raw_args) if isinstance(raw_args, str) and raw_args.strip() else (raw_args if isinstance(raw_args, dict) else {})
+                    except json.JSONDecodeError:
+                        args = {}
+                    if name:
+                        parsed_calls.append({
+                            "id": getattr(call, "id", None) or f"call_{idx}",
+                            "name": name,
+                            "arguments": args if isinstance(args, dict) else {},
+                        })
+
+                if not parsed_calls and not content:
+                    raise ValueError("LLM returned neither tool_calls nor content")
+                return {"content": content, "tool_calls": parsed_calls}
+            except (APIError, APIConnectionError, APITimeoutError, ValueError, IndexError, AttributeError) as exc:
+                if is_primary and self._fallback_clients:
+                    self._primary_cooldown_until = time.monotonic() + _PRIMARY_COOLDOWN_SECONDS
+                logger.warning("LLM tool-chat failed on %s (%s): %s", cfg.model, cfg.base_url, exc)
+                last_exc = exc
+
+        raise NvidiaUnavailableError(f"LLM tool-chat request failed: {last_exc}") from last_exc
 
     def _build_prompt(self, raw_text: str, deterministic_title: str) -> str:
         return (
@@ -325,7 +418,7 @@ class NvidiaClient:
                     messages=[{"role": "user", "content": prompt}],
                     temperature=0.4 if not _supports_nemotron_thinking(cfg) else 1,
                     top_p=0.95,
-                    max_tokens=2048 if not _supports_nemotron_thinking(cfg) else 16384,
+                    max_tokens=640 if _is_ollama_endpoint(cfg) else (2048 if not _supports_nemotron_thinking(cfg) else 16384),
                     use_thinking=True,
                 )
                 cleaned_output = _extract_json_text(raw_output, expect_array=True)

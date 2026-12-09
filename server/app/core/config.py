@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     LLM_FALLBACK_API_KEY: str = "ollama"
     LLM_FALLBACK_MODEL: str = "qwen2.5:0.5b-instruct"
     OPENAI_API_KEY: str = ""
+
+    # Speech-to-Text (Multilingual Whisper / Fallback) Configuration
+    STT_PROVIDER: str = "auto"  # "auto" | "openai" | "local" | "google"
+    STT_API_BASE_URL: str = ""
+    STT_API_KEY: str = ""
+    WHISPER_MODEL: str = "whisper-1"
     
     # Optional local file system path for configuration fallback
     model_config = SettingsConfigDict(

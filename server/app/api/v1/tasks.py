@@ -16,7 +16,7 @@ from app.models.user import User
 from app.models.task import Task, SubBlock
 from app.models.state import StateLog
 from app.services import task_service, reward_service, focus_mode, enhanced_notification
-from app.services.speech_to_text import speech_to_text_service
+from app.services.speech_to_text import speech_to_text_service, convert_audio_to_text_async
 from app.services.websocket_manager import manager as ws_manager
 from app.services.duration_parser import parse_duration, format_duration
 from app.services.ai.schemas import SegmentationInput, SegmentationOutput
@@ -102,8 +102,6 @@ def get_or_create_default_user(db: Session) -> User:
 
 # ---------- Task Endpoints ----------
 
-from app.services.speech_to_text import convert_audio_to_text  # Make sure this is imported
-
 @router.post("/tasks/ingest", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
 async def api_ingest_task(payload: TaskIngestRequest, db: Session = Depends(get_db)):
     """
@@ -122,11 +120,18 @@ async def api_ingest_task(payload: TaskIngestRequest, db: Session = Depends(get_
     
     text_to_parse = payload.source_text
 
-    # If it's a voice note, intercept and run the speech-to-text pipeline
+    # If it's a voice note, intercept and run the async multilingual speech-to-text pipeline
     if payload.source_type == "voice":
         try:
-            logger.info("Voice ingestion detected. Routing payload to Speech-to-Text Service...")
-            text_to_parse = convert_audio_to_text(payload.source_text, source_type="voice")
+            logger.info("Voice ingestion detected. Routing payload to async Speech-to-Text Service...")
+            ai = task_service.get_ai_service()
+            cleanup_llm = ai._llm_client if (ai._options.use_llm and ai._llm_client) else None
+            text_to_parse = await convert_audio_to_text_async(
+                payload.source_text,
+                source_type="voice",
+                language=user.language,
+                cleanup_llm=cleanup_llm,
+            )
         except ValueError as e:
             # Catch transcription failures (like UnknownValueError) and map to 422
             raise HTTPException(status_code=422, detail=str(e))
@@ -172,8 +177,14 @@ async def api_ingest_voice_task(
         if not audio_bytes:
             raise HTTPException(status_code=422, detail="Uploaded file is empty.")
 
-        # Pass the raw bytes straight to our updated speech-to-text logic
-        transcribed_text = speech_to_text_service.audio_bytes_to_text(audio_bytes)
+        # Pass raw bytes straight to non-blocking multilingual Whisper/STT pipeline
+        ai = task_service.get_ai_service()
+        cleanup_llm = ai._llm_client if (ai._options.use_llm and ai._llm_client) else None
+        transcribed_text = await speech_to_text_service.audio_bytes_to_text_async(
+            audio_bytes,
+            language=user.language,
+            cleanup_llm=cleanup_llm,
+        )
         
     except ValueError as val_err:
         raise HTTPException(status_code=422, detail=str(val_err))
@@ -460,20 +471,48 @@ def api_get_next_bubble(db: Session = Depends(get_db)):
 
 # ---------- AI Summary Endpoint ----------
 
+_LANG_NAMES = {
+    "en": "English",
+    "ar": "Arabic",
+    "fr": "French",
+    "es": "Spanish",
+    "de": "German",
+    "tr": "Turkish",
+    "fa": "Persian",
+    "ur": "Urdu",
+    "hi": "Hindi",
+    "ja": "Japanese",
+    "zh": "Chinese",
+}
+
+
 @router.get("/bubble/summary")
 def api_get_ai_summary(db: Session = Depends(get_db)):
     """
     Returns an AI-generated motivational summary of remaining tasks,
-    localized to the user's configured language with deterministic fallback.
+    localized to the user's configured language with failure-neutral calibration notes.
     """
     user = get_or_create_default_user(db)
-    lang = (user.language or "en").lower()
-    is_ar = lang.startswith("ar")
+    raw_lang = (user.language or "en").lower()
+    base_lang = raw_lang.split("-")[0].split("_")[0]
+    is_ar = base_lang == "ar"
+    target_lang = _LANG_NAMES.get(base_lang, "English")
 
     pending_tasks = db.query(Task).filter(
         Task.user_id == user.id,
         Task.status == "pending"
     ).order_by(Task.pinch_score.desc()).all()
+
+    latest_state = db.query(StateLog).filter(StateLog.user_id == user.id).order_by(StateLog.date.desc()).first()
+    state_score = float(latest_state.computed_state_score) if latest_state else 75.0
+    low_energy = state_score < 50.0
+
+    today = date.today()
+    past_due_blocks = db.query(SubBlock).join(Task).filter(
+        Task.user_id == user.id,
+        SubBlock.status == "pending",
+        SubBlock.scheduled_date < today,
+    ).count()
 
     if not pending_tasks:
         return {
@@ -493,16 +532,22 @@ def api_get_ai_summary(db: Session = Depends(get_db)):
             task_lines = "; ".join(
                 f"{t.title} (~{t.estimated_hours}h)" for t in pending_tasks[:4]
             )
-            target_lang = "Arabic" if is_ar else "English"
+            calibration_hint = (
+                "Mention calmly that missed time can be absorbed with zero guilt."
+                if past_due_blocks > 0 or low_energy
+                else "Keep tone upbeat and effortless."
+            )
             prompt = (
-                f"Write 2 concise, warm, neurodivergent-friendly sentences in {target_lang} "
+                f"Write 2 concise, warm, failure-neutral sentences in {target_lang} "
                 f"summarizing {task_count} pending tasks: {task_lines}. "
-                f"Recommend starting with '{titles[0]}' as the easiest first step. "
-                "Do not output JSON or markdown."
+                f"User energy score is {round(state_score)}/100. "
+                f"Recommend starting with '{titles[0]}' as the smallest next step. "
+                f"{calibration_hint} Do not output JSON or markdown tables."
             )
             summary_text = ai._llm_client.chat(
                 messages=[{"role": "user", "content": prompt}],
-                system_prompt="You are DopaPal, a warm, encouraging ADHD productivity coach.",
+                system_prompt="You are DopaPal, a warm, failure-neutral ADHD productivity coach.",
+                max_tokens=220,
             ).strip()
             if summary_text:
                 return {"text": summary_text}
@@ -513,15 +558,17 @@ def api_get_ai_summary(db: Session = Depends(get_db)):
         names_str = " و ".join(titles[:2])
         if task_count > 2:
             names_str += f" و {task_count - 2} مهام أخرى"
+        calm_note = " لا بأس بتأخر أي جلسة، سنعيد توزيعها بهدوء دون ضغط." if (past_due_blocks > 0 or low_energy) else ""
         return {
-            "text": f"وقت التركيز! ⚡ لديك {task_count} مهام متبقية، أهمها الآن: {names_str}. ابدأ بأول خطوة صغيرة وسينطلق الدوبامين! 🎯"
+            "text": f"وقت التركيز! ⚡ لديك {task_count} مهام متبقية، أهمها الآن: {names_str}.{calm_note} ابدأ بأول خطوة صغيرة الآن! 🎯"
         }
 
     names_str = ", ".join(titles[:2])
     if task_count > 2:
         names_str += f" (+{task_count - 2} more)"
+    calm_note = " Any missed blocks can smoothly reflow into calmer slices." if (past_due_blocks > 0 or low_energy) else ""
     return {
-        "text": f"You have {task_count} pending task{'s' if task_count != 1 else ''}, starting with {names_str}. Pick just the first micro-step and let momentum carry you."
+        "text": f"You have {task_count} pending task{'s' if task_count != 1 else ''}, starting with {names_str}.{calm_note} Pick just the first micro-step and let momentum carry you."
     }
 
 # ---------- Duration Parser Endpoint ----------
