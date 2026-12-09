@@ -10,7 +10,6 @@ pure (no SQLAlchemy dependency) and can be tested/iterated independently.
 from __future__ import annotations
 
 import logging
-import os
 from datetime import date, datetime, timedelta
 from typing import List, Optional, Tuple
 
@@ -20,9 +19,8 @@ from app.core.config import settings
 from app.models.state import StateLog
 from app.models.task import Task, SubBlock
 from app.services.ai.chunking import ChunkingEngine
-from app.services.ai.llm.nvidia_client import NvidiaConfig
 from app.services.ai.schemas import IngestResult, PinchInput, SourceType
-from app.services.ai.service import AIService, IngestOptions
+from app.services.ai.service import AIService, IngestOptions, resolve_llm_configs
 from app.services.duration_parser import parse_duration
 
 logger = logging.getLogger(__name__)
@@ -33,35 +31,16 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 def _build_ai_service() -> AIService:
-    """Construct the AIService with settings from the app config."""
-    nvidia_cfg = NvidiaConfig(
-        api_key=settings.NVIDIA_API_KEY,
-        base_url=settings.NVIDIA_BASE_URL,
-        model=settings.NVIDIA_MODEL,
-    )
-    fallback_configs: list[NvidiaConfig] = []
-    if settings.LLM_FALLBACK_BASE_URL and settings.LLM_FALLBACK_MODEL:
-        fb_key = settings.LLM_FALLBACK_API_KEY or "ollama"
-        primary_fb_url = settings.LLM_FALLBACK_BASE_URL
-        local_fb_url = primary_fb_url.replace("host.docker.internal", "127.0.0.1")
-        in_container = os.path.exists("/.dockerenv")
-        fb_url = primary_fb_url if in_container else local_fb_url
-        fallback_configs.append(
-            NvidiaConfig(
-                api_key=fb_key,
-                base_url=fb_url,
-                model=settings.LLM_FALLBACK_MODEL,
-                timeout_seconds=10.0,
-            )
-        )
+    """Construct the AIService with resolved LLM provider settings from config."""
+    use_llm, primary_cfg, fallback_cfgs = resolve_llm_configs(settings)
     options = IngestOptions(
-        use_llm=settings.AI_USE_LLM,
+        use_llm=use_llm,
         block_minutes=120,
     )
     return AIService(
         options=options,
-        nvidia_config=nvidia_cfg,
-        fallback_configs=fallback_configs,
+        nvidia_config=primary_cfg,
+        fallback_configs=fallback_cfgs,
     )
 
 

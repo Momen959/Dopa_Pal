@@ -30,13 +30,27 @@ class Settings(BaseSettings):
     JIRA_OAUTH_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/jira/callback"
 
     # AI / NLP Module Configuration
+    # LLM_PROVIDER: "ollama" (local), "api" (external API), "auto" (API with Ollama fallback), or "off"
+    LLM_PROVIDER: str = "auto"
+    AI_USE_LLM: bool = False  # Deterministic-first: LLM enrichment is opt-in
+
+    # Generic OpenAI-compatible external API configuration (OpenAI, OpenRouter, Groq, Nvidia, etc.)
+    LLM_API_BASE_URL: str = ""
+    LLM_API_KEY: str = ""
+    LLM_API_MODEL: str = ""
+
+    # Local Ollama configuration
+    OLLAMA_BASE_URL: str = ""
+    OLLAMA_API_KEY: str = "ollama"
+    OLLAMA_MODEL: str = ""
+
+    # Legacy / provider-specific aliases (kept for backwards compatibility)
     NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
     NVIDIA_API_KEY: str = ""
     NVIDIA_MODEL: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
     LLM_FALLBACK_BASE_URL: str = "http://host.docker.internal:11434/v1"
     LLM_FALLBACK_API_KEY: str = "ollama"
     LLM_FALLBACK_MODEL: str = "qwen2.5:0.5b-instruct"
-    AI_USE_LLM: bool = False  # Deterministic-first: LLM enrichment is opt-in
     OPENAI_API_KEY: str = ""
     
     # Optional local file system path for configuration fallback

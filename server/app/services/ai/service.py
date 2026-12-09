@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
 
 from app.services.ai.chunking import ChunkingEngine
 from app.services.ai.ingestion import IngestionPipeline
@@ -14,6 +15,139 @@ from app.services.ai.schemas import IngestResult, ParsedTask, PinchInput, Segmen
 from app.services.ai.segmentation import SegmentationEngine
 
 logger = logging.getLogger(__name__)
+
+_PLACEHOLDER_KEYS = {
+    "",
+    "your_nvidia_api_key_here",
+    "your_api_key_here",
+    "your-api-key-here",
+    "changeme",
+    "none",
+}
+
+
+def _has_real_api_key(value: Optional[str]) -> bool:
+    """Return True if an API key is populated and not a template placeholder."""
+    cleaned = (value or "").strip()
+    if not cleaned:
+        return False
+    lowered = cleaned.lower()
+    return lowered not in _PLACEHOLDER_KEYS and not lowered.startswith("your_")
+
+
+def _resolve_ollama_config(cfg: Any, in_container: bool) -> Optional[NvidiaConfig]:
+    """Build local Ollama config, rewriting host.docker.internal outside Docker."""
+    raw_url = (
+        getattr(cfg, "OLLAMA_BASE_URL", "")
+        or getattr(cfg, "LLM_FALLBACK_BASE_URL", "")
+        or "http://host.docker.internal:11434/v1"
+    ).strip()
+    model = (
+        getattr(cfg, "OLLAMA_MODEL", "")
+        or getattr(cfg, "LLM_FALLBACK_MODEL", "")
+        or "qwen2.5:0.5b-instruct"
+    ).strip()
+    if not raw_url or not model:
+        return None
+    resolved_url = raw_url if in_container else raw_url.replace("host.docker.internal", "127.0.0.1")
+    api_key = (
+        getattr(cfg, "OLLAMA_API_KEY", "")
+        or getattr(cfg, "LLM_FALLBACK_API_KEY", "")
+        or "ollama"
+    ).strip() or "ollama"
+    return NvidiaConfig(
+        api_key=api_key,
+        base_url=resolved_url,
+        model=model,
+        timeout_seconds=15.0,
+    )
+
+
+def _resolve_api_config(cfg: Any) -> Optional[NvidiaConfig]:
+    """Build external OpenAI-compatible API config from LLM_API_*, NVIDIA_*, or OPENAI_*."""
+    api_key = (getattr(cfg, "LLM_API_KEY", "") or "").strip()
+    nvidia_key = (getattr(cfg, "NVIDIA_API_KEY", "") or "").strip()
+    openai_key = (getattr(cfg, "OPENAI_API_KEY", "") or "").strip()
+    custom_url = (getattr(cfg, "LLM_API_BASE_URL", "") or "").strip()
+    custom_model = (getattr(cfg, "LLM_API_MODEL", "") or "").strip()
+
+    if _has_real_api_key(api_key):
+        default_url = (
+            "https://api.openai.com/v1"
+            if api_key.startswith("sk-") and not api_key.startswith("sk-or-")
+            else (getattr(cfg, "NVIDIA_BASE_URL", "") or "https://integrate.api.nvidia.com/v1")
+        )
+        base_url = custom_url or default_url
+        default_model = (
+            "gpt-4o-mini"
+            if "api.openai.com" in base_url
+            else (getattr(cfg, "NVIDIA_MODEL", "") or "nvidia/nemotron-3.5-lightning-30b-a3b")
+        )
+        return NvidiaConfig(
+            api_key=api_key,
+            base_url=base_url.strip(),
+            model=custom_model or default_model,
+        )
+
+    if _has_real_api_key(nvidia_key):
+        return NvidiaConfig(
+            api_key=nvidia_key,
+            base_url=custom_url or (getattr(cfg, "NVIDIA_BASE_URL", "") or "https://integrate.api.nvidia.com/v1").strip(),
+            model=custom_model or (getattr(cfg, "NVIDIA_MODEL", "") or "nvidia/nemotron-3.5-lightning-30b-a3b").strip(),
+        )
+
+    if _has_real_api_key(openai_key):
+        return NvidiaConfig(
+            api_key=openai_key,
+            base_url=custom_url or "https://api.openai.com/v1",
+            model=custom_model or "gpt-4o-mini",
+        )
+
+    return None
+
+
+def resolve_llm_configs(
+    cfg: Any,
+    in_container: Optional[bool] = None,
+) -> tuple[bool, Optional[NvidiaConfig], list[NvidiaConfig]]:
+    """
+    Resolve `(use_llm, primary_config, fallback_configs)` from app settings.
+
+    Supports `LLM_PROVIDER`:
+      - `off` / `none` / `disabled` / `deterministic`: disable LLM enrichment
+      - `ollama` / `local`: force local Ollama only
+      - `api` / `nvidia` / `openai` / `cloud` / `remote`: force external API only
+      - `auto`: prefer external API when a real key is configured, falling back to Ollama
+    """
+    if not getattr(cfg, "AI_USE_LLM", False):
+        return (False, None, [])
+
+    container_mode = os.path.exists("/.dockerenv") if in_container is None else in_container
+    provider = (getattr(cfg, "LLM_PROVIDER", "auto") or "auto").strip().lower()
+
+    if provider in {"off", "none", "disabled", "deterministic"}:
+        return (False, None, [])
+
+    ollama_cfg = _resolve_ollama_config(cfg, container_mode)
+    api_cfg = _resolve_api_config(cfg)
+
+    if provider in {"ollama", "local"}:
+        if ollama_cfg is None:
+            logger.warning("LLM_PROVIDER=%s requested, but no Ollama URL/model configured", provider)
+            return (False, None, [])
+        return (True, ollama_cfg, [])
+
+    if provider in {"api", "nvidia", "openai", "cloud", "remote"}:
+        if api_cfg is None:
+            logger.warning("LLM_PROVIDER=%s requested, but no valid API key is configured", provider)
+            return (False, None, [])
+        return (True, api_cfg, [])
+
+    if api_cfg is not None:
+        return (True, api_cfg, [ollama_cfg] if ollama_cfg is not None else [])
+    if ollama_cfg is not None:
+        return (True, ollama_cfg, [])
+    return (False, None, [])
 
 
 @dataclass
@@ -43,26 +177,15 @@ class AIService:
         fallback_configs: Optional[list[NvidiaConfig]] = None,
     ):
         self._options = options or IngestOptions()
-        
-        # If no config is passed but use_llm is true, try to load from settings
-        if self._options.use_llm and not nvidia_config:
+
+        # If no explicit config is passed and LLM is enabled, resolve from settings
+        if self._options.use_llm and nvidia_config is None and fallback_configs is None:
             from app.core.config import settings
-            if settings.NVIDIA_API_KEY:
-                nvidia_config = NvidiaConfig(
-                    api_key=settings.NVIDIA_API_KEY,
-                    base_url=settings.NVIDIA_BASE_URL,
-                    model=settings.NVIDIA_MODEL
-                )
-            if fallback_configs is None and settings.LLM_FALLBACK_BASE_URL and settings.LLM_FALLBACK_MODEL:
-                fallback_configs = [
-                    NvidiaConfig(
-                        api_key=settings.LLM_FALLBACK_API_KEY or "ollama",
-                        base_url=settings.LLM_FALLBACK_BASE_URL,
-                        model=settings.LLM_FALLBACK_MODEL,
-                        timeout_seconds=30.0,
-                    )
-                ]
-                
+            resolved_use_llm, nvidia_config, fallback_configs = resolve_llm_configs(settings)
+            if not resolved_use_llm:
+                nvidia_config = None
+                fallback_configs = []
+
         self._llm_client = (
             NvidiaClient(config=nvidia_config, fallback_configs=fallback_configs)
             if self._options.use_llm and (nvidia_config or fallback_configs)

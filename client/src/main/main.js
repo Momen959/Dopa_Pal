@@ -266,7 +266,7 @@ async function runOAuthPopup(urlEndpoint, title, notConfiguredMsg) {
     return { success: false, error: err?.message || 'Could not reach backend.' };
   }
 
-  if (!url) return { success: false, error: notConfiguredMsg };
+  if (!url || url === 'about:blank') return { success: false, error: notConfiguredMsg };
 
   return new Promise((resolve) => {
     const authWin = new BrowserWindow({
@@ -324,7 +324,6 @@ ipcMain.handle('start-notion-oauth', () =>
 ipcMain.handle('start-jira-oauth', () =>
   runOAuthPopup('/auth/jira/url', 'Connect Jira', 'Jira OAuth is not configured on the server.')
 );
-
 /* ── App lifecycle ─────────────────────────────────────── */
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
@@ -394,6 +393,7 @@ if (process.platform === 'win32') {
 app.whenReady().then(() => {
   if (!gotSingleInstanceLock) return;
   createBubble();
+  createDashboard();
   startNotificationSystem();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createBubble();

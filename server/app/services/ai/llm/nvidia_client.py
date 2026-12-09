@@ -58,6 +58,11 @@ def _supports_nemotron_thinking(cfg: NvidiaConfig) -> bool:
     return "nemotron" in cfg.model.lower() and "nvidia" in cfg.base_url.lower()
 
 
+def _is_ollama_endpoint(cfg: NvidiaConfig) -> bool:
+    base = cfg.base_url.lower()
+    return "11434" in base or "ollama" in base or cfg.api_key.strip().lower() == "ollama"
+
+
 class NvidiaClient:
     """
     Thin wrapper around OpenAI-compatible LLM endpoints (Nvidia NIM primary
@@ -126,7 +131,7 @@ class NvidiaClient:
             "max_tokens": max_tokens,
             "stream": False,
         }
-        if json_mode and "11434" in cfg.base_url:
+        if json_mode and _is_ollama_endpoint(cfg):
             kwargs["response_format"] = {"type": "json_object"}
         if use_thinking and _supports_nemotron_thinking(cfg):
             kwargs["extra_body"] = {

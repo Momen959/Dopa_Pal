@@ -61,8 +61,8 @@ def get_interest_vault_drops(db: Session = Depends(get_db)):
 
     return drops
 
-_ALLOWED_THEMES = {"default", "ocean", "sunset", "cyber", "gold"}
-_ALLOWED_SHOP_ITEMS = {"music-lofi", "music-rain", "visual-glass", "visual-compact"}
+_ALLOWED_THEMES = {"default", "calmed-light", "ocean", "sunset", "cyber", "gold"}
+_ALLOWED_SHOP_ITEMS = {"music-brown-noise", "music-lofi", "music-rain", "visual-glass", "visual-compact"}
 
 
 @router.post("/rewards/purchase", response_model=RewardResponse, status_code=status.HTTP_201_CREATED)

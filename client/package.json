@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "electron": "vite",
     "dev:renderer": "vite --host 127.0.0.1",
     "build:bundle": "vite build",
     "build": "vite build && electron-builder",

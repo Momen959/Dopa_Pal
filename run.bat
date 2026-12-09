@@ -1,11 +1,12 @@
 @echo off
 setlocal enabledelayedexpansion
+cd /d "%~dp0"
 
-echo Starting dopaPal local stack...
+echo Starting dopaPal local stack + Electron desktop client...
 
 if not exist .env (
     echo Creating .env from .env.example...
-    copy .env.example .env
+    copy .env.example .env >nul
 )
 
 docker info >nul 2>&1
@@ -15,24 +16,57 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-echo Purging old container structures and volume caches...
+echo Cleaning stale containers (preserving database volumes)...
 docker compose down --remove-orphans >nul 2>&1
 
-echo Building backend from server folder...
-docker compose build --no-cache backend
-
-echo Booting service dependencies...
-docker compose up -d
-
-if %errorlevel% equ 0 (
-    echo.
-    echo dopaPal is running.
-    echo Backend API docs: http://localhost:8000/docs
-    echo To stop the stack, run: docker compose down
-    echo.
-    echo --- Streaming live backend logs [Press Ctrl+C to stop log stream] ---
-    docker compose logs -f backend
-) else (
-    echo Failed to start containers.
+echo Building and starting backend services...
+docker compose up -d --build
+if %errorlevel% neq 0 (
+    echo Failed to start Docker backend containers.
     pause
+    exit /b 1
 )
+
+echo Waiting for backend health at http://127.0.0.1:8000/health ...
+powershell -NoProfile -Command "for ($i=0; $i -lt 30; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 'http://127.0.0.1:8000/health'; if ($r.StatusCode -eq 200) { exit 0 } } catch {}; Start-Sleep -Seconds 1 }; exit 1"
+if %errorlevel% neq 0 (
+    echo Warning: Backend did not respond healthy within 30s. Check 'docker compose logs backend'.
+) else (
+    echo Backend is healthy at http://localhost:8000/docs
+)
+
+findstr /i /r "^LLM_PROVIDER=ollama" .env >nul 2>&1
+if %errorlevel% equ 0 (
+    powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 'http://127.0.0.1:11434/api/tags' | Out-Null; exit 0 } catch { exit 1 }"
+    if %errorlevel% neq 0 (
+        echo Note: LLM_PROVIDER=ollama is enabled, but local Ollama is not responding on port 11434.
+        echo       Run 'ollama serve' if you want local LLM enrichment; deterministic fallback still works.
+    )
+)
+
+where npm >nul 2>&1
+if %errorlevel% neq 0 (
+    echo Warning: npm / Node.js is not installed, so the Electron desktop client cannot be launched.
+    echo Install Node.js 18+ and run: npm --prefix client install ^&^& npm --prefix client run dev
+    echo.
+    echo --- Streaming live backend logs [Press Ctrl+C to stop] ---
+    docker compose logs -f backend
+    exit /b 0
+)
+
+if not exist client\node_modules (
+    echo Installing Electron client dependencies...
+    call npm --prefix client install
+    if %errorlevel% neq 0 (
+        echo Failed to install client dependencies.
+        pause
+        exit /b 1
+    )
+)
+
+echo.
+echo dopaPal backend is up (API docs: http://localhost:8000/docs).
+echo Launching Electron desktop client... [Press Ctrl+C to stop client]
+echo To stop Docker backend later, run: docker compose down
+echo.
+call npm --prefix client run dev
