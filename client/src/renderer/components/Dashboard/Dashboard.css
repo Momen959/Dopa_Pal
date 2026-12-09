@@ -10,6 +10,15 @@
   padding: 0;
 }
 
+.d-root button:focus {
+  outline: none;
+}
+
+.d-root button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* ── CSS vars ──────────────────────────────────────────────────────────── */
 :root {
   /* ── UI chrome accent ──────────────────────────────────────────────── */
@@ -214,6 +223,8 @@
 /* ── Sidebar ───────────────────────────────────────────── */
 .d-sidebar {
   width: var(--sidebar-w);
+  position: relative;
+  z-index: 30;
   background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.03), rgba(255, 255, 255, 0.01));
   background-blend-mode: overlay;
   color: var(--ink-primary, var(--text));
@@ -684,17 +695,22 @@
   line-height: 1.4;
 }
 
+.audio-lab-top-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
 .audio-lab-panel {
   background: var(--surface);
   border: 1px solid rgba(var(--overlay-rgb), .12);
-  border-radius: 24px;
-  padding: 16px;
+  border-radius: 20px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 14px;
   width: 100%;
-  max-width: 360px;
-  align-self: flex-start;
 }
 
 .audio-lab-panel button.d-btn--secondary {
@@ -710,18 +726,15 @@
 
 .audio-lab-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 240px));
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 14px;
-  justify-content: start;
-  justify-items: start;
 }
 
 .audio-lab-cartridge {
   background: var(--surface);
   border: 1px solid rgba(var(--overlay-rgb), .12);
-  border-radius: 24px;
+  border-radius: 20px;
   padding: 16px;
-  max-width: 240px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -3605,23 +3618,24 @@
 
 /* ── Hover tooltip in collapsed mode ─────────────────── */
 .d-sidebar.collapsed .d-nav-btn::after,
-.d-sidebar.collapsed .d-icon-nav::after {
+.d-sidebar.collapsed .d-icon-nav::after,
+.d-sidebar.collapsed .d-profile-nav::after {
   content: attr(data-label);
   position: absolute;
   left: calc(100% + 12px);
   top: 50%;
   transform: translateY(-50%);
-  background: var(--surface2, #1e1e2e);
+  background: var(--bg-card-2, #222233);
   color: var(--ink-primary, var(--text));
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
-  padding: 5px 10px;
-  border-radius: 6px;
+  padding: 6px 11px;
+  border-radius: 8px;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.15s ease;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 8px 24px rgba(var(--shadow-ink, 0, 0, 0), 0.35);
   z-index: 1000;
   border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
 }
@@ -3632,7 +3646,8 @@
 }
 
 .d-sidebar.collapsed .d-nav-btn:hover::after,
-.d-sidebar.collapsed .d-icon-nav:hover::after {
+.d-sidebar.collapsed .d-icon-nav:hover::after,
+.d-sidebar.collapsed .d-profile-nav:hover::after {
   opacity: 1;
 }
 

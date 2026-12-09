@@ -3101,19 +3101,15 @@ export default function Dashboard() {
           )}
 
           {tab === 'audio-lab' && (
-            <div className="d-section fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '10px 0' }}>
-              <div className="d-section-header" style={{ padding: '0 24px 12px 24px', borderBottom: '1px solid var(--border)', marginBottom: '0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
-                  <div>
-                    <h1 className="d-h1" style={{ margin: 0, fontSize: '18px' }}>Audio Lab</h1>
-                    <div style={{ marginTop: '8px', color: 'var(--text3)', fontSize: '13px', maxWidth: '600px' }}>
-                      Control your focus ambience and audio playback settings.
-                    </div>
-                  </div>
+            <div className="d-section fade-in" style={{ gap: '20px' }}>
+              <div className="d-section-header" style={{ paddingBottom: '12px', borderBottom: '1px solid var(--border)' }}>
+                <div>
+                  <h1 className="d-h1" style={{ margin: 0 }}>Audio Lab</h1>
+                  <p className="d-sub">Control your focus ambience and audio playback settings.</p>
                 </div>
               </div>
 
-              <div style={{ flex: 1, overflowY: 'auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+              <div className="audio-lab-top-grid">
                 <div className="audio-lab-panel">
                   <div>
                     <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.4px', color: 'var(--text3)', marginBottom: '8px' }}>Current Sound</div>
@@ -3168,6 +3164,9 @@ export default function Dashboard() {
                     </div>
                   )}
                 </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
 
                 <div>
                   <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.4px', color: 'var(--text3)', marginBottom: '12px' }}>Volume</div>
