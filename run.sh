@@ -66,4 +66,5 @@ echo "dopaPal backend is up (API docs: http://localhost:8000/docs)."
 echo "Launching Electron desktop client... [Press Ctrl+C to stop client]"
 echo "To stop Docker backend later, run: docker compose down"
 echo
+unset ELECTRON_RUN_AS_NODE
 npm --prefix client run dev

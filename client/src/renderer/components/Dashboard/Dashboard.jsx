@@ -206,6 +206,8 @@ const IconShield = () => <Svg><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 1
 const IconGlobe = () => <Svg><circle cx="12" cy="12" r="10" /><line x1="2" y1="12" x2="22" y2="12" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /></Svg>;
 const IconMail = () => <Svg size={14}><rect x="2" y="4" width="20" height="16" rx="2" /><path d="M22 4L12 13 2 4" /></Svg>;
 const IconChecklist = () => <Svg size={14}><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="9" y1="9" x2="15" y2="9" /><line x1="9" y1="13" x2="15" y2="13" /><line x1="9" y1="17" x2="13" y2="17" /></Svg>;
+const IconSun = () => <Svg size={16}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></Svg>;
+const IconMoon = () => <Svg size={16}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></Svg>;
 
 /* ── Brand icons (inline SVGs with brand colors) ── */
 const GoogleLogo = ({ size = 20 }) => (
@@ -425,7 +427,7 @@ const PinchFilterBar = ({ value, onChange }) => (
         className={`d-pinch-pill${value === cat.id ? ' active' : ''}`}
         onClick={() => onChange(cat.id)}
         style={value === cat.id
-          ? { background: cat.color + '33', borderColor: cat.color, color: 'var(--text-white)' }
+          ? { background: cat.color + '33', borderColor: cat.color, color: 'var(--ink-primary, var(--text))' }
           : { borderColor: cat.color + '80', color: cat.color }}
       >
         {cat.label}
@@ -598,7 +600,6 @@ const TaskRow = ({ task, onToggle, onDelete, onUpdateTask, onToggleSub, onUndoSu
                     : onToggleSub && onToggleSub(task.id, block)
                   }
                   title={done ? 'Undo completion' : 'Mark step complete'}
-                  style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer' }}
                 >
                   {done ? <IconCheck /> : block.sequence}
                 </button>
@@ -688,7 +689,7 @@ const MarkdownRenderer = ({ content }) => {
           const parts = text.split(/(\*\*.*?\*\*)/g);
           return parts.map((part, i) => {
             if (part.startsWith('**') && part.endsWith('**')) {
-              return <strong key={i} style={{ color: 'var(--text-white)' }}>{part.slice(2, -2)}</strong>;
+              return <strong key={i} style={{ color: 'var(--ink-primary, var(--text))' }}>{part.slice(2, -2)}</strong>;
             }
             return <span key={i} style={{ color: 'var(--text)' }}>{part}</span>;
           });
@@ -792,7 +793,7 @@ export default function Dashboard() {
   const overlayRgb = theme['overlay-rgb'] || '255,255,255';
   const overlayColor = (opacity) => `rgba(${overlayRgb}, ${opacity})`;
   const chatEndRef = useRef(null);
-  const [tab, setTab] = useState('profile');
+  const [tab, setTab] = useState('home');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [tasks, setTasks] = useState([]);
   const [bubbleTask, setBubbleTask] = useState(null);
@@ -964,10 +965,6 @@ export default function Dashboard() {
       const next = sounds.filter((_, idx) => idx !== index);
       return next.length > 0 ? next : [''];
     });
-  };
-
-  const setMixSlot = (index) => {
-    setSelectedMixSlot(selectedMixSlot === index ? null : index);
   };
 
   useEffect(() => {
@@ -2233,9 +2230,9 @@ export default function Dashboard() {
                     onClick={toggleTheme}
                     title={`Switch to ${activeTheme === 'default' ? 'light' : 'dark'} theme`}
                     aria-label={`Switch to ${activeTheme === 'default' ? 'light' : 'dark'} theme`}
-                    style={{ padding: '8px 14px', borderRadius: '999px' }}
+                    style={{ padding: '7px 12px', borderRadius: '999px' }}
                   >
-                    {activeTheme === 'default' ? '☀️' : '🌙'}
+                    {activeTheme === 'default' ? <IconSun /> : <IconMoon />}
                   </button>
                   <div className={`d-streak ${streakAnim}`}>
                     <span style={{ fontSize: '18px' }}>{streakEmoji}</span> <span>{streak} {t('dashboard.dayStreak')}</span>
@@ -2323,9 +2320,9 @@ export default function Dashboard() {
                     onClick={() => equipTheme(activeTheme === 'default' ? 'calmed-light' : 'default')}
                     title={`Switch to ${activeTheme === 'default' ? 'light' : 'dark'} theme`}
                     aria-label={`Switch to ${activeTheme === 'default' ? 'light' : 'dark'} theme`}
-                    style={{ padding: '8px 14px', borderRadius: '999px' }}
+                    style={{ padding: '7px 12px', borderRadius: '999px' }}
                   >
-                    {activeTheme === 'default' ? '☀️' : '🌙'}
+                    {activeTheme === 'default' ? <IconSun /> : <IconMoon />}
                   </button>
                   <div className="d-state-chip">
                     <span className={`d-state-dot d-state-dot--${stateTier}`} />
@@ -2349,15 +2346,17 @@ export default function Dashboard() {
 
               {pending.length > 0 && (
                 <div className="d-card">
-                  <div className="d-card-header"><span>Top Priority</span></div>
+                  <div className="d-card-header"><span>Pending ({pending.length})</span></div>
                   <div className="d-task-list">
                     {visiblePending.length === 0 ? (
                       <div className="d-task-empty">No pending targets match this filter.</div>
                     ) : (
-                      <TaskRow key={visiblePending[0].id} task={visiblePending[0]} onToggle={toggleTask} onDelete={requestDelete}
-                        onUpdateTask={updateTaskDetails} onToggleSub={toggleSubBlock}
-                        onUndoSub={undoSubBlock} onUpdateSub={updateSubBlockTitle}
-                        isDeleting={deletingIds.has(visiblePending[0].id)} />
+                      visiblePending.map(t => (
+                        <TaskRow key={t.id} task={t} onToggle={toggleTask} onDelete={requestDelete}
+                          onUpdateTask={updateTaskDetails} onToggleSub={toggleSubBlock}
+                          onUndoSub={undoSubBlock} onUpdateSub={updateSubBlockTitle}
+                          isDeleting={deletingIds.has(t.id)} />
+                      ))
                     )}
                   </div>
                 </div>
@@ -2365,15 +2364,17 @@ export default function Dashboard() {
 
               {done.length > 0 && (
                 <div className="d-card" style={{ opacity: .7 }}>
-                  <div className="d-card-header"><span>Recently Completed</span></div>
+                  <div className="d-card-header"><span>Completed ({done.length})</span></div>
                   <div className="d-task-list">
                     {visibleDone.length === 0 ? (
                       <div className="d-task-empty">No completed targets match this filter.</div>
                     ) : (
-                      <TaskRow key={visibleDone[0].id} task={visibleDone[0]} onToggle={toggleTask} onDelete={requestDelete}
-                        onUpdateTask={updateTaskDetails} onToggleSub={toggleSubBlock}
-                        onUndoSub={undoSubBlock} onUpdateSub={updateSubBlockTitle}
-                        isDeleting={deletingIds.has(visibleDone[0].id)} />
+                      visibleDone.map(t => (
+                        <TaskRow key={t.id} task={t} onToggle={toggleTask} onDelete={requestDelete}
+                          onUpdateTask={updateTaskDetails} onToggleSub={toggleSubBlock}
+                          onUndoSub={undoSubBlock} onUpdateSub={updateSubBlockTitle}
+                          isDeleting={deletingIds.has(t.id)} />
+                      ))
                     )}
                   </div>
                 </div>
@@ -2504,7 +2505,7 @@ export default function Dashboard() {
                       onBlur={() => { setIsEditingName(false); localStorage.setItem('dopapal_username', userName); }}
                       onKeyDown={(e) => { if (e.key === 'Enter') { setIsEditingName(false); localStorage.setItem('dopapal_username', userName); } }}
                       autoFocus
-                      style={{ background: 'transparent', border: 'none', borderBottom: '1px solid var(--accent)', color: 'var(--text-white)', fontSize: '20px', fontWeight: 'bold', outline: 'none', width: '100%', marginBottom: '4px' }}
+                      style={{ background: 'transparent', border: 'none', borderBottom: '1px solid var(--accent)', color: 'var(--ink-primary, var(--text))', fontSize: '20px', fontWeight: 'bold', outline: 'none', width: '100%', marginBottom: '4px' }}
                     />
                   ) : (
                     <h2 className="d-profile-name" onClick={() => setIsEditingName(true)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }} title="Click to edit">
@@ -2812,7 +2813,7 @@ export default function Dashboard() {
                         else { btnLabel = 'Connect'; btnAction = connectJira; }
                       }
 
-                      const LOGO_SIZE = 200;
+                      const LOGO_SIZE = 68;
                       const logoEl = provider.id === 'google' ? <GoogleLogo size={LOGO_SIZE} /> :
                         provider.id === 'notion' ? <NotionLogo size={LOGO_SIZE} /> :
                           provider.id === 'jira' ? <JiraLogo size={LOGO_SIZE} /> : null;

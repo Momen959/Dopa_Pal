@@ -813,7 +813,7 @@ export default function Bubble() {
             {activeMusic && activeMusic !== 'none' && (
               <div className={`b-mini-toggle b-mini-toggle--audio${audioMuted ? ' muted' : ''}`} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <button onClick={() => { /* no play/skip here, just show and stop */ }} style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'default' }}><SpeakerIcon /></button>
-                <button onClick={() => setTab('audio-lab')} style={{ background: 'transparent', border: 'none', color: 'var(--text)', cursor: 'pointer' }}>{(() => {
+                <button onClick={() => { goTo('icon'); if (IS_ELECTRON) window.electronAPI.openDashboard(); }} style={{ background: 'transparent', border: 'none', color: 'var(--text)', cursor: 'pointer' }}>{(() => {
                   const builtinNames = {
                     'music-brown-noise': 'Deep Brown Noise',
                     'music-lofi': 'Lo-fi Focus Loop',
@@ -1167,7 +1167,7 @@ export default function Bubble() {
                 </div>
               </div>
               <div className="b-play-summary-list" style={{ textAlign: 'center', padding: '16px' }}>
-                <p style={{ color: 'var(--text-white)', fontSize: '15px', fontWeight: 600 }}>Great job!</p>
+                <p style={{ color: 'var(--ink-primary, var(--text))', fontSize: '15px', fontWeight: 600 }}>Great job!</p>
                 <p style={{ color: 'var(--text3)', fontSize: '13px', marginTop: '4px' }}>You stayed focused and completed your session successfully.</p>
               </div>
               <div className="b-play-actions">
