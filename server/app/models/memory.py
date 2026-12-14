@@ -9,6 +9,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
 
+def _utcnow_naive() -> datetime.datetime:
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
 class ChatHistoryMessage(Base):
     """Persisted conversational turn between user and DopaPal AI."""
 
@@ -22,7 +26,7 @@ class ChatHistoryMessage(Base):
     tools_used_json: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime,
-        default=datetime.datetime.utcnow,
+        default=_utcnow_naive,
         index=True,
     )
 
@@ -41,6 +45,23 @@ class UserMemory(Base):
     source_excerpt: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime.datetime] = mapped_column(
         DateTime,
-        default=datetime.datetime.utcnow,
-        onupdate=datetime.datetime.utcnow,
+        default=_utcnow_naive,
+        onupdate=_utcnow_naive,
     )
+
+
+class PendingAgentAction(Base):
+    """Confirmation-gated agent action awaiting explicit user approval."""
+
+    __tablename__ = "agent_pending_actions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    tool_name: Mapped[str] = mapped_column(String(64), index=True)
+    summary: Mapped[str] = mapped_column(String(500))
+    arguments_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    preview_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="pending", index=True)
+    result_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=_utcnow_naive, index=True)
+    resolved_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, nullable=True)

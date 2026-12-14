@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import './Bubble.css';
 import api from '../../services/api';
+import { connectDopaPalSocket } from '../../services/wsClient';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { applyTheme, getActiveThemeId } from '../../themes';
 import { createAudioPlayer } from '../AudioLab/audioEngine';
@@ -90,6 +91,7 @@ export default function Bubble() {
   const [playSummary, setPlaySummary] = useState(null);
   const [playDraftDurations, setPlayDraftDurations] = useState({});
   const [task, setTask] = useState({ title: '', duration: '', due: '', notes: '' });
+  const [doorAlertBanner, setDoorAlertBanner] = useState(null);
 
   const mediaRecorder = useRef(null);
   const audioChunks = useRef([]);
@@ -215,7 +217,47 @@ export default function Bubble() {
         goTo('addMenu');
       });
     }
+
+    const syncBubble = () => {
+      api.getNextBubbleTask().then(next => {
+        setBubbleTask(next);
+        setStateScore(Number(next?.state_score ?? 75));
+      }).catch(() => {});
+    };
+
+    const socket = connectDopaPalSocket({
+      path: '/ws/1',
+      onEvent: (eventName, data) => {
+        if ([
+          'task_ingested',
+          'task_updated',
+          'task_deleted',
+          'block_completed',
+          'block_undone',
+          'schedule_recalculated',
+          'state_updated',
+          'focus_mode_updated',
+          'orb_state_updated',
+          'orb_stuck_rerouted',
+          'orb_voice_processed',
+          'external_synced',
+        ].includes(eventName)) {
+          if (eventName === 'focus_mode_updated' && typeof data?.is_active === 'boolean') {
+            setFocusMode(data.is_active);
+            localStorage.setItem('dopapal_focus_mode_v1', data.is_active ? '1' : '0');
+          }
+          syncBubble();
+        } else if (eventName === 'door_alert' && data?.missing_items?.length) {
+          setDoorAlertBanner(data.message || `Missing items: ${data.missing_items.map(m => m.name).join(', ')}`);
+          setTimeout(() => setDoorAlertBanner(null), 9000);
+        } else if (eventName === 'door_clear') {
+          setDoorAlertBanner(null);
+        }
+      },
+    });
+
     return () => {
+      socket.close();
       window.removeEventListener('storage', handleStorage);
       clearTimeout(exitTmr.current);
     };
@@ -804,7 +846,22 @@ export default function Bubble() {
           <div className="b-intake-row">
             <button className="b-mini-action" onClick={() => goTo('voice')}>Voice</button>
             <button className="b-mini-action" onClick={() => goTo('addMenu')}>Highlight</button>
+            <button className="b-mini-action" disabled={isLoading} onClick={async () => {
+              setIsLoading(true);
+              try {
+                await api.triggerOrbStuck({ sub_block_id: currentBlock.sub_block_id });
+                const next = await api.getNextBubbleTask().catch(() => null);
+                setBubbleTask(next);
+              } finally {
+                setIsLoading(false);
+              }
+            }}>I&apos;m Stuck</button>
           </div>
+          {doorAlertBanner && (
+            <div style={{ marginTop: 6, padding: '6px 9px', borderRadius: 8, background: 'rgba(245, 158, 11, 0.16)', border: '1px solid rgba(245, 158, 11, 0.45)', color: '#fbbf24', fontSize: 11, fontWeight: 600 }}>
+              ⚠ {doorAlertBanner}
+            </div>
+          )}
           <div className="b-card-footer">
             <button className="b-mini-toggle" onClick={() => { const next = !focusMode; setFocusMode(next); localStorage.setItem('dopapal_focus_mode_v1', next ? '1' : '0'); }}>
               Focus Mode

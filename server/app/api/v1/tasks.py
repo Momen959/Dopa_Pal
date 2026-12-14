@@ -54,6 +54,8 @@ class TaskUpdateRequest(BaseModel):
     deadline: Optional[datetime] = None
     estimated_hours: Optional[float] = None
     pinch_score: Optional[float] = None
+    interest_tag: Optional[str] = None
+    status: Optional[str] = None
 
 
 class SubBlockResponse(BaseModel):
@@ -78,6 +80,9 @@ class TaskResponse(BaseModel):
     source_type: Optional[str] = None
     raw_source_text: Optional[str] = None
     pinch_score: Optional[float] = None
+    external_provider: Optional[str] = None
+    external_id: Optional[str] = None
+    external_url: Optional[str] = None
     sub_blocks: List[SubBlockResponse]
 
     class Config:
@@ -273,39 +278,41 @@ def api_get_tasks(db: Session = Depends(get_db)):
 
 
 @router.post("/tasks/{task_id}/complete")
-def api_complete_task(task_id: int, db: Session = Depends(get_db)):
+async def api_complete_task(task_id: int, db: Session = Depends(get_db)):
     """Marks an entire task as completed."""
     user = get_or_create_default_user(db)
     task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    
+
     task.status = "completed"
     db.commit()
-    
+    await ws_manager.publish(user.id, "task_updated", {"task_id": task.id, "status": "completed"})
+
     return {"message": "Task completed successfully"}
 
 @router.delete("/tasks/{task_id}")
-def api_delete_task(task_id: int, db: Session = Depends(get_db)):
+async def api_delete_task(task_id: int, db: Session = Depends(get_db)):
     """Deletes a task."""
     user = get_or_create_default_user(db)
     task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    
+
     db.delete(task)
     db.commit()
-    
+    await ws_manager.publish(user.id, "task_deleted", {"task_id": task_id})
+
     return {"message": "Task deleted successfully"}
 
 @router.patch("/tasks/{task_id}", response_model=TaskResponse)
-def api_update_task(task_id: int, payload: TaskUpdateRequest, db: Session = Depends(get_db)):
+async def api_update_task(task_id: int, payload: TaskUpdateRequest, db: Session = Depends(get_db)):
     """Updates a task."""
     user = get_or_create_default_user(db)
     task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    
+
     if payload.title is not None:
         task.title = payload.title
     if payload.deadline is not None:
@@ -314,9 +321,14 @@ def api_update_task(task_id: int, payload: TaskUpdateRequest, db: Session = Depe
         task.estimated_hours = payload.estimated_hours
     if payload.pinch_score is not None:
         task.pinch_score = payload.pinch_score
-        
+    if payload.interest_tag is not None:
+        task.interest_tag = payload.interest_tag
+    if payload.status is not None and payload.status in {"pending", "completed", "failed"}:
+        task.status = payload.status
+
     db.commit()
     db.refresh(task)
+    await ws_manager.publish(user.id, "task_updated", {"task_id": task.id, "title": task.title, "status": task.status})
     return task
 
 
@@ -345,7 +357,7 @@ class SubBlockUpdateRequest(BaseModel):
 
 
 @router.patch("/sub-blocks/{sub_block_id}", response_model=SubBlockResponse)
-def api_update_sub_block(sub_block_id: int, payload: SubBlockUpdateRequest, db: Session = Depends(get_db)):
+async def api_update_sub_block(sub_block_id: int, payload: SubBlockUpdateRequest, db: Session = Depends(get_db)):
     """Update a sub-block's title, duration, or scheduled date."""
     user = get_or_create_default_user(db)
     sub_block = (
@@ -366,6 +378,7 @@ def api_update_sub_block(sub_block_id: int, payload: SubBlockUpdateRequest, db: 
 
     db.commit()
     db.refresh(sub_block)
+    await ws_manager.publish(user.id, "task_updated", {"task_id": sub_block.task_id, "sub_block_id": sub_block.id})
     return sub_block
 
 
@@ -616,25 +629,21 @@ class FocusModeStateResponse(BaseModel):
     priority_boost: float = Field(..., description="Priority boost multiplier during focus mode")
 
 @router.post("/focus-mode/toggle", response_model=FocusModeStateResponse)
-def toggle_focus_mode_endpoint(request: FocusModeToggleRequest, db: Session = Depends(get_db)):
+async def toggle_focus_mode_endpoint(request: FocusModeToggleRequest, db: Session = Depends(get_db)):
     """
     Toggle focus mode on or off.
-    
-    Args:
-        request: Focus mode toggle request
-        db: Database session
-        
-    Returns:
-        Updated focus mode state
     """
     user = get_or_create_default_user(db)
-    
-    # Toggle focus mode
+
     focus_state = focus_mode.toggle_focus_mode(
         is_active=request.is_active,
         duration_minutes=request.duration_minutes
     )
-    
+    await ws_manager.publish(user.id, "focus_mode_updated", {
+        "is_active": focus_state.is_active,
+        "priority_boost": focus_state.priority_boost,
+    })
+
     return FocusModeStateResponse(
         is_active=focus_state.is_active,
         start_time=focus_state.start_time,

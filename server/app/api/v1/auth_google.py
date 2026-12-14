@@ -49,9 +49,9 @@ else:
     GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
 
 GOOGLE_SCOPES = " ".join([
-    "https://www.googleapis.com/auth/calendar.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
     "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/tasks.readonly",
+    "https://www.googleapis.com/auth/tasks",
 ])
 
 _oauth_states: dict[str, int] = {}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from enum import Enum
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -156,3 +156,20 @@ class SegmentationOutput(BaseModel):
     execution_plan: list[DayPlan]
     requires_user_clarification: bool = False
     clarification_prompt: Optional[str] = None
+
+    def flattened_steps(self) -> list[dict[str, Any]]:
+        """Flatten execution_plan days into ordered step dicts with Fog-of-War state."""
+        steps: list[dict[str, Any]] = []
+        for day in self.execution_plan:
+            fogged = not day.is_active_today
+            for s in day.daily_steps:
+                steps.append({
+                    "step_id": s.step_id,
+                    "step_number": s.step_number,
+                    "action_title": s.action_title,
+                    "estimated_minutes": s.estimated_minutes,
+                    "behavioral_tip": s.behavioral_tip,
+                    "is_fogged": fogged,
+                    "day_index": day.day_index,
+                })
+        return steps

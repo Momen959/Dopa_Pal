@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './Dashboard.css';
 import api from '../../services/api';
+import { connectDopaPalSocket } from '../../services/wsClient';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { THEMES } from '../../themes';
 import { useTheme } from '../../contexts/ThemeContext';
 import { createAudioPlayer } from '../AudioLab/audioEngine';
 import { MixSlot } from '../AudioLab/MixSlot';
+import FocusOrbPanel from '../FocusOrb/FocusOrbPanel';
 
 
 /**
@@ -188,6 +190,7 @@ const IconLink = () => <Svg><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-
 const IconShop = () => <Svg><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><path d="M3 6h18" /><path d="M16 10a4 4 0 0 1-8 0" /></Svg>;
 const IconSync = () => <Svg><path d="M21 12a9 9 0 0 1-15.5 6.3L3 16" /><path d="M3 21v-5h5" /><path d="M3 12A9 9 0 0 1 18.5 5.7L21 8" /><path d="M21 3v5h-5" /></Svg>;
 const IconMusic = () => <Svg><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></Svg>;
+const IconOrb = () => <Svg><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" /></Svg>;
 const IconPlay = ({ size = 16 }) => <Svg size={size}><polygon points="5 3 19 12 5 21 5 3" /></Svg>;
 const IconStop = ({ size = 16 }) => <Svg size={size}><rect x="4" y="4" width="16" height="16" /></Svg>;
 const IconEqualizer = ({ size = 16 }) => (
@@ -1551,7 +1554,7 @@ export default function Dashboard() {
     }
   }, [tab]); // Refresh when tab changes
 
-  // ── Poll background sync status ──
+  // Poll background sync status + live WebSocket mirror with Bubble & Focus Orb
   useEffect(() => {
     const check = async () => {
       try {
@@ -1570,7 +1573,41 @@ export default function Dashboard() {
     };
     check();
     const interval = setInterval(check, 20000);
-    return () => clearInterval(interval);
+
+    const socket = connectDopaPalSocket({
+      path: '/ws/1',
+      onEvent: (eventName, data) => {
+        if ([
+          'task_ingested',
+          'task_updated',
+          'task_deleted',
+          'block_completed',
+          'block_undone',
+          'schedule_recalculated',
+          'state_updated',
+          'focus_mode_updated',
+          'orb_stuck_rerouted',
+          'orb_voice_processed',
+          'external_synced',
+        ].includes(eventName)) {
+          fetchTasksAndBubble();
+          if (eventName === 'orb_stuck_rerouted') {
+            pushToast("Orb 'I'm Stuck': split stalled step into 3 calm steps", 'info', 4000);
+          } else if (eventName === 'orb_voice_processed' && data?.task?.title) {
+            pushToast(`Orb voice task added: ${data.task.title}`, 'success', 3500);
+          }
+        } else if (eventName === 'door_alert') {
+          pushToast(data?.message || 'Leave-home alert: unscanned essentials detected!', 'error', 6500);
+        } else if (eventName === 'door_clear') {
+          pushToast(data?.message || 'All leave-home essentials scanned.', 'success', 3500);
+        }
+      },
+    });
+
+    return () => {
+      clearInterval(interval);
+      socket.close();
+    };
   }, []);
 
   // Auto-scroll chat
@@ -2014,11 +2051,56 @@ export default function Dashboard() {
         aiText = JSON.stringify(response);
       }
 
-      setChatMessages(prev => [...prev, { sender: 'ai', text: aiText }]);
+      setChatMessages(prev => [
+        ...prev,
+        {
+          sender: 'ai',
+          text: aiText,
+          pendingActions: Array.isArray(response?.pending_actions) ? response.pending_actions : [],
+          toolsExecuted: Array.isArray(response?.tools_executed) ? response.tools_executed : [],
+        },
+      ]);
       fetchTasksAndBubble();
     } catch (err) {
       console.error('Chat error:', err);
       setChatMessages(prev => [...prev, { sender: 'ai', text: 'Sorry, I am having trouble connecting to the brain.' }]);
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  const handleConfirmPendingAction = async (msgIndex, actionId) => {
+    setIsTyping(true);
+    try {
+      const res = await api.confirmAgentAction(actionId);
+      setChatMessages(prev => {
+        const updated = prev.map((msg, idx) => idx !== msgIndex ? msg : {
+          ...msg,
+          pendingActions: (msg.pendingActions || []).map(a => a.id === actionId ? (res.action || { ...a, status: 'executed' }) : a),
+        });
+        return [...updated, { sender: 'ai', text: res.reply || 'Confirmed and executed.' }];
+      });
+      fetchTasksAndBubble();
+    } catch (err) {
+      pushToast('Failed executing action', 'error');
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  const handleCancelPendingAction = async (msgIndex, actionId) => {
+    setIsTyping(true);
+    try {
+      const res = await api.cancelAgentAction(actionId);
+      setChatMessages(prev => {
+        const updated = prev.map((msg, idx) => idx !== msgIndex ? msg : {
+          ...msg,
+          pendingActions: (msg.pendingActions || []).map(a => a.id === actionId ? (res.action || { ...a, status: 'cancelled' }) : a),
+        });
+        return [...updated, { sender: 'ai', text: res.reply || 'Cancelled.' }];
+      });
+    } catch {
+      pushToast('Failed cancelling action', 'error');
     } finally {
       setIsTyping(false);
     }
@@ -2061,6 +2143,7 @@ export default function Dashboard() {
               { id: 'home', label: 'Home', Icon: IconHome },
               { id: 'tasks', label: 'Task Map', Icon: IconTask },
               { id: 'assistant', label: 'AI Assistant', Icon: IconSparkle },
+              { id: 'focus-orb', label: 'Focus Orb', Icon: IconOrb },
               { id: 'audio-lab', label: 'Audio Lab', Icon: IconMusic },
             ].map(({ id, label, Icon }) => (
               <button
@@ -2930,6 +3013,46 @@ export default function Dashboard() {
                     )}
                     <div className="ai-msg-bubble">
                       {m.sender === 'ai' ? <MarkdownRenderer content={m.text} /> : m.text}
+                      {Array.isArray(m.toolsExecuted) && m.toolsExecuted.length > 0 && (
+                        <div className="ai-tools-row">
+                          {m.toolsExecuted.map((toolName, tidx) => (
+                            <span key={`${toolName}-${tidx}`} className="ai-tool-pill">⚙ {toolName}</span>
+                          ))}
+                        </div>
+                      )}
+                      {Array.isArray(m.pendingActions) && m.pendingActions.length > 0 && (
+                        <div className="ai-confirm-stack">
+                          {m.pendingActions.map((act) => (
+                            <div key={act.id} className={`ai-confirm-card ai-confirm-card--${act.status || 'pending'}`}>
+                              <div className="ai-confirm-head">
+                                <span className="ai-confirm-tool">{act.tool_name}</span>
+                                <span className={`ai-confirm-status ${act.status || 'pending'}`}>{act.status || 'pending'}</span>
+                              </div>
+                              <div className="ai-confirm-summary">{act.summary}</div>
+                              {(act.status === 'pending' || !act.status) && (
+                                <div className="ai-confirm-actions">
+                                  <button
+                                    className="d-btn d-btn--primary"
+                                    style={{ padding: '6px 12px', fontSize: '12px' }}
+                                    disabled={isTyping}
+                                    onClick={() => handleConfirmPendingAction(i, act.id)}
+                                  >
+                                    Confirm &amp; Execute
+                                  </button>
+                                  <button
+                                    className="d-btn d-btn--secondary"
+                                    style={{ padding: '6px 12px', fontSize: '12px' }}
+                                    disabled={isTyping}
+                                    onClick={() => handleCancelPendingAction(i, act.id)}
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -2968,6 +3091,10 @@ export default function Dashboard() {
                 </div>
               </div>
             </div>
+          )}
+
+          {tab === 'focus-orb' && (
+            <FocusOrbPanel onSyncDashboard={fetchTasksAndBubble} pushToast={pushToast} />
           )}
 
           {tab === 'integrations' && (

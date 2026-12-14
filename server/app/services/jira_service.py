@@ -392,6 +392,8 @@ async def sync_jira(
         try:
             from app.services.task_service import ingest_from_raw_text
 
+            issue_key = data.get("issue_key") or issue_id
+            browse_url = f"{instance_url.rstrip('/')}/browse/{issue_key}" if instance_url and issue_key else None
             ingest_from_raw_text(
                 db=db,
                 user_id=user_id,
@@ -399,6 +401,9 @@ async def sync_jira(
                 source_type=SourceType.JIRA.value,
                 interest_tag_override=data["interest_tag"],
                 deadline_override=data.get("deadline"),
+                external_provider="jira",
+                external_id=str(issue_key),
+                external_url=browse_url,
             )
             synced_ids.add(issue_id)
             new_count += 1
@@ -427,3 +432,216 @@ async def sync_jira(
 
     logger.info("Jira sync complete for user %d: %s", user_id, result)
     return result
+
+
+# ---------------------------------------------------------------------------
+# Two-Way Agent Capabilities (Search / Create / Update / Transition Jira Issues)
+# ---------------------------------------------------------------------------
+
+
+def _jira_adf_doc(text: str) -> dict[str, Any]:
+    return {
+        "type": "doc",
+        "version": 1,
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [{"type": "text", "text": text}],
+            }
+        ],
+    }
+
+
+async def _resolve_default_project_key(
+    base: str,
+    headers: dict[str, str],
+    configured_key: str,
+) -> str:
+    if configured_key:
+        return configured_key
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.get(f"{base}/project/search", headers=headers, params={"maxResults": 5})
+        if resp.status_code == 200:
+            vals = resp.json().get("values") or []
+            if vals and isinstance(vals[0], dict):
+                return str(vals[0].get("key") or "")
+    return ""
+
+
+async def search_jira_issues_for_agent(
+    db: Session,
+    user_id: int,
+    jql: Optional[str] = None,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Query Jira issues live for the AI agent."""
+    token = get_token_entry(db, user_id)
+    if not token:
+        return {"success": False, "error": "Jira integration not found"}
+
+    settings = _read_settings(token)
+    instance_url = settings.get("jira_instance_url", "")
+    cloud_id = settings.get("jira_cloud_id")
+    email = settings.get("jira_email", "")
+    access_token = get_decoded_token(token)
+
+    effective_jql = jql or settings.get("jql_filter", "assignee = currentUser() AND resolution = Unresolved")
+    try:
+        issues = await fetch_jira_issues(
+            access_token=access_token,
+            jql=effective_jql,
+            instance_url=instance_url,
+            email=email if not cloud_id else None,
+            cloud_id=cloud_id,
+            max_results=limit,
+        )
+        items = []
+        for iss in issues[:limit]:
+            extracted = _extract_issue_data(iss, settings)
+            if extracted:
+                key = extracted.get("issue_key") or extracted.get("issue_id")
+                items.append({
+                    "id": key,
+                    "title": extracted["title"],
+                    "status": extracted["status"],
+                    "deadline": extracted["deadline"].isoformat() if extracted.get("deadline") else None,
+                    "url": f"{instance_url.rstrip('/')}/browse/{key}" if instance_url and key else None,
+                })
+        return {"success": True, "items": items}
+    except httpx.HTTPStatusError as exc:
+        return {"success": False, "error": f"Jira API HTTP {exc.response.status_code}: {exc.response.text[:250]}"}
+
+
+async def create_jira_issue(
+    db: Session,
+    user_id: int,
+    summary: str,
+    description: Optional[str] = None,
+    due_iso: Optional[str] = None,
+    project_key: Optional[str] = None,
+    issue_type: str = "Task",
+    priority_name: Optional[str] = None,
+) -> dict[str, Any]:
+    """Create a Jira issue in the user's configured project."""
+    token = get_token_entry(db, user_id)
+    if not token:
+        return {"success": False, "error": "Jira integration not found"}
+
+    settings = _read_settings(token)
+    instance_url = settings.get("jira_instance_url", "")
+    cloud_id = settings.get("jira_cloud_id")
+    email = settings.get("jira_email", "")
+    access_token = get_decoded_token(token)
+
+    base = _api_base(instance_url, cloud_id)
+    headers = {
+        **_auth_headers(access_token, email if not cloud_id else None, cloud_id),
+        "Content-Type": "application/json",
+    }
+
+    target_project = await _resolve_default_project_key(base, headers, (project_key or settings.get("jira_project_key") or "").strip())
+    if not target_project:
+        return {"success": False, "error": "No Jira project key configured or discovered"}
+
+    fields: dict[str, Any] = {
+        "project": {"key": target_project},
+        "summary": summary[:255],
+        "issuetype": {"name": issue_type or "Task"},
+    }
+    if description:
+        fields["description"] = _jira_adf_doc(description)
+    if due_iso:
+        fields["duedate"] = str(due_iso).strip()[:10]
+    if priority_name:
+        fields["priority"] = {"name": priority_name}
+
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            resp = await client.post(f"{base}/issue", headers=headers, json={"fields": fields})
+            resp.raise_for_status()
+            created = resp.json()
+        key = created.get("key") or created.get("id")
+        return {
+            "success": True,
+            "provider": "jira",
+            "external_id": str(key),
+            "external_url": f"{instance_url.rstrip('/')}/browse/{key}" if instance_url and key else None,
+            "title": summary,
+        }
+    except httpx.HTTPStatusError as exc:
+        snippet = exc.response.text[:250]
+        if exc.response.status_code in {401, 403}:
+            return {"success": False, "error": f"Jira lacks write permissions (reconnect Jira for write:jira-work scope): {snippet}"}
+        return {"success": False, "error": f"Jira API HTTP {exc.response.status_code}: {snippet}"}
+
+
+async def update_jira_issue(
+    db: Session,
+    user_id: int,
+    issue_key: str,
+    summary: Optional[str] = None,
+    due_iso: Optional[str] = None,
+    description: Optional[str] = None,
+    target_status: Optional[str] = None,
+) -> dict[str, Any]:
+    """Edit fields and/or transition status of an existing Jira issue."""
+    token = get_token_entry(db, user_id)
+    if not token:
+        return {"success": False, "error": "Jira integration not found"}
+
+    settings = _read_settings(token)
+    instance_url = settings.get("jira_instance_url", "")
+    cloud_id = settings.get("jira_cloud_id")
+    email = settings.get("jira_email", "")
+    access_token = get_decoded_token(token)
+
+    base = _api_base(instance_url, cloud_id)
+    headers = {
+        **_auth_headers(access_token, email if not cloud_id else None, cloud_id),
+        "Content-Type": "application/json",
+    }
+
+    fields: dict[str, Any] = {}
+    if summary is not None:
+        fields["summary"] = summary[:255]
+    if due_iso is not None:
+        fields["duedate"] = str(due_iso).strip()[:10]
+    if description is not None:
+        fields["description"] = _jira_adf_doc(description)
+
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            if fields:
+                resp = await client.put(f"{base}/issue/{issue_key}", headers=headers, json={"fields": fields})
+                resp.raise_for_status()
+
+            transitioned_to = None
+            if target_status:
+                tr_resp = await client.get(f"{base}/issue/{issue_key}/transitions", headers=headers)
+                tr_resp.raise_for_status()
+                transitions = tr_resp.json().get("transitions", []) or []
+                wanted = target_status.strip().lower()
+                match = next((t for t in transitions if str(t.get("name", "")).strip().lower() == wanted), None)
+                if not match:
+                    match = next((t for t in transitions if wanted in str(t.get("name", "")).strip().lower()), None)
+                if match:
+                    post_tr = await client.post(
+                        f"{base}/issue/{issue_key}/transitions",
+                        headers=headers,
+                        json={"transition": {"id": match["id"]}},
+                    )
+                    post_tr.raise_for_status()
+                    transitioned_to = match.get("name")
+
+        return {
+            "success": True,
+            "provider": "jira",
+            "external_id": issue_key,
+            "transitioned_to": transitioned_to,
+            "external_url": f"{instance_url.rstrip('/')}/browse/{issue_key}" if instance_url else None,
+        }
+    except httpx.HTTPStatusError as exc:
+        snippet = exc.response.text[:250]
+        if exc.response.status_code in {401, 403}:
+            return {"success": False, "error": f"Jira lacks write permissions (reconnect Jira for write:jira-work scope): {snippet}"}
+        return {"success": False, "error": f"Jira API HTTP {exc.response.status_code}: {snippet}"}

@@ -1,0 +1,256 @@
+.orb-root {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.orb-grid {
+  display: grid;
+  grid-template-columns: minmax(310px, 370px) 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .orb-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.orb-stage-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 20px;
+}
+
+.orb-chassis {
+  position: relative;
+  width: 276px;
+  height: 276px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 35% 22%, #2c313c, #14171f 62%, #0a0c10 100%);
+  box-shadow:
+    0 22px 48px rgba(0, 0, 0, 0.55),
+    inset 0 2px 10px rgba(255, 255, 255, 0.08);
+  transition: box-shadow 0.35s ease, filter 0.35s ease;
+  user-select: none;
+}
+
+[data-theme="calmed-light"] .orb-chassis {
+  box-shadow:
+    0 18px 36px rgba(15, 23, 42, 0.25),
+    inset 0 2px 10px rgba(255, 255, 255, 0.14);
+}
+
+/* 360° frosted LED diffuser ring */
+.orb-led-ring {
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 6px solid var(--orb-led-color, #27dddf);
+  opacity: var(--orb-led-opacity, 0.8);
+  pointer-events: none;
+  box-shadow:
+    0 0 22px var(--orb-led-color, #27dddf),
+    inset 0 0 12px var(--orb-led-color, #27dddf);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease, opacity 0.3s ease;
+}
+
+.orb-led-ring--cyan_breathing {
+  animation: orb-breathe 5s ease-in-out infinite;
+}
+
+.orb-led-ring--amber_pulse {
+  animation: orb-amber 2.2s ease-in-out infinite;
+}
+
+.orb-led-ring--violet_chase {
+  border-style: dashed;
+  animation: orb-spin 2.4s linear infinite;
+}
+
+.orb-led-ring--rainbow_spin {
+  border-color: #51cf66;
+  animation: orb-rainbow 2.5s linear infinite;
+}
+
+.orb-led-ring--off_dim {
+  opacity: 0.18;
+  box-shadow: none;
+}
+
+@keyframes orb-breathe {
+  0%, 100% { transform: scale(1); filter: brightness(0.8); }
+  50% { transform: scale(1.015); filter: brightness(1.18); }
+}
+
+@keyframes orb-amber {
+  0%, 100% { filter: brightness(0.82); }
+  50% { filter: brightness(1.22); }
+}
+
+@keyframes orb-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes orb-rainbow {
+  0% { filter: hue-rotate(0deg); transform: rotate(0deg); }
+  100% { filter: hue-rotate(360deg); transform: rotate(360deg); }
+}
+
+/* 240x240 round GC9A01A OLED touch screen */
+.orb-screen {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #111827, #05070d 90%);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 18px;
+  text-align: center;
+  cursor: pointer;
+  color: #f8fafc;
+  gap: 6px;
+}
+
+.orb-screen:active {
+  transform: scale(0.985);
+}
+
+.orb-screen--dim {
+  opacity: 0.42;
+}
+
+.orb-mode-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(39, 221, 223, 0.16);
+  color: #27dddf;
+}
+
+.orb-mode-tag--overtime_alarm {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+}
+
+.orb-mode-tag--voice_ingestion {
+  background: rgba(139, 92, 246, 0.24);
+  color: #c4b5fd;
+}
+
+.orb-mode-tag--arcade_payout {
+  background: rgba(81, 207, 102, 0.2);
+  color: #86efac;
+}
+
+.orb-mode-tag--idle {
+  background: rgba(148, 163, 184, 0.16);
+  color: #94a3b8;
+}
+
+.orb-timer-readout {
+  font-size: 38px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.orb-step-title {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #cbd5e1;
+  max-width: 175px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.orb-metric-sub {
+  font-size: 10px;
+  color: #64748b;
+}
+
+.orb-touch-hint {
+  font-size: 11px;
+  color: var(--text3);
+  text-align: center;
+}
+
+.orb-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.orb-phys-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.orb-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.orb-ws-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+}
+
+.orb-ws-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.orb-checklist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+}
+
+.orb-checklist-row.scanned {
+  border-color: rgba(81, 207, 102, 0.4);
+  background: rgba(81, 207, 102, 0.08);
+}
+
+.orb-token-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(var(--accent-rgb), 0.08);
+  border: 1px dashed rgba(var(--accent-rgb), 0.4);
+  font-size: 12px;
+  word-break: break-all;
+}

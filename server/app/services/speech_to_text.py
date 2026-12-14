@@ -13,6 +13,7 @@ import io
 import logging
 import os
 import tempfile
+import wave
 from typing import Any, Optional
 
 import httpx
@@ -86,6 +87,29 @@ class SpeechToTextService:
     def __init__(self):
         self.recognizer = sr.Recognizer()
         self._local_whisper_model: Any = None
+
+    @staticmethod
+    def pcm16_bytes_to_wav(
+        pcm_bytes: bytes,
+        sample_rate: int = 16000,
+        channels: int = 1,
+        sample_width: int = 2,
+    ) -> bytes:
+        """Wrap raw little-endian PCM16 frames (e.g. from ESP32-S3 INMP441) in a WAV header."""
+        if not pcm_bytes:
+            raise ValueError("Uploaded PCM audio is empty")
+        duration_sec = len(pcm_bytes) / float(sample_rate * channels * sample_width)
+        if duration_sec < 0.3:
+            raise ValueError(f"Recording too short ({duration_sec:.1f}s). Please speak longer.")
+        if pcm_bytes[:4] == b"RIFF" and pcm_bytes[8:12] == b"WAVE":
+            return pcm_bytes
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(channels)
+            wf.setsampwidth(sample_width)
+            wf.setframerate(sample_rate)
+            wf.writeframes(pcm_bytes)
+        return buf.getvalue()
 
     @staticmethod
     def _decode_and_normalize_wav(audio_bytes: bytes) -> bytes:
@@ -193,10 +217,15 @@ class SpeechToTextService:
         audio_bytes: bytes,
         language: Optional[str] = "en",
         cleanup_llm: Optional[Any] = None,
+        audio_format: str = "auto",
+        sample_rate: int = 16000,
     ) -> str:
-        """Non-blocking multilingual audio-to-text transcription."""
+        """Non-blocking multilingual audio-to-text transcription (supports encoded files or raw PCM16)."""
         try:
-            wav_bytes = await asyncio.to_thread(self._decode_and_normalize_wav, audio_bytes)
+            if audio_format.lower() == "pcm16":
+                wav_bytes = self.pcm16_bytes_to_wav(audio_bytes, sample_rate=sample_rate)
+            else:
+                wav_bytes = await asyncio.to_thread(self._decode_and_normalize_wav, audio_bytes)
         except ValueError:
             raise
         except Exception as exc:

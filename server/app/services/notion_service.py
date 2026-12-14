@@ -537,6 +537,9 @@ async def sync_notion(
                 source_type="notion",
                 interest_tag_override=task_data["interest_tag"],
                 deadline_override=task_data.get("deadline"),
+                external_provider="notion",
+                external_id=page_id,
+                external_url=page.get("url"),
             )
             synced_page_ids.add(page_id)
             new_count += 1
@@ -569,3 +572,232 @@ async def sync_notion(
 
     logger.info("Notion sync complete for user %d: %s", user_id, result)
     return result
+
+
+# ---------------------------------------------------------------------------
+# Two-Way Agent Capabilities (List / Create / Update Notion Pages)
+# ---------------------------------------------------------------------------
+
+NOTION_PAGES_URL = "https://api.notion.com/v1/pages"
+NOTION_PAGE_URL = "https://api.notion.com/v1/pages/{page_id}"
+
+
+def _build_notion_properties_payload(
+    schema_props: dict[str, Any],
+    property_mapping: dict[str, str],
+    status_field: str = "",
+    completed_status_value: str = "Done",
+    title: Optional[str] = None,
+    due_iso: Optional[str] = None,
+    tag: Optional[str] = None,
+    completed: Optional[bool] = None,
+) -> dict[str, Any]:
+    """Translate high-level task attributes into typed Notion property payloads."""
+    props: dict[str, Any] = {}
+    title_col = property_mapping.get("title", "Name")
+    deadline_col = property_mapping.get("deadline", "Due Date")
+    tag_col = property_mapping.get("interest_tag", "Tags")
+
+    # Fallback: locate the real title column from schema if mapped column doesn't exist
+    if title is not None:
+        resolved_title_col = title_col
+        if schema_props and resolved_title_col not in schema_props:
+            for col_name, meta in schema_props.items():
+                if isinstance(meta, dict) and meta.get("type") == "title":
+                    resolved_title_col = col_name
+                    break
+        props[resolved_title_col] = {
+            "title": [{"type": "text", "text": {"content": title[:2000]}}]
+        }
+
+    if due_iso is not None and (not schema_props or deadline_col in schema_props):
+        date_part = str(due_iso).strip()[:10]
+        props[deadline_col] = {"date": {"start": date_part} if date_part else None}
+
+    if tag is not None and (not schema_props or tag_col in schema_props):
+        col_type = (schema_props.get(tag_col) or {}).get("type", "select")
+        if col_type == "multi_select":
+            tags = [t.strip() for t in tag.split(",") if t.strip()]
+            props[tag_col] = {"multi_select": [{"name": t} for t in tags]}
+        elif col_type == "select":
+            props[tag_col] = {"select": {"name": tag.strip()}}
+        elif col_type == "rich_text":
+            props[tag_col] = {"rich_text": [{"type": "text", "text": {"content": tag.strip()}}]}
+
+    if completed is not None:
+        target_status_col = status_field
+        if not target_status_col and schema_props:
+            for col_name, meta in schema_props.items():
+                if isinstance(meta, dict) and meta.get("type") in {"status", "checkbox"}:
+                    target_status_col = col_name
+                    break
+        if target_status_col:
+            col_meta = schema_props.get(target_status_col) or {}
+            col_type = col_meta.get("type", "status")
+            if col_type == "checkbox":
+                props[target_status_col] = {"checkbox": bool(completed)}
+            elif col_type in {"status", "select"}:
+                target_val = completed_status_value if completed else "In Progress"
+                props[target_status_col] = {col_type: {"name": target_val}}
+
+    return props
+
+
+async def list_notion_pages_for_agent(
+    db: Session,
+    user_id: int,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Query the user's configured Notion database live for the AI agent."""
+    try:
+        access_token = validate_notion_token(db, user_id)
+    except RuntimeError as exc:
+        return {"success": False, "error": str(exc)}
+
+    token = get_token_entry(db, user_id)
+    settings = _merge_notion_settings(token.settings_json if token else None)
+    database_id = settings.get("notion_database_id", "")
+    if not database_id:
+        return {"success": False, "error": "Notion database ID not configured in settings"}
+
+    try:
+        pages = await _query_notion_database(access_token, database_id)
+        mapping = settings.get("property_mapping", {})
+        items = []
+        for p in pages[:limit]:
+            data = _extract_task_data(p, mapping)
+            if data:
+                items.append({
+                    "id": p.get("id"),
+                    "title": data["title"],
+                    "deadline": data["deadline"].isoformat() if data.get("deadline") else None,
+                    "interest_tag": data.get("interest_tag"),
+                    "url": p.get("url"),
+                })
+        return {"success": True, "database_id": database_id, "items": items}
+    except httpx.HTTPStatusError as exc:
+        return {"success": False, "error": f"Notion API HTTP {exc.response.status_code}: {exc.response.text[:250]}"}
+
+
+async def create_notion_page(
+    db: Session,
+    user_id: int,
+    title: str,
+    due_iso: Optional[str] = None,
+    tag: Optional[str] = None,
+) -> dict[str, Any]:
+    """Create a new task page inside the user's configured Notion database."""
+    try:
+        access_token = validate_notion_token(db, user_id)
+    except RuntimeError as exc:
+        return {"success": False, "error": str(exc)}
+
+    token = get_token_entry(db, user_id)
+    settings = _merge_notion_settings(token.settings_json if token else None)
+    database_id = settings.get("notion_database_id", "")
+    if not database_id:
+        return {"success": False, "error": "Notion database ID not configured in settings"}
+
+    schema_props: dict[str, Any] = {}
+    try:
+        schema = await fetch_database_schema(access_token, database_id)
+        schema_props = schema.get("properties", {}) or {}
+    except Exception:
+        pass
+
+    props = _build_notion_properties_payload(
+        schema_props=schema_props,
+        property_mapping=settings.get("property_mapping", {}),
+        status_field=settings.get("status_field", ""),
+        completed_status_value=(settings.get("sync_filters") or {}).get("completed_status_value", "Done"),
+        title=title,
+        due_iso=due_iso,
+        tag=tag,
+    )
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Notion-Version": NOTION_API_VERSION,
+        "Content-Type": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            resp = await client.post(
+                NOTION_PAGES_URL,
+                headers=headers,
+                json={"parent": {"database_id": database_id}, "properties": props},
+            )
+            resp.raise_for_status()
+            created = resp.json()
+        return {
+            "success": True,
+            "provider": "notion",
+            "external_id": created.get("id"),
+            "external_url": created.get("url"),
+            "title": title,
+        }
+    except httpx.HTTPStatusError as exc:
+        return {"success": False, "error": f"Notion API HTTP {exc.response.status_code}: {exc.response.text[:250]}"}
+
+
+async def update_notion_page(
+    db: Session,
+    user_id: int,
+    page_id: str,
+    title: Optional[str] = None,
+    due_iso: Optional[str] = None,
+    tag: Optional[str] = None,
+    completed: Optional[bool] = None,
+) -> dict[str, Any]:
+    """Update properties or completion state of an existing Notion database page."""
+    try:
+        access_token = validate_notion_token(db, user_id)
+    except RuntimeError as exc:
+        return {"success": False, "error": str(exc)}
+
+    token = get_token_entry(db, user_id)
+    settings = _merge_notion_settings(token.settings_json if token else None)
+    database_id = settings.get("notion_database_id", "")
+
+    schema_props: dict[str, Any] = {}
+    if database_id:
+        try:
+            schema = await fetch_database_schema(access_token, database_id)
+            schema_props = schema.get("properties", {}) or {}
+        except Exception:
+            pass
+
+    props = _build_notion_properties_payload(
+        schema_props=schema_props,
+        property_mapping=settings.get("property_mapping", {}),
+        status_field=settings.get("status_field", ""),
+        completed_status_value=(settings.get("sync_filters") or {}).get("completed_status_value", "Done"),
+        title=title,
+        due_iso=due_iso,
+        tag=tag,
+        completed=completed,
+    )
+    if not props:
+        return {"success": False, "error": "No matching Notion properties to update"}
+
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Notion-Version": NOTION_API_VERSION,
+        "Content-Type": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            resp = await client.patch(
+                NOTION_PAGE_URL.format(page_id=page_id),
+                headers=headers,
+                json={"properties": props},
+            )
+            resp.raise_for_status()
+            updated = resp.json()
+        return {
+            "success": True,
+            "provider": "notion",
+            "external_id": updated.get("id", page_id),
+            "external_url": updated.get("url"),
+        }
+    except httpx.HTTPStatusError as exc:
+        return {"success": False, "error": f"Notion API HTTP {exc.response.status_code}: {exc.response.text[:250]}"}

@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from app.core.config import settings
 
@@ -26,8 +26,32 @@ else:
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
+
 class Base(DeclarativeBase):
     pass
+
+
+def ensure_schema_migrations(target_engine=None) -> None:
+    """Apply idempotent additive column migrations for existing dev/prod databases."""
+    bind = target_engine or engine
+    inspector = inspect(bind)
+    if not inspector.has_table("tasks"):
+        return
+
+    existing_cols = {col["name"] for col in inspector.get_columns("tasks")}
+    additions = [
+        ("external_provider", "VARCHAR(50)"),
+        ("external_id", "VARCHAR(255)"),
+        ("external_url", "VARCHAR(500)"),
+    ]
+    missing = [(col, col_type) for col, col_type in additions if col not in existing_cols]
+    if not missing:
+        return
+
+    with bind.begin() as conn:
+        for col, col_type in missing:
+            conn.execute(text(f"ALTER TABLE tasks ADD COLUMN {col} {col_type}"))
+
 
 def get_db():
     db = SessionLocal()

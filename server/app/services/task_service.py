@@ -66,6 +66,9 @@ def ingest_from_raw_text(
     source_type: str,
     interest_tag_override: str | None = None,
     deadline_override: Optional[datetime] = None,
+    external_provider: Optional[str] = None,
+    external_id: Optional[str] = None,
+    external_url: Optional[str] = None,
 ) -> Task:
     """
     Full NLP-powered ingestion: parse raw text through the AI pipeline,
@@ -120,6 +123,9 @@ def ingest_from_raw_text(
         ingest_result=ingest_result,
         raw_source_text=raw_text,
         source_type=source_type,
+        external_provider=external_provider,
+        external_id=external_id,
+        external_url=external_url,
     )
 
 
@@ -129,6 +135,9 @@ def persist_ingested_task(
     ingest_result: IngestResult,
     raw_source_text: Optional[str],
     source_type: str,
+    external_provider: Optional[str] = None,
+    external_id: Optional[str] = None,
+    external_url: Optional[str] = None,
 ) -> Task:
     """
     Persist an ``IngestResult`` (produced by ``AIService.ingest()``) into
@@ -143,6 +152,9 @@ def persist_ingested_task(
         deadline=ingest_result.deadline,
         estimated_hours=ingest_result.estimated_hours,
         interest_tag=ingest_result.interest_tag,
+        external_provider=external_provider,
+        external_id=external_id,
+        external_url=external_url,
         status="pending",
         pinch_score=ingest_result.pinch_score,
     )
@@ -177,6 +189,9 @@ def create_manual_task(
     estimated_hours: float,
     interest_tag: Optional[str] = None,
     source_type: str = "manual",
+    external_provider: Optional[str] = None,
+    external_id: Optional[str] = None,
+    external_url: Optional[str] = None,
 ) -> Task:
     """
     Create a task from structured input (e.g. the manual creation form).
@@ -250,7 +265,27 @@ def create_manual_task(
         ingest_result=ingest_result,
         raw_source_text=None,
         source_type=source_type,
+        external_provider=external_provider,
+        external_id=external_id,
+        external_url=external_url,
     )
+
+
+def update_task_deadline(
+    db: Session,
+    task_id: int,
+    user_id: int,
+    new_deadline: datetime,
+) -> Optional[Task]:
+    """Update a task's deadline safely (used by Agent & reflow helpers)."""
+    task = db.query(Task).filter(Task.id == task_id, Task.user_id == user_id).first()
+    if not task:
+        return None
+    norm = new_deadline.replace(tzinfo=None) if new_deadline.tzinfo else new_deadline
+    task.deadline = norm
+    db.commit()
+    db.refresh(task)
+    return task
 
 
 # ---------------------------------------------------------------------------

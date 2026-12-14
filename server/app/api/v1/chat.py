@@ -6,13 +6,19 @@ import logging
 import re
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.v1.tasks import get_or_create_default_user
 from app.core.database import get_db
+from app.models.memory import PendingAgentAction
 from app.services.ai.agent import AgentRunner
+from app.services.ai.agent_tools import (
+    cancel_pending_action,
+    execute_confirmed_action,
+    serialize_pending_action,
+)
 from app.services.ai.ambient_extractor import AmbientExtractor
 from app.services.ai.memory import MemoryEngine, clear_chat_history, load_chat_history, save_chat_turn
 from app.services.ai.rag import AskRAG
@@ -29,7 +35,7 @@ _ASK_INTENT_RE = re.compile(
     re.IGNORECASE,
 )
 _MUTATION_HINT_RE = re.compile(
-    r"\b(add|create|remind|schedule|reschedule|reflow|segment|break down|focus mode|burnout shield|sync|my tasks|أضف|جدول|مهامي|تركيز|درع)\b",
+    r"\b(add|create|edit|update|rename|complete|finish|delete|remove|remind|schedule|reschedule|reflow|segment|break down|focus mode|burnout shield|sync|notion|jira|google|calendar|my tasks|confirm|cancel|أضف|تعديل|حذف|جدول|مهامي|تركيز|درع|نعم|تأكيد|إلغاء)\b",
     re.IGNORECASE,
 )
 
@@ -50,6 +56,7 @@ class ChatResponse(BaseModel):
     tools_executed: list[str] = Field(default_factory=list)
     sources: list[dict[str, Any]] = Field(default_factory=list)
     memory_updates: list[dict[str, Any]] = Field(default_factory=list)
+    pending_actions: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class AmbientExtractRequest(BaseModel):
@@ -121,7 +128,74 @@ async def api_chat(payload: ChatRequest, db: Session = Depends(get_db)):
         tools_executed=result.tools_executed,
         sources=result.sources,
         memory_updates=result.memory_updates,
+        pending_actions=result.pending_actions,
     )
+
+
+@router.get("/chat/actions/pending")
+def api_get_pending_actions(db: Session = Depends(get_db)):
+    user = get_or_create_default_user(db)
+    rows = (
+        db.query(PendingAgentAction)
+        .filter(PendingAgentAction.user_id == user.id, PendingAgentAction.status == "pending")
+        .order_by(PendingAgentAction.created_at.desc())
+        .all()
+    )
+    return {"actions": [serialize_pending_action(a) for a in rows]}
+
+
+@router.post("/chat/actions/{action_id}/confirm")
+async def api_confirm_pending_action(action_id: str, db: Session = Depends(get_db)):
+    user = get_or_create_default_user(db)
+    action = (
+        db.query(PendingAgentAction)
+        .filter(PendingAgentAction.id == action_id, PendingAgentAction.user_id == user.id)
+        .first()
+    )
+    if not action:
+        raise HTTPException(status_code=404, detail="Pending action not found")
+    if action.status != "pending":
+        return {"action": serialize_pending_action(action), "result": action.result_json or {}, "reply": f"Action already {action.status}."}
+
+    ai = get_ai_service()
+    ws_events: list[tuple[str, dict[str, Any]]] = []
+    result_data = await execute_confirmed_action(db, user, action, ai_service=ai, ws_events=ws_events)
+    for event_type, event_payload in ws_events:
+        try:
+            await ws_manager.publish(user.id, event_type, event_payload)
+        except Exception as exc:
+            logger.debug("WS broadcast skipped during confirm (%s): %s", event_type, exc)
+
+    ok = action.status == "executed"
+    reply = (
+        f"Done! Executed: **{action.summary}**."
+        if ok
+        else f"Couldn't complete **{action.summary}**: {result_data.get('error', 'Unknown error')}"
+    )
+    save_chat_turn(
+        db, user.id, role="assistant", content=reply, mode="agent",
+        tools_used=[action.tool_name] if ok else [],
+    )
+    return {"action": serialize_pending_action(action), "result": result_data, "reply": reply}
+
+
+@router.post("/chat/actions/{action_id}/cancel")
+def api_cancel_pending_action(action_id: str, db: Session = Depends(get_db)):
+    user = get_or_create_default_user(db)
+    action = (
+        db.query(PendingAgentAction)
+        .filter(PendingAgentAction.id == action_id, PendingAgentAction.user_id == user.id)
+        .first()
+    )
+    if not action:
+        raise HTTPException(status_code=404, detail="Pending action not found")
+    if action.status != "pending":
+        return {"action": serialize_pending_action(action), "reply": f"Action already {action.status}."}
+
+    cancel_pending_action(db, action)
+    reply = f"Cancelled: **{action.summary}**."
+    save_chat_turn(db, user.id, role="assistant", content=reply, mode="agent")
+    return {"action": serialize_pending_action(action), "reply": reply}
 
 
 @router.get("/chat/history")

@@ -51,7 +51,7 @@ def get_jira_auth_url(db: Session = Depends(get_db)):
     params = {
         "audience": "api.atlassian.com",
         "client_id": settings.JIRA_CLIENT_ID,
-        "scope": "read:jira-user read:jira-work offline_access",
+        "scope": "read:jira-user read:jira-work write:jira-work offline_access",
         "redirect_uri": settings.JIRA_OAUTH_REDIRECT_URI,
         "state": state,
         "response_type": "code",

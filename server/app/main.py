@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
 from app.core.config import settings
-from app.core.database import engine, Base, SessionLocal
+from app.core.database import engine, Base, SessionLocal, ensure_schema_migrations, get_db
 
 # Import models to register them with SQLAlchemy Base
 from app.models.user import User
@@ -14,7 +14,8 @@ from app.models.task import Task, SubBlock
 from app.models.state import StateLog
 from app.models.reward import Reward
 from app.models.integration import IntegrationToken
-from app.models.memory import ChatHistoryMessage, UserMemory
+from app.models.memory import ChatHistoryMessage, UserMemory, PendingAgentAction
+from app.models.orb import OrbDevice, ChecklistItem, DoorAlertLog
 
 # Import routers
 from app.api.v1.tasks import router as tasks_router
@@ -27,6 +28,7 @@ from app.api.v1.auth_google import router as auth_google_router
 from app.api.v1.auth_notion import router as auth_notion_router
 from app.api.v1.auth_jira import router as auth_jira_router
 from app.api.v1.sync import router as sync_router
+from app.api.v1.orb import router as orb_router
 
 from app.services.websocket_manager import manager as ws_manager
 from app.services.google_service import sync_google, get_token_entry as google_token, SYNC_INTERVAL_MINUTES
@@ -136,6 +138,8 @@ async def _periodic_jira_sync():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    if get_db not in app.dependency_overrides:
+        ensure_schema_migrations(engine)
     await ws_manager.startup()
 
     _background_tasks.append(asyncio.create_task(_periodic_google_sync()))
@@ -165,7 +169,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include API Routers
+# Include API Routers (orb_router before tasks_router so /ws/orb matches before /ws/{user_id})
+app.include_router(orb_router, prefix=settings.API_V1_STR)
 app.include_router(tasks_router, prefix=settings.API_V1_STR)
 app.include_router(state_router, prefix=settings.API_V1_STR)
 app.include_router(users_router, prefix=settings.API_V1_STR)

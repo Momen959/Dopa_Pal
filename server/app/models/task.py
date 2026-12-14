@@ -19,6 +19,9 @@ class Task(Base):
     deadline: Mapped[datetime.datetime] = mapped_column(DateTime)
     estimated_hours: Mapped[float] = mapped_column()
     interest_tag: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    external_provider: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    external_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    external_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     status: Mapped[str] = mapped_column(String(50), default="pending") # 'pending', 'completed', 'failed'
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(), server_default=func.now()
