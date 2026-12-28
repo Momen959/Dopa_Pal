@@ -41,19 +41,33 @@ async def log_user_state(payload: StateLogCreate, db: Session = Depends(get_db))
         StateLog.date == today
     ).first()
     if existing:
-        raise HTTPException(
-            status_code=400,
-            detail="State score has already been logged for today."
+        # FR-DAY-13: a second check-up on the same day is accepted as a correction, never refused.
+        from app.services.day_service import get_or_create_day_record
+        existing.mood_score = payload.mood_score
+        existing.startup_time = payload.startup_time
+        if payload.wake_time is not None:
+            existing.wake_time = payload.wake_time
+        existing.computed_state_score = float(max(20, min(100, payload.mood_score * 20)))
+        day_rec = get_or_create_day_record(db, account_id=user.id, day=today, user=user)
+        day_rec.balance_set = int(round(existing.computed_state_score))
+        day_rec.checkup_status = "done"
+        db.commit()
+        db.refresh(existing)
+        state_log = existing
+    else:
+        state_log = state_service.log_morning_state(
+            db=db,
+            user_id=user.id,
+            wake_time=payload.wake_time,
+            startup_time=payload.startup_time,
+            mood_score=payload.mood_score,
+            early_actions=payload.early_actions
         )
-
-    state_log = state_service.log_morning_state(
-        db=db,
-        user_id=user.id,
-        wake_time=payload.wake_time,
-        startup_time=payload.startup_time,
-        mood_score=payload.mood_score,
-        early_actions=payload.early_actions
-    )
+        from app.services.day_service import get_or_create_day_record
+        day_rec = get_or_create_day_record(db, account_id=user.id, day=today, user=user)
+        day_rec.balance_set = int(round(state_log.computed_state_score))
+        day_rec.checkup_status = "done"
+        db.commit()
 
     # Failure-neutral reflow
     task_service.recalculate_schedule(db, user.id, today)
