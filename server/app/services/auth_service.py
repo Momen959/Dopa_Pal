@@ -51,8 +51,10 @@ MAX_PASSWORD_LENGTH = 256
 
 # Explicit login throttling parameters (sliding window, applied BEFORE Argon2id)
 LOGIN_THROTTLE_WINDOW_SECONDS = 300  # 5 minutes
-LOGIN_THROTTLE_MAX_EMAIL_ATTEMPTS = 5  # per account email (global + per-IP)
-LOGIN_THROTTLE_MAX_IP_ATTEMPTS = 20  # per client IP across all accounts
+LOGIN_THROTTLE_MAX_EMAIL_ATTEMPTS = 5  # per account email (tight brute-force cap)
+# Raised 10x (20 -> 200) so CGNAT mobile carriers (e.g. Egyptian telecoms sharing one public IP
+# across thousands of subscribers) cannot trigger neighbourhood login lockouts.
+LOGIN_THROTTLE_MAX_IP_ATTEMPTS = 200  # per client IP across all accounts
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
@@ -103,7 +105,11 @@ class AuthRateLimitError(AuthError):
 
 
 class LoginThrottle:
-    """In-process sliding-window rate limiter bounding failed login & claim attempts.
+    """Sliding-window rate limiter bounding failed login & claim attempts.
+
+    Uses Redis sorted sets (`REDIS_URL`) when reachable so multiple API workers share one
+    exact attempt budget. Falls back to a lock-protected in-process store only when Redis
+    is unavailable (logging an explicit single-worker warning).
 
     Checked BEFORE Argon2id hashing so throttled callers cannot burn CPU or brute-force passwords.
     """
@@ -114,26 +120,120 @@ class LoginThrottle:
         window_seconds: int = LOGIN_THROTTLE_WINDOW_SECONDS,
         max_email_attempts: int = LOGIN_THROTTLE_MAX_EMAIL_ATTEMPTS,
         max_ip_attempts: int = LOGIN_THROTTLE_MAX_IP_ATTEMPTS,
-        clock: Callable[[], float] = time.monotonic,
+        clock: Callable[[], float] = time.time,
+        redis_url: Optional[str] = None,
+        redis_client: Optional[Any] = None,
+        key_prefix: str = "dopapal:auth:throttle",
     ) -> None:
         self.window_seconds = window_seconds
         self.max_email_attempts = max_email_attempts
         self.max_ip_attempts = max_ip_attempts
         self._clock = clock
+        self._key_prefix = key_prefix
         self._lock = threading.Lock()
         self._email_buckets: dict[str, deque[float]] = {}
         self._ip_buckets: dict[str, deque[float]] = {}
+        self._redis_url = redis_url
+        self._redis_client = redis_client
+        self._redis_unavailable_until = 0.0
+        self._warned_fallback = False
+
+    def _get_redis(self) -> Optional[Any]:
+        if self._redis_client is not None:
+            return self._redis_client
+        now_m = time.monotonic()
+        if now_m < self._redis_unavailable_until:
+            return None
+        url = (self._redis_url if self._redis_url is not None else os.getenv("REDIS_URL", "")).strip()
+        if not url:
+            self._redis_unavailable_until = now_m + 30.0
+            return None
+        try:
+            import redis as _redis_mod
+
+            client = _redis_mod.Redis.from_url(
+                url,
+                decode_responses=True,
+                socket_connect_timeout=0.25,
+                socket_timeout=0.25,
+            )
+            client.ping()
+            self._redis_client = client
+            return client
+        except Exception as exc:
+            self._redis_unavailable_until = now_m + 30.0
+            if not self._warned_fallback:
+                self._warned_fallback = True
+                logger.warning(
+                    "LoginThrottle Redis unavailable (%s); falling back to in-process single-worker throttling. "
+                    "Run single-worker or provide REDIS_URL so multi-worker deployments share one budget.",
+                    exc,
+                )
+            return None
+
+    @property
+    def backend_name(self) -> str:
+        return "redis" if self._get_redis() is not None else "in_memory_single_process"
+
+    def _redis_key(self, scope: str, raw_value: str) -> str:
+        digest = hashlib.sha256(raw_value.encode("utf-8")).hexdigest()[:32]
+        return f"{self._key_prefix}:{scope}:{digest}"
 
     def _prune(self, dq: deque[float], now: float) -> None:
         cutoff = now - self.window_seconds
         while dq and dq[0] <= cutoff:
             dq.popleft()
 
+    def _check_redis(self, r: Any, ip_key: str, email_key: str, now: float) -> None:
+        cutoff = now - self.window_seconds
+        checks: list[tuple[str, str, int, str]] = []
+        if email_key:
+            checks.append((
+                "account",
+                self._redis_key("email", email_key),
+                self.max_email_attempts,
+                "Too many failed authentication attempts for this account. Please try again later.",
+            ))
+        checks.append((
+            "ip",
+            self._redis_key("ip", ip_key),
+            self.max_ip_attempts,
+            "Too many failed authentication attempts from this client. Please try again later.",
+        ))
+
+        for scope, rkey, limit, message in checks:
+            r.zremrangebyscore(rkey, "-inf", cutoff)
+            count = int(r.zcard(rkey))
+            if count >= limit:
+                oldest = r.zrange(rkey, 0, 0, withscores=True)
+                oldest_ts = float(oldest[0][1]) if oldest else now
+                retry_after = int(max(1.0, (oldest_ts + self.window_seconds) - now))
+                logger.warning(
+                    "Login throttle lockout triggered: backend=redis scope=%s client_ip=%s retry_after=%ds attempts=%d window=%ds",
+                    scope,
+                    ip_key,
+                    retry_after,
+                    count,
+                    self.window_seconds,
+                )
+                raise AuthRateLimitError(message, retry_after_seconds=retry_after)
+
     def check(self, client_ip: str, email: Optional[str] = None) -> None:
         """Raise `AuthRateLimitError` (with `retry_after_seconds`) if client_ip or email is throttled."""
         now = self._clock()
         ip_key = (client_ip or "unknown").strip().lower()
         email_key = (email or "").strip().lower()
+
+        r = self._get_redis()
+        if r is not None:
+            try:
+                self._check_redis(r, ip_key, email_key, now)
+                return
+            except AuthRateLimitError:
+                raise
+            except Exception:
+                self._redis_client = None
+                self._redis_unavailable_until = time.monotonic() + 10.0
 
         with self._lock:
             if email_key:
@@ -143,7 +243,7 @@ class LoginThrottle:
                     if len(dq_e) >= self.max_email_attempts:
                         retry_after = int(max(1.0, (dq_e[0] + self.window_seconds) - now))
                         logger.warning(
-                            "Login throttle lockout triggered: scope=account client_ip=%s retry_after=%ds attempts=%d window=%ds",
+                            "Login throttle lockout triggered: backend=in_memory scope=account client_ip=%s retry_after=%ds attempts=%d window=%ds",
                             ip_key,
                             retry_after,
                             len(dq_e),
@@ -159,7 +259,7 @@ class LoginThrottle:
                 if len(dq_ip) >= self.max_ip_attempts:
                     retry_after = int(max(1.0, (dq_ip[0] + self.window_seconds) - now))
                     logger.warning(
-                        "Login throttle lockout triggered: scope=ip client_ip=%s retry_after=%ds attempts=%d window=%ds",
+                        "Login throttle lockout triggered: backend=in_memory scope=ip client_ip=%s retry_after=%ds attempts=%d window=%ds",
                         ip_key,
                         retry_after,
                         len(dq_ip),
@@ -174,6 +274,28 @@ class LoginThrottle:
         now = self._clock()
         ip_key = (client_ip or "unknown").strip().lower()
         email_key = (email or "").strip().lower()
+
+        r = self._get_redis()
+        if r is not None:
+            try:
+                member = f"{now:.6f}:{secrets.token_hex(6)}"
+                cutoff = now - self.window_seconds
+                pipe = r.pipeline()
+                if email_key:
+                    ek = self._redis_key("email", email_key)
+                    pipe.zremrangebyscore(ek, "-inf", cutoff)
+                    pipe.zadd(ek, {member: now})
+                    pipe.expire(ek, self.window_seconds + 5)
+                ik = self._redis_key("ip", ip_key)
+                pipe.zremrangebyscore(ik, "-inf", cutoff)
+                pipe.zadd(ik, {member: now})
+                pipe.expire(ik, self.window_seconds + 5)
+                pipe.execute()
+                return
+            except Exception:
+                self._redis_client = None
+                self._redis_unavailable_until = time.monotonic() + 10.0
+
         with self._lock:
             if email_key:
                 dq_e = self._email_buckets.setdefault(email_key, deque())
@@ -185,11 +307,25 @@ class LoginThrottle:
 
     def record_success(self, client_ip: str, email: Optional[str] = None) -> None:
         email_key = (email or "").strip().lower()
+        r = self._get_redis()
+        if r is not None and email_key:
+            try:
+                r.delete(self._redis_key("email", email_key))
+            except Exception:
+                pass
         with self._lock:
             if email_key:
                 self._email_buckets.pop(email_key, None)
 
     def reset(self) -> None:
+        r = self._get_redis()
+        if r is not None:
+            try:
+                keys = list(r.scan_iter(match=f"{self._key_prefix}:*"))
+                if keys:
+                    r.delete(*keys)
+            except Exception:
+                pass
         with self._lock:
             self._email_buckets.clear()
             self._ip_buckets.clear()

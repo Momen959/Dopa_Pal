@@ -945,6 +945,24 @@ export default function SettingsView({
                   <strong>Current store:</strong> {storage?.database_location || 'Backend PostgreSQL database'}
                 </p>
 
+                {storage?.backup_honesty_notice && (
+                  <div
+                    className="dp-set-note"
+                    style={{
+                      marginTop: 10,
+                      borderInlineStart: '3px solid var(--dp-amber, #c97b32)',
+                      paddingInlineStart: 12,
+                    }}
+                  >
+                    <p dir="rtl" style={{ margin: '0 0 6px', fontWeight: 600 }}>
+                      {storage.backup_honesty_notice.ar}
+                    </p>
+                    <p dir="ltr" style={{ margin: 0, fontSize: '0.84rem', opacity: 0.9 }}>
+                      {storage.backup_honesty_notice.en}
+                    </p>
+                  </div>
+                )}
+
                 {storage?.record_counts && (
                   <div className="dp-set-counts">
                     {Object.entries(storage.record_counts)

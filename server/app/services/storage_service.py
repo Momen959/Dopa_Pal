@@ -149,8 +149,23 @@ def get_storage_overview(db: Session, user: User) -> dict[str, Any]:
         "orb_compatibility": {
             "supported_in_current_mode": not is_local,
             "status": "unavailable_in_local_mode" if is_local else "connected_via_server",
+            "roadmap_decision_status": "owner_decision_open_no_orb_vs_lan_bridge",
             "explanation": ORB_LOCAL_MODE_EXPLANATION if is_local else (
                 "The Focus Orb talks to the DopaPal server and reads/updates your live tasks, blocks, and day balance."
+            ),
+        },
+        "backup_honesty_notice": {
+            "automated_backups_active": False,
+            "nfr_id": "NFR-ENC-04",
+            "ar": (
+                "في الوضع المحلي، مفيش نسخة احتياطية تلقائية على السيرفر — ملف التصدير (Export) اللي بتحفظه بنفسك هو الطريقة الوحيدة عشان تسترجع بياناتك لو الجهاز ضاع أو اتفرمت."
+                if is_local
+                else "النسخ الاحتياطي التلقائي المشفّر لقاعدة بيانات السيرفر لسه مش متفعّل تلقائياً في بيئة التشغيل الحالية (هيتفعّل مع الاستضافة الإنتاجية / Supabase Pro) — احفظ نسخة Export بإيدك من وقت للتاني عشان بياناتك متضيعش."
+            ),
+            "en": (
+                "In local mode, there is no automatic server backup — your manual Export file is the only way to recover your data if this device is lost or wiped."
+                if is_local
+                else "Automated encrypted server backups are not active yet in this deployment (scheduled for production hosting / Supabase Pro) — download an Export file periodically so your data cannot be lost."
             ),
         },
         "where_data_lives": (

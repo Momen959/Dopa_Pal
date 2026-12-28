@@ -872,3 +872,88 @@ def test_login_throttling_bounds_failed_attempts_and_returns_429_with_retry_afte
             assert int(r21.headers.get("retry-after", "0")) >= 1
     finally:
         app.dependency_overrides.clear()
+
+
+def test_login_throttle_shared_redis_across_workers_and_cgnat_ip_ceiling():
+    """Pre-Part-2 hardening #1 & #2: two independent LoginThrottle workers sharing a Redis backend
+    enforce ONE combined 5-attempt account budget, and the default per-IP ceiling is 200 (CGNAT-safe)."""
+    assert auth_service.LOGIN_THROTTLE_MAX_EMAIL_ATTEMPTS == 5
+    assert auth_service.LOGIN_THROTTLE_MAX_IP_ATTEMPTS == 200
+
+    class _FakeSharedRedis:
+        def __init__(self):
+            self.zsets: dict[str, dict[str, float]] = {}
+
+        def ping(self):
+            return True
+
+        def zremrangebyscore(self, key, _min_s, max_s):
+            z = self.zsets.get(key)
+            if not z:
+                return 0
+            cutoff = float(max_s)
+            stale = [m for m, sc in z.items() if sc <= cutoff]
+            for m in stale:
+                del z[m]
+            return len(stale)
+
+        def zcard(self, key):
+            return len(self.zsets.get(key, {}))
+
+        def zrange(self, key, start, end, withscores=False):
+            items = sorted(self.zsets.get(key, {}).items(), key=lambda kv: kv[1])
+            sliced = items[start : (None if end == -1 else end + 1)]
+            return sliced if withscores else [m for m, _ in sliced]
+
+        def zadd(self, key, mapping):
+            self.zsets.setdefault(key, {}).update(mapping)
+
+        def expire(self, _key, _ttl):
+            return True
+
+        def delete(self, *keys):
+            for k in keys:
+                self.zsets.pop(k, None)
+
+        def scan_iter(self, match="*"):
+            prefix = match.rstrip("*")
+            return [k for k in list(self.zsets) if k.startswith(prefix)]
+
+        def pipeline(self):
+            ops = []
+
+            class _Pipe:
+                def __getattr__(self, name):
+                    def _rec(*a, **kw):
+                        ops.append((name, a, kw))
+                        return self
+                    return _rec
+
+                def execute(_self):
+                    return [getattr(self, name)(*a, **kw) for name, a, kw in ops]
+
+            return _Pipe()
+
+    shared = _FakeSharedRedis()
+    now = [2000.0]
+    worker_1 = auth_service.LoginThrottle(clock=lambda: now[0], redis_client=shared)
+    worker_2 = auth_service.LoginThrottle(clock=lambda: now[0], redis_client=shared)
+    assert worker_1.backend_name == "redis"
+    assert worker_2.backend_name == "redis"
+
+    # 3 failures on Worker 1 + 2 failures on Worker 2 -> 6th attempt on Worker 1 is locked out!
+    for _ in range(3):
+        worker_1.check("41.44.10.20", "shared_user@dopapal.app")
+        worker_1.record_failure("41.44.10.20", "shared_user@dopapal.app")
+    for _ in range(2):
+        worker_2.check("41.44.10.20", "shared_user@dopapal.app")
+        worker_2.record_failure("41.44.10.20", "shared_user@dopapal.app")
+
+    with pytest.raises(auth_service.AuthRateLimitError):
+        worker_1.check("41.44.10.20", "shared_user@dopapal.app")
+
+    # CGNAT carrier IP check: 25 failed attempts across distinct emails on the SAME IP do NOT lock out user #26!
+    for idx in range(25):
+        worker_1.record_failure("41.44.10.99", f"carrier_{idx}@dopapal.app")
+    worker_2.check("41.44.10.99", "legit_cairo_user@dopapal.app")
+
