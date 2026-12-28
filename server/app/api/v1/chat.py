@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_server_storage
 from app.core.database import get_db
 from app.models.assistant import AssistantProposal
 from app.models.memory import PendingAgentAction
@@ -82,7 +82,7 @@ def _resolve_chat_mode(requested_mode: str, last_msg: str) -> str:
 @router.post("/chat", response_model=ChatResponse)
 async def api_chat(
     payload: ChatRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_server_storage),
     db: Session = Depends(get_db),
 ):
     ai = get_ai_service()

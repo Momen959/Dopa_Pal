@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_server_storage
 from app.core.database import get_db
 from app.models.task import SubBlock, Task
 from app.models.user import User
@@ -80,7 +80,7 @@ def api_update_ranking_weights(
 @router.patch("/interests")
 def api_update_profile_interests(
     payload: ProfileInterestsPatch,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_server_storage),
     db: Session = Depends(get_db),
 ):
     cleaned = [s.strip().lower() for s in payload.interests if s and s.strip()]
@@ -99,7 +99,7 @@ def api_get_checkup(
 @router.post("/checkup")
 async def api_submit_checkup(
     payload: CheckupSubmitRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_server_storage),
     db: Session = Depends(get_db),
 ):
     llm_client = None

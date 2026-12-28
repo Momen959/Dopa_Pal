@@ -597,7 +597,12 @@ def run_interrupt_evaluation_tick(
     on the server even when no client request or poll occurs.
     """
     current = now or _now_naive()
-    users = db.query(User).filter(User.state == "active").order_by(User.id.asc()).all()
+    users = (
+        db.query(User)
+        .filter(User.state == "active", User.storage_mode == "server")
+        .order_by(User.id.asc())
+        .all()
+    )
     outcomes: list[dict[str, Any]] = []
     for user in users:
         state = evaluate_interrupts(db, account_id=user.id, user=user, now=current)

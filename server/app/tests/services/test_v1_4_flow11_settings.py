@@ -167,10 +167,10 @@ def test_ac_set_02_notifications_and_theme_persist_across_sessions():
         app.dependency_overrides.clear()
 
 
-def test_ac_set_03_storage_transparency_and_honest_planned_storage_move():
-    """AC-SET-03 / FR-SET-01 / FR-SET-04 / FR-SET-07:
-    Storage page states live location, what leaves device, and what is/isn't encrypted;
-    live storage move returns 501 Planned (writes NOTHING) until Flow 7 ships the local DB driver."""
+def test_ac_set_03_storage_transparency_and_confirmed_storage_move():
+    """AC-SET-03 / FR-SET-01 / FR-SET-04 / FR-SET-07 (Flow 7b live storage move):
+    Storage page states live location, what leaves device, what is/isn't encrypted, and Orb stance;
+    storage move refuses without confirmation (422) and requires acknowledged consequences before writing."""
     SessionLocal = _isolated_client()
     p1, p2, p3, p4, p5, p6, p7 = _patch_lifespan()
     try:
@@ -179,22 +179,29 @@ def test_ac_set_03_storage_transparency_and_honest_planned_storage_move():
             assert st.status_code == 200
             info = st.json()
             assert info["current_mode"] == "server"
-            assert info["storage_move_available"] is False
-            assert info["storage_move_status"] == "planned"
+            assert info["storage_move_available"] is True
+            assert info["storage_move_status"] == "available"
             assert info["database_location"]
             assert len(info["what_leaves_device"]) >= 1
             assert len(info["what_is_encrypted"]) >= 1
             assert len(info["what_is_not_encrypted"]) >= 1
+            assert len(info["local_mode_consequences"]) >= 4
+            assert "orb_compatibility" in info
             assert "record_counts" in info
 
-            # Honest refusal: never pretends a JSON snapshot is a live storage move
-            for confirm_flag in (False, True):
-                res = client.post(
-                    "/api/v1/settings/storage/move",
-                    json={"target": "local_export", "confirm": confirm_flag},
-                )
-                assert res.status_code == 501
-                assert "flow 7" in res.json()["detail"].lower()
+            # FR-SET-07: unconfirmed move MUST be refused with 422 and write nothing
+            unconf = client.post(
+                "/api/v1/settings/storage/move",
+                json={"target": "device", "confirm": False, "acknowledged_consequences": True},
+            )
+            assert unconf.status_code == 422
+
+            # Missing consequences acknowledgement MUST be refused with 422 and write nothing
+            unack = client.post(
+                "/api/v1/settings/storage/move",
+                json={"target": "device", "confirm": True, "acknowledged_consequences": False},
+            )
+            assert unack.status_code == 422
 
             db = SessionLocal()
             try:

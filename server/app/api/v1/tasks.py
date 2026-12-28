@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from datetime import datetime, date
 from typing import List, Optional, Dict, Any
-from app.api.deps import get_current_user, resolve_ws_user
+from app.api.deps import get_current_user, require_server_storage, resolve_ws_user
 from app.core.database import get_db
 from app.models.user import User
 from app.models.task import Task, SubBlock
@@ -129,7 +129,7 @@ class MoveTomorrowBody(BaseModel):
 @router.post("/tasks/ingest", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
 async def api_ingest_task(
     payload: TaskIngestRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_server_storage),
     db: Session = Depends(get_db),
 ):
     """
@@ -182,7 +182,7 @@ async def api_ingest_task(
 async def api_ingest_voice_task(
     file: UploadFile = File(..., description="Raw binary voice recording file"),
     source_type: str = Form("voice"),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_server_storage),
     db: Session = Depends(get_db),
 ):
     """
@@ -262,7 +262,7 @@ async def api_segment_task(
 @router.post("/tasks/create", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
 async def api_create_task(
     payload: TaskCreateRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_server_storage),
     db: Session = Depends(get_db),
 ):
     """

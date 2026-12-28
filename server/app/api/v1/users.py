@@ -61,8 +61,9 @@ class SettingsUpdateRequest(BaseModel):
 class StorageMoveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    target: Literal["server", "local_export"]
+    target: Literal["server", "device", "local_export"]
     confirm: bool = False
+    acknowledged_consequences: bool = False
 
 
 class AccountDeleteRequest(BaseModel):
@@ -117,10 +118,22 @@ def post_storage_move(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    from app.services import storage_service
+
     try:
         return settings_service.handle_storage_move(
-            db, user, target=payload.target, confirm=payload.confirm
+            db,
+            user,
+            target=payload.target,
+            confirm=payload.confirm,
+            acknowledged_consequences=payload.acknowledged_consequences,
         )
+    except storage_service.StorageSpaceError as exc:
+        raise HTTPException(status_code=507, detail=str(exc))
+    except storage_service.StorageValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except storage_service.StorageConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     except NotImplementedError as exc:
         raise HTTPException(status_code=501, detail=str(exc))
     except ValueError as exc:

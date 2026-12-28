@@ -53,6 +53,7 @@ from app.models.settings import (
     AccountSetting,
 )
 from app.models.state import StateLog
+from app.models.storage import StorageMoveJournal
 from app.models.sync import DismissalRecord, SourceLink, SyncQueueItem, SyncRun
 from app.models.task import SubBlock, Task
 from app.models.user import User
@@ -173,13 +174,6 @@ def _planned_controls() -> list[dict[str, Any]]:
             "enabled": False,
             "description": "Planned (TBD-08): may mirror the three interrupt classes to OS notifications later. Today all alerts stay in-app and on the Orb only.",
         },
-        {
-            "id": "local_only_database",
-            "label": "Local-only desktop database mode",
-            "state": "planned",
-            "enabled": False,
-            "description": "Planned (Flow 7): will run the database entirely on this device instead of the backend server. Today you can export a verified local copy anytime.",
-        },
     ]
 
 
@@ -188,11 +182,70 @@ def _planned_controls() -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 def get_full_settings(db: Session, user: User) -> dict[str, Any]:
+    storage = get_storage_transparency(db, user)
+    if user.storage_mode == "device":
+        # FR-ACC-07 / AC-ACC-04: NEVER lazily insert person-data rows (`account_appearances`,
+        # `focus_modes`, `notification_preferences`) into PostgreSQL when account is in local mode.
+        appearance_row = (
+            db.query(AccountAppearance)
+            .filter(AccountAppearance.account_id == user.id)
+            .first()
+        )
+        appearance_dict = (
+            serialize_appearance(appearance_row)
+            if appearance_row is not None
+            else {
+                "theme": "paper-v12",
+                "orb_material": "gummy",
+                "orb_palette": "amber",
+                "text_size": "standard",
+                "reduce_motion": False,
+                "orb_material_override": None,
+                "orb_palette_override": None,
+                "effective_orb_material": "gummy",
+                "effective_orb_palette": "amber",
+            }
+        )
+        focus_row = (
+            db.query(FocusModeRecord)
+            .filter(FocusModeRecord.account_id == user.id)
+            .first()
+        )
+        focus_dict = (
+            interrupt_service.serialize_focus_mode(focus_row)
+            if focus_row is not None
+            else {
+                "account_id": user.id,
+                "on": False,
+                "started_at": None,
+                "ends_at": None,
+                "priority_boost": 1.0,
+            }
+        )
+        notif_prefs = interrupt_service.get_notification_preferences(db, user.id)
+        tone = get_assistant_tone(db, user.id)
+        return {
+            "account_id": user.id,
+            "name": user.name,
+            "email": user.email,
+            "language": user.language,
+            "wake_time_pref": user.wake_time_pref.isoformat() if user.wake_time_pref else None,
+            "theme": appearance_dict["theme"],
+            "appearance": appearance_dict,
+            "profile": {
+                "assistant_tone": tone,
+            },
+            "notifications": notif_prefs,
+            "focus_mode": focus_dict,
+            "storage": storage,
+            "planned_controls": _planned_controls(),
+            "requires_restart": False,
+        }
+
     appearance = get_or_create_appearance(db, user.id)
     notif_prefs = interrupt_service.get_notification_preferences(db, user.id)
     focus_row, _released = interrupt_service.get_focus_mode(db, user.id)
     tone = get_assistant_tone(db, user.id)
-    storage = get_storage_transparency(db, user)
 
     return {
         "account_id": user.id,
@@ -221,8 +274,56 @@ def update_settings(
 ) -> tuple[dict[str, Any], list[tuple[str, dict[str, Any]]]]:
     """Validate and persist every wired setting with ZERO silent drops (FR-SET-02, 03, 05, 06, 09)."""
     ws_events: list[tuple[str, dict[str, Any]]] = []
-    appearance = get_or_create_appearance(db, user.id)
     now = _utcnow_naive()
+
+    person_data_keys = (
+        "theme",
+        "orb_material",
+        "orb_palette",
+        "text_size",
+        "reduce_motion",
+        "orb_material_override",
+        "orb_palette_override",
+        "assistant_tone",
+        "notifications",
+        "focus_mode",
+    )
+    if user.storage_mode == "device":
+        blocked = [k for k in person_data_keys if k in updates and updates[k] is not None]
+        if blocked:
+            raise ValueError(
+                f"Account is in local device storage mode; preference keys {blocked} must be saved in the "
+                "encrypted device database rather than on the server."
+            )
+        if "name" in updates and updates["name"] is not None:
+            cleaned = str(updates["name"]).strip()
+            if not cleaned:
+                raise ValueError("Display name cannot be empty.")
+            user.name = cleaned[:255]
+        if "language" in updates and updates["language"] is not None:
+            lang = str(updates["language"]).strip().lower()
+            if lang not in ALLOWED_LANGUAGES:
+                raise ValueError(f"Unsupported language '{lang}'. Supported: {ALLOWED_LANGUAGES}")
+            user.language = lang
+        if "wake_time_pref" in updates and updates["wake_time_pref"] is not None:
+            raw_wt = str(updates["wake_time_pref"]).strip()
+            parts = raw_wt.split(":")
+            if len(parts) not in (2, 3):
+                raise ValueError("wake_time_pref must use HH:MM or HH:MM:SS format")
+            try:
+                hours = int(parts[0])
+                minutes = int(parts[1])
+                seconds = int(parts[2]) if len(parts) == 3 else 0
+                user.wake_time_pref = datetime.time(hours, minutes, seconds)
+            except Exception as exc:
+                raise ValueError("wake_time_pref must use valid HH:MM or HH:MM:SS values") from exc
+        db.commit()
+        db.refresh(user)
+        full = get_full_settings(db, user)
+        ws_events.append(("settings_updated", {"account_id": user.id, "language": full["language"]}))
+        return full, ws_events
+
+    appearance = get_or_create_appearance(db, user.id)
 
     if "name" in updates and updates["name"] is not None:
         cleaned = str(updates["name"]).strip()
@@ -381,52 +482,26 @@ def _account_row_counts(db: Session, account_id: int) -> dict[str, int]:
 
 
 def get_storage_transparency(db: Session, user: User) -> dict[str, Any]:
-    """FR-SET-04 / AC-SET-03: honest, live statement of where data is, what leaves device, and what is encrypted."""
+    """FR-SET-04 / AC-SET-03 / FR-ACC-05..09: live statement of where data lives, what leaves device, and what is encrypted."""
+    from app.services import storage_service
+
+    overview = storage_service.get_storage_overview(db, user)
     dialect = db.get_bind().dialect.name if db.get_bind() is not None else "unknown"
-    db_engine = "PostgreSQL (dopapal_db on backend server)" if dialect == "postgresql" else f"{dialect.upper()} database"
-    stored_mode = get_account_setting(db, user.id, "storage_mode", {"mode": "server", "verified_at": None})
-    if not isinstance(stored_mode, dict):
-        stored_mode = {"mode": "server", "verified_at": None}
-
-    connected = sorted({
-        r.provider
-        for r in db.query(IntegrationToken.provider).filter(IntegrationToken.user_id == user.id).all()
-    })
-    llm_base = str(getattr(app_config, "LLM_BASE_URL", "") or getattr(app_config, "NVIDIA_BASE_URL", "") or "").lower()
-    llm_is_local = any(tok in llm_base for tok in ("localhost", "127.0.0.1", "host.docker.internal", "11434", "ollama"))
-
-    what_leaves: list[str] = [
-        "App requests to your configured DopaPal backend API (tasks, drafts, day records, settings, proposals).",
-    ]
-    if connected:
-        what_leaves.append(
-            f"OAuth read/sync requests to connected external services ({', '.join(p.title() for p in connected)})."
-        )
-    else:
-        what_leaves.append("No external integrations (Google, Notion, Jira) are currently connected.")
-    if llm_is_local:
-        what_leaves.append("AI model inference is configured for local Ollama on this machine (prompts stay on-device).")
-    else:
-        what_leaves.append("AI assistant & breakdown prompts are sent to your configured external LLM API endpoint.")
+    is_local = user.storage_mode == "device"
+    db_engine = (
+        "Encrypted SQLite database on this device (AES-256-GCM; key in OS platform keystore)"
+        if is_local
+        else ("PostgreSQL (dopapal_db on backend server)" if dialect == "postgresql" else f"{dialect.upper()} database")
+    )
 
     return {
-        "current_mode": "server",
-        "storage_move_available": False,
-        "storage_move_status": "planned",
-        "storage_move_note": (
-            "Planned (Flow 7): moving live storage to a local-only desktop database is not active yet. "
-            "All live data stays in the backend database today; use Account Export for a JSON copy."
-        ),
+        **overview,
+        "current_mode": user.storage_mode,
         "database_location": db_engine,
         "record_counts": _account_row_counts(db, user.id),
-        "what_leaves_device": what_leaves,
-        "what_is_encrypted": [
-            "Connected OAuth access and refresh tokens are encrypted at rest with Fernet symmetric encryption in `integration_tokens`.",
-            "Paired Focus Orb device tokens are stored as SHA-256 hashes, never in plain text.",
-        ],
         "what_is_not_encrypted": [
-            "Task titles, drafts, day records, and chat history are stored in plain text in the database (local at-rest database encryption is not implemented yet; no fake encryption switch is shown).",
-            "UI convenience preferences in desktop browser storage are not encrypted.",
+            "Server PostgreSQL row contents rely on host/volume encryption when using server mode (switch to local mode for client-held AES-256-GCM encryption at rest).",
+            "UI convenience preferences in desktop renderer storage (such as language picker cache) are not encrypted.",
         ],
     }
 
@@ -437,14 +512,28 @@ def handle_storage_move(
     *,
     target: str,
     confirm: bool = False,
+    acknowledged_consequences: bool = False,
 ) -> dict[str, Any]:
-    """FR-SET-01 / FR-SET-07: honest planned refusal until Flow 7 ships the real local database driver.
+    """FR-SET-07 / FR-ACC-08: requires explicit confirmation and delegates to verified copy->verify->flip->purge endpoints."""
+    from app.services import storage_service
 
-    Never pretends a JSON snapshot is a live storage move and writes NOTHING to the database.
-    """
-    raise NotImplementedError(
-        "Moving live storage to a local-only database is planned for Flow 7 and is disabled today. "
-        "No data was moved or written. Use GET /api/v1/settings/export to download a JSON copy."
+    if not confirm:
+        raise ValueError("Storage move requires explicit confirmation (confirm=true) before any data is written.")
+    if target == "device":
+        return storage_service.start_move_server_to_device(
+            db,
+            user,
+            confirm=True,
+            acknowledged_consequences=acknowledged_consequences,
+        )
+    if target == "server":
+        raise ValueError(
+            "Moving from device to server must upload and verify the encrypted device snapshot via "
+            "POST /api/v1/storage/move/device-to-server/start."
+        )
+    raise ValueError(
+        "Unsupported storage move target. Use 'device' (via /api/v1/storage/move/server-to-device/start) "
+        "or 'server' (via /api/v1/storage/move/device-to-server/start)."
     )
 
 
@@ -563,7 +652,17 @@ def get_deletion_preview(db: Session, user: User) -> dict[str, Any]:
     return {
         "account_id": user.id,
         "email": user.email,
+        "storage_mode": user.storage_mode,
         "confirmation_phrase": DELETE_CONFIRMATION_PHRASE,
+        "backups_purged_within_days": 30,
+        "device_copy_separate_step": {
+            "required_if_local_copy_exists": True,
+            "summary": (
+                "Deleting your account removes the server record immediately (and encrypted server backups within 30 days). "
+                "Your encrypted local device database and platform keystore key are NEVER silently erased by the server — "
+                "use the separate 'Delete device copy' step on your desktop app if you want to remove the local file too (FR-ACC-11)."
+            ),
+        },
         "will_delete": {
             "summary": "Permanently deletes your DopaPal account record and every account-owned row stored in DopaPal.",
             "counts": counts,
@@ -605,6 +704,7 @@ def delete_account_permanently(
 
     # Delete account-scoped rows explicitly inside one transaction so both PostgreSQL and SQLite
     # clean every table deterministically regardless of foreign-key pragma settings.
+    db.query(StorageMoveJournal).filter(StorageMoveJournal.account_id == aid).delete(synchronize_session=False)
     db.query(AccountSession).filter(AccountSession.account_id == aid).delete(synchronize_session=False)
     db.query(AccountCredential).filter(AccountCredential.account_id == aid).delete(synchronize_session=False)
     db.query(AccountSetting).filter(AccountSetting.account_id == aid).delete(synchronize_session=False)

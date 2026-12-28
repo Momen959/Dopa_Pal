@@ -34,4 +34,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   startGoogleOAuth: () => ipcRenderer.invoke('start-google-oauth'),
   startNotionOAuth: () => ipcRenderer.invoke('start-notion-oauth'),
   startJiraOAuth: () => ipcRenderer.invoke('start-jira-oauth'),
+  localStoreStatus: (accountId) => ipcRenderer.invoke('local-store-status', accountId),
+  localStoreWrite: (accountId, bundleObj) => ipcRenderer.invoke('local-store-write', accountId, bundleObj),
+  localStoreRead: (accountId) => ipcRenderer.invoke('local-store-read', accountId),
+  localStoreDelete: (accountId, removeKey = true) => ipcRenderer.invoke('local-store-delete', accountId, removeKey),
 });

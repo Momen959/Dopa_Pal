@@ -603,6 +603,7 @@ def get_unclaimed_migrated_account(db: Session) -> Optional[User]:
 
 
 def serialize_account(user: User, cred: Optional[AccountCredential] = None) -> dict[str, Any]:
+    is_local = user.storage_mode == "device"
     return {
         "account_id": user.id,
         "email": user.email,
@@ -611,6 +612,14 @@ def serialize_account(user: User, cred: Optional[AccountCredential] = None) -> d
         "wake_time_pref": user.wake_time_pref.isoformat() if user.wake_time_pref else None,
         "state": user.state,
         "storage_mode": user.storage_mode,
+        "storage_mode_chosen": user.storage_mode_chosen_at is not None,
+        "storage_mode_chosen_at": user.storage_mode_chosen_at.isoformat() if user.storage_mode_chosen_at else None,
+        "second_device_local_notice": (
+            "This account stores its data only on the device where local storage was set up. "
+            "Signing in on a second device starts empty unless you import an export file (FR-ACC-12)."
+            if is_local
+            else None
+        ),
         "created_at": user.created_at.isoformat() if user.created_at else None,
         "last_used_at": user.last_used_at.isoformat() if user.last_used_at else None,
         "auth_method": cred.kind if cred else "password",

@@ -269,6 +269,91 @@ def create_draft(
     return draft
 
 
+def compute_draft_fields_stateless(
+    *,
+    raw_text: str,
+    source_type: str = "manual",
+    estimated_hours_override: Optional[float] = None,
+    intensity_class_override: Optional[str] = None,
+    llm_client: Optional[Any] = None,
+) -> dict[str, Any]:
+    """FR-ACC-06 & FR-ACC-07 / NFR-PRIV-05: parse capture text into draft fields with ZERO DB persistence."""
+    src = (raw_text or "").strip()
+    now = datetime.datetime.now()
+
+    title = (sanitize_title(src) or src or "Untitled task").strip()[:255]
+    date_res = parse_deadline(src, reference=now)
+    effort_res = parse_effort(src)
+    tag_res = tag_interest(src)
+
+    deadline = date_res.deadline
+    matched_text = date_res.matched_text
+    ambiguous = date_res.ambiguous
+    date_conf = date_res.confidence
+
+    if estimated_hours_override is not None:
+        est_hours: Optional[float] = max(0.25, min(200.0, float(estimated_hours_override)))
+        effort_conf = 1.0
+    elif (effort_res.confidence or 0.0) >= 0.4 and effort_res.estimated_hours:
+        est_hours = max(0.25, min(200.0, float(effort_res.estimated_hours)))
+        effort_conf = float(effort_res.confidence)
+    else:
+        est_hours = None
+        effort_conf = 0.0
+
+    interest_tag = tag_res.tag or None
+    llm_sub_tasks: list[dict[str, Any]] | None = None
+    if est_hours is not None and llm_client is not None:
+        expected_minutes = max(15, round(est_hours * 60))
+        try:
+            enrichment = llm_client.enrich_task(raw_text=src, deterministic_title=title)
+            if isinstance(enrichment, dict):
+                cand = enrichment.get("ai_sub_tasks")
+                if isinstance(cand, list) and cand:
+                    cand_total = sum(max(0, int(b.get("duration_minutes") or 0)) for b in cand if isinstance(b, dict))
+                    if abs(cand_total - expected_minutes) <= 15:
+                        llm_sub_tasks = cand
+        except Exception:
+            llm_sub_tasks = None
+
+    if est_hours is not None:
+        resolved_cls = normalize_intensity_class(
+            intensity_class_override, title=title, raw_text=src, interest_tag=interest_tag
+        )
+        rate_map = {"deep_work": 10.0, "creative": 9.0, "moderate": 7.0, "coordination": 6.0, "routine": 4.0}
+        energy_price: Optional[float] = float(max(1, int(round(est_hours * rate_map.get(resolved_cls, 7.0)))))
+        blocks = _normalize_blocks(llm_sub_tasks, title, est_hours, deadline, interest_tag, src)
+    else:
+        resolved_cls = (
+            normalize_intensity_class(intensity_class_override, title=title, raw_text=src, interest_tag=interest_tag)
+            if intensity_class_override
+            else None
+        )
+        energy_price = None
+        blocks = []
+
+    confidence = round((date_conf * 0.5 + effort_conf * 0.3 + (0.8 if title else 0.0) * 0.2), 3)
+    return {
+        "id": str(uuid.uuid4()),
+        "source_type": (source_type or "manual")[:50],
+        "title": title,
+        "deadline": deadline.isoformat() if deadline else None,
+        "deadline_display": _format_deadline_display(deadline),
+        "deadline_matched_text": matched_text[:255] if matched_text else None,
+        "deadline_ambiguous": bool(ambiguous),
+        "needs_deadline": deadline is None,
+        "needs_effort": est_hours is None,
+        "suggested_deadlines": _build_suggested_deadlines(now) if deadline is None else [],
+        "estimated_hours": est_hours,
+        "energy_price": energy_price,
+        "intensity_class": resolved_cls,
+        "interest_tag": interest_tag,
+        "blocks": blocks,
+        "parse_confidence": confidence,
+        "status": "draft",
+    }
+
+
 def update_draft(
     db: Session,
     draft: TaskDraft,

@@ -16,7 +16,7 @@ from app.core.database import get_db
 from app.models.orb import ChecklistItem, OrbDevice
 from app.models.task import SubBlock, Task
 from app.models.user import User
-from app.services import auth_service, orb_service
+from app.services import auth_service, orb_service, storage_service
 from app.services.tts_service import get_audio_clip, synthesize_speech_wav, wav_to_pcm16
 from app.services.websocket_manager import manager as ws_manager
 
@@ -106,6 +106,12 @@ class SyncOrbStateRequest(BaseModel):
     active_sub_block_id: Optional[int] = None
     remaining_seconds: Optional[int] = None
     device_id: Optional[int] = None
+
+
+def _assert_orb_server_mode(user: User) -> None:
+    """FR-ACC-06 & FR-ACC-07: Focus Orb talks to the server; in local mode tasks live only on the desktop device."""
+    if user.storage_mode == "device":
+        raise HTTPException(status_code=409, detail=storage_service.ORB_LOCAL_MODE_EXPLANATION)
 
 
 def _assert_owned_sub_block(db: Session, user_id: int, sub_block_id: Optional[int]) -> None:
@@ -302,7 +308,23 @@ def api_get_orb_state(
 ):
     """Authoritative Focus Orb snapshot (also used after WebSocket reconnect)."""
     user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=device_id)
-    return orb_service.get_orb_snapshot(db, user.id, device)
+    if user.storage_mode == "device":
+        # FR-ACC-07 / AC-ACC-04: NEVER lazily create person-data rows (`account_appearances`,
+        # `focus_modes`) on PostgreSQL when the account is in local device storage mode.
+        return {
+            "device": orb_service.serialize_device(device) if device else None,
+            "state": "idle",
+            "active_sub_block": None,
+            "remaining_seconds": 0,
+            "storage_mode": "device",
+            "orb_data_access": "unavailable_in_local_mode",
+            "orb_local_mode_notice": storage_service.ORB_LOCAL_MODE_EXPLANATION,
+        }
+    snap = orb_service.get_orb_snapshot(db, user.id, device)
+    snap["storage_mode"] = user.storage_mode
+    snap["orb_data_access"] = "connected_via_server"
+    snap["orb_local_mode_notice"] = None
+    return snap
 
 
 @router.post("/orb/session/start")
@@ -313,6 +335,7 @@ async def api_orb_start_session(
     db: Session = Depends(get_db),
 ):
     user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    _assert_orb_server_mode(user)
     _assert_owned_sub_block(db, user.id, payload.sub_block_id)
     res = orb_service.start_focus_session(
         db, user.id, device=device, sub_block_id=payload.sub_block_id, duration_minutes=payload.duration_minutes
@@ -487,6 +510,7 @@ async def api_orb_voice_command(
 ):
     """Map a spoken transcript or explicit command to Focus Orb session actions."""
     user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    _assert_orb_server_mode(user)
     cmd = (payload.command or "").strip().lower().replace(" ", "_")
     if not cmd and payload.transcript:
         cmd = orb_service.recognize_voice_command(payload.transcript) or ""
@@ -511,6 +535,7 @@ async def api_orb_physical_button(
     db: Session = Depends(get_db),
 ):
     user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    _assert_orb_server_mode(user)
     res, events = await orb_service.handle_physical_button(
         db, user, payload.button, device=device, action=payload.action
     )
@@ -542,6 +567,7 @@ async def api_orb_voice_upload(
 ):
     """Accept raw PCM16 or encoded voice brain-dump from Orb/Simulator, ingest, and return TTS WAV."""
     user, device = _resolve_device_or_user(db, x_orb_token, authorization)
+    _assert_orb_server_mode(user)
     raw = await file.read()
     try:
         res = await orb_service.process_voice_ingestion(

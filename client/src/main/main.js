@@ -2,6 +2,12 @@ import { app, BrowserWindow, ipcMain, screen, globalShortcut, clipboard } from '
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { exec } from 'child_process';
+import {
+  getLocalStoreStatus,
+  writeEncryptedBundle,
+  readEncryptedBundle,
+  deleteLocalDeviceCopy,
+} from './localEncryptedStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = path.dirname(__filename);
@@ -429,6 +435,12 @@ const registerGlobalShortcuts = () => {
     }, 400); // 400ms delay before sending keystroke
   });
 };
+
+/* ── IPC: Flow 7b Local Encrypted Device Store (FR-ACC-09, 11, 13, NFR-ENC-03) ── */
+ipcMain.handle('local-store-status', (_e, accountId) => getLocalStoreStatus(accountId));
+ipcMain.handle('local-store-write', (_e, accountId, bundleObj) => writeEncryptedBundle(accountId, bundleObj));
+ipcMain.handle('local-store-read', (_e, accountId) => readEncryptedBundle(accountId));
+ipcMain.handle('local-store-delete', (_e, accountId, removeKey = true) => deleteLocalDeviceCopy(accountId, removeKey));
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

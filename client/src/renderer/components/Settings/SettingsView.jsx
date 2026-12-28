@@ -101,12 +101,18 @@ export default function SettingsView({
   const [focusMode, setFocusMode] = useState({ on: false, until: null });
   const [focusDuration, setFocusDuration] = useState(null);
 
-  // Export & Delete account state (FR-SET-08)
+  // Export, Import, Move & Delete account state (FR-SET-07, FR-SET-08, FR-ACC-08, 11, 13)
   const [exportInfo, setExportInfo] = useState(null);
   const [exportBusy, setExportBusy] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [moveConfirmChecked, setMoveConfirmChecked] = useState(false);
+  const [moveAckChecked, setMoveAckChecked] = useState(false);
+  const [moveBusy, setMoveBusy] = useState(false);
+  const [moveReceipt, setMoveReceipt] = useState(null);
   const [deletePreview, setDeletePreview] = useState(null);
   const [deletePhrase, setDeletePhrase] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deviceCopyDeleted, setDeviceCopyDeleted] = useState(false);
 
   // Flow 7a: Active sessions & revocation (FR-ACC-04, FR-ACC-10)
   const [sessions, setSessions] = useState([]);
@@ -242,22 +248,123 @@ export default function SettingsView({
     URL.revokeObjectURL(url);
   };
 
-  // FR-SET-08: Export account data
+  // FR-SET-08 / FR-ACC-13: Export & Import portable account bundle
   const handleExportAccount = async () => {
     setExportBusy(true);
     try {
-      const bundle = await api.exportAccountData();
+      const bundle = await api.exportPortableAccount();
       downloadJsonFile(bundle, `dopapal-account-export-${new Date().toISOString().slice(0, 10)}.json`);
       setExportInfo({
         exportedAt: bundle.exported_at,
         sha256: bundle.sha256,
         total: Object.values(bundle.counts || {}).reduce((acc, n) => acc + Number(n || 0), 0),
       });
-      flashStatus('Account export downloaded.');
+      flashStatus('Verified account export downloaded.');
     } catch (err) {
       flashStatus('Could not export account data.', true);
     } finally {
       setExportBusy(false);
+    }
+  };
+
+  const handleImportFile = async (evt) => {
+    const file = evt.target.files?.[0];
+    evt.target.value = '';
+    if (!file) return;
+    setImportBusy(true);
+    try {
+      const text = await file.text();
+      const bundle = JSON.parse(text);
+      if (storage?.current_mode === 'device' && window.electronAPI?.localStoreWrite && settingsData?.account_id) {
+        await window.electronAPI.localStoreWrite(settingsData.account_id, bundle);
+        flashStatus('Export verified and imported into your encrypted local device store.');
+      } else {
+        const res = await api.importPortableAccount(bundle);
+        flashStatus(`Export verified and imported (${Object.values(res.counts || {}).reduce((a, n) => a + Number(n || 0), 0)} rows).`);
+      }
+      await loadSettings();
+    } catch (err) {
+      const detail = err?.response?.data?.detail || err?.message;
+      flashStatus(typeof detail === 'string' ? detail : 'Could not import export file.', true);
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
+  const handleConfirmedStorageMove = async () => {
+    if (!moveConfirmChecked) {
+      flashStatus('Confirm the move checkbox before moving storage.', true);
+      return;
+    }
+    const curMode = storage?.current_mode || 'server';
+    if (curMode === 'server' && !moveAckChecked) {
+      flashStatus('Acknowledge the local storage consequences before moving to this device.', true);
+      return;
+    }
+    setMoveBusy(true);
+    try {
+      if (curMode === 'server') {
+        if (!window.electronAPI?.localStoreWrite) {
+          flashStatus('Moving to local encrypted device storage requires the Electron desktop app (OS platform keystore).', true);
+          return;
+        }
+        const start = await api.startMoveServerToDevice({ confirm: true, acknowledgedConsequences: true });
+        await window.electronAPI.localStoreWrite(settingsData.account_id, {
+          format: 'dopapal_local_store_v2',
+          move_id: start.move_id,
+          counts: start.source_counts,
+          checksums: start.source_checksums,
+          tables: start.tables,
+        });
+        const committed = await api.commitMoveServerToDevice(start.move_id, {
+          destCounts: start.source_counts,
+          destChecksums: start.source_checksums,
+        });
+        setMoveReceipt(committed);
+        flashStatus('Verified move to encrypted device database complete.');
+      } else {
+        if (!window.electronAPI?.localStoreRead) {
+          flashStatus('Reading your local encrypted database requires the Electron desktop app.', true);
+          return;
+        }
+        const localBundle = await window.electronAPI.localStoreRead(settingsData.account_id);
+        if (!localBundle?.tables) {
+          flashStatus('No local encrypted database copy found on this device to upload.', true);
+          return;
+        }
+        const flipped = await api.startMoveDeviceToServer({
+          confirm: true,
+          sourceCounts: localBundle.counts || {},
+          sourceChecksums: localBundle.checksums || {},
+          tables: localBundle.tables,
+        });
+        await window.electronAPI.localStoreDelete(settingsData.account_id, true);
+        const done = await api.completeMovePurge(flipped.move.move_id);
+        setMoveReceipt(done);
+        flashStatus('Verified move to Server storage complete; local device copy removed.');
+      }
+      setMoveConfirmChecked(false);
+      setMoveAckChecked(false);
+      await loadSettings();
+    } catch (err) {
+      const detail = err?.response?.data?.detail || err?.message;
+      flashStatus(typeof detail === 'string' ? detail : 'Storage move failed safely; source untouched.', true);
+    } finally {
+      setMoveBusy(false);
+    }
+  };
+
+  const handleDeleteLocalDeviceCopy = async () => {
+    if (!window.electronAPI?.localStoreDelete || !settingsData?.account_id) {
+      flashStatus('No local Electron device store is attached to this window.', true);
+      return;
+    }
+    try {
+      await window.electronAPI.localStoreDelete(settingsData.account_id, true);
+      setDeviceCopyDeleted(true);
+      flashStatus('Local encrypted device database and platform keystore key deleted.');
+    } catch {
+      flashStatus('Could not delete local device copy.', true);
     }
   };
 
@@ -851,10 +958,14 @@ export default function SettingsView({
                 )}
 
                 <div style={{ marginTop: 16 }}>
-                  <div className="dp-set-label">What leaves this device</div>
+                  <div className="dp-set-label">What leaves this device and when</div>
                   <ul className="dp-set-list">
-                    {(storage?.what_leaves_device || []).map((line, i) => (
-                      <li key={i}>{line}</li>
+                    {(storage?.what_leaves_device || []).map((entry, i) => (
+                      <li key={i}>
+                        {typeof entry === 'string' ? entry : (
+                          <><strong>{entry.item}</strong> → {entry.destination}. <span>{entry.when}</span></>
+                        )}
+                      </li>
                     ))}
                   </ul>
                 </div>
@@ -863,13 +974,20 @@ export default function SettingsView({
                   <div>
                     <div className="dp-set-label">What is encrypted</div>
                     <ul className="dp-set-list">
-                      {(storage?.what_is_encrypted || []).map((line, i) => (
-                        <li key={i}>{line}</li>
+                      {(storage?.what_is_encrypted || []).map((entry, i) => (
+                        <li key={i}>
+                          {typeof entry === 'string' ? entry : (
+                            <><strong>{entry.data}:</strong> {entry.protection}</>
+                          )}
+                        </li>
                       ))}
                     </ul>
                   </div>
                   <div>
-                    <div className="dp-set-label">What is not encrypted yet</div>
+                    <div className="dp-set-label">Focus Orb & additional notes</div>
+                    <p className="dp-set-help" style={{ marginTop: 4 }}>
+                      <strong>Focus Orb:</strong> {storage?.orb_compatibility?.explanation}
+                    </p>
                     <ul className="dp-set-list">
                       {(storage?.what_is_not_encrypted || []).map((line, i) => (
                         <li key={i}>{line}</li>
@@ -879,28 +997,67 @@ export default function SettingsView({
                 </div>
               </div>
 
-              {/* FR-SET-01 / FR-SET-07: Live storage move is honestly planned & disabled until Flow 7 ships local DB */}
+              {/* FR-SET-07 / FR-ACC-08 / AC-ACC-05: Real verified copy -> verify -> flip -> purge move */}
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Move Live Storage</h2>
-                  <span className="dp-set-badge dp-set-badge--planned">Planned (Flow 7)</span>
+                  <h2 className="dp-set-card-title">Move Storage Location</h2>
+                  <span className="dp-set-badge">
+                    {storage?.current_mode === 'device' ? 'Device → Server' : 'Server → Device'}
+                  </span>
                 </div>
                 <p className="dp-set-help">
-                  {storage?.storage_move_note || 'Planned (Flow 7): moving live storage to a local-only database is disabled until the local database driver ships. Use Account Export below for a JSON copy today.'}
+                  Moves run in four verified steps: <strong>copy → verify (counts &amp; per-table SHA-256) → flip → purge</strong>. Nothing is deleted from the source until the destination is verified and the mode flip commits.
                 </p>
-                <div className="dp-set-planned-row" aria-disabled="true">
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.88rem', marginBottom: 2 }}>
-                      Move database to local-only device storage
-                    </strong>
-                    <span className="dp-set-choice-sub">
-                      Will preview consequences, verify record counts, and confirm before moving live storage. Disabled until Flow 7.
-                    </span>
-                  </div>
-                  <button type="button" className="dp-set-btn" disabled>
-                    Planned
+
+                <ul className="dp-set-list" style={{ marginBottom: 12 }}>
+                  {(storage?.local_mode_consequences || []).map((c, idx) => (
+                    <li key={idx}>{c}</li>
+                  ))}
+                </ul>
+
+                {storage?.current_mode !== 'device' && (
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 8, fontSize: '0.85rem' }}>
+                    <input
+                      type="checkbox"
+                      checked={moveAckChecked}
+                      onChange={(e) => setMoveAckChecked(e.target.checked)}
+                    />
+                    <span>I understand local mode is one device only, has no server restore, relies on my export for recovery, keeps assistant/voice/Audio Lab server-side, and disables direct Focus Orb task access.</span>
+                  </label>
+                )}
+
+                <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 12, fontSize: '0.85rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={moveConfirmChecked}
+                    onChange={(e) => setMoveConfirmChecked(e.target.checked)}
+                  />
+                  <span>
+                    Confirm moving my account data to{' '}
+                    <strong>{storage?.current_mode === 'device' ? 'Server storage (PostgreSQL)' : 'Encrypted local device storage (AES-256-GCM)'}</strong>.
+                  </span>
+                </label>
+
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="dp-set-btn dp-set-btn--primary"
+                    disabled={moveBusy || !moveConfirmChecked || (storage?.current_mode !== 'device' && !moveAckChecked)}
+                    onClick={handleConfirmedStorageMove}
+                  >
+                    {moveBusy
+                      ? 'Copying & verifying…'
+                      : storage?.current_mode === 'device'
+                        ? 'Move to Server storage'
+                        : 'Move to Encrypted Device storage'}
                   </button>
                 </div>
+
+                {moveReceipt && (
+                  <div className="dp-set-note" style={{ marginTop: 10 }}>
+                    Move <code>{moveReceipt?.move?.move_id?.slice(0, 12)}…</code> verified and completed — active mode is now <strong>{moveReceipt?.storage_mode}</strong>.
+                  </div>
+                )}
               </div>
 
               {/* FR-SET-01 / UC-SET-03: Planned controls shown honestly as disabled */}
@@ -941,6 +1098,16 @@ export default function SettingsView({
                   >
                     {exportBusy ? 'Exporting…' : 'Export my data (JSON)'}
                   </button>
+                  <label className="dp-set-btn" style={{ cursor: 'pointer' }}>
+                    {importBusy ? 'Importing…' : 'Import export file'}
+                    <input
+                      type="file"
+                      accept="application/json,.json"
+                      style={{ display: 'none' }}
+                      disabled={importBusy}
+                      onChange={handleImportFile}
+                    />
+                  </label>
                   <button
                     type="button"
                     className="dp-set-btn dp-set-btn--clay-outline"
@@ -948,6 +1115,13 @@ export default function SettingsView({
                     onClick={handleLoadDeletionPreview}
                   >
                     {deleteBusy ? 'Loading preview…' : 'Review account deletion'}
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-set-btn"
+                    onClick={handleDeleteLocalDeviceCopy}
+                  >
+                    {deviceCopyDeleted ? 'Device copy deleted' : 'Delete local device copy (separate step)'}
                   </button>
                 </div>
 

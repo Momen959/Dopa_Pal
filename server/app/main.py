@@ -24,9 +24,11 @@ from app.models.assistant import AssistantConversation, AssistantProposal
 from app.models.settings import AccountSetting, AccountAppearance
 from app.models.work import SpreadProposal, TaskMoveRecord, PropagationJob, PPLedgerEntry
 from app.models.auth import AccountCredential, AccountSession
+from app.models.storage import StorageMoveJournal
 
 # Import routers
 from app.api.v1.auth import router as auth_router
+from app.api.v1.storage import router as storage_router
 from app.api.v1.tasks import router as tasks_router
 from app.api.v1.state import router as state_router
 from app.api.v1.users import router as users_router
@@ -103,7 +105,11 @@ async def _periodic_interrupt_evaluation():
             from app.services import work_service
             db_prop = SessionLocal()
             try:
-                for u in db_prop.query(User).filter(User.state == "active").all():
+                for u in (
+                    db_prop.query(User)
+                    .filter(User.state == "active", User.storage_mode == "server")
+                    .all()
+                ):
                     await work_service.retry_failed_propagations(db_prop, u, force=False)
             finally:
                 db_prop.close()
@@ -128,9 +134,12 @@ async def _periodic_google_sync():
         try:
             db = SessionLocal()
             try:
-                tokens = db.query(IntegrationToken).filter(
-                    IntegrationToken.provider == "google"
-                ).all()
+                tokens = (
+                    db.query(IntegrationToken)
+                    .join(User, User.id == IntegrationToken.user_id)
+                    .filter(IntegrationToken.provider == "google", User.storage_mode == "server")
+                    .all()
+                )
                 for token in tokens:
                     try:
                         res = sync_google(db, token.user_id)
@@ -175,9 +184,12 @@ async def _periodic_notion_sync():
         try:
             db = SessionLocal()
             try:
-                tokens = db.query(IntegrationToken).filter(
-                    IntegrationToken.provider == "notion"
-                ).all()
+                tokens = (
+                    db.query(IntegrationToken)
+                    .join(User, User.id == IntegrationToken.user_id)
+                    .filter(IntegrationToken.provider == "notion", User.storage_mode == "server")
+                    .all()
+                )
                 for token in tokens:
                     try:
                         res = await sync_notion(db, token.user_id)
@@ -219,9 +231,12 @@ async def _periodic_jira_sync():
         try:
             db = SessionLocal()
             try:
-                tokens = db.query(IntegrationToken).filter(
-                    IntegrationToken.provider == "jira"
-                ).all()
+                tokens = (
+                    db.query(IntegrationToken)
+                    .join(User, User.id == IntegrationToken.user_id)
+                    .filter(IntegrationToken.provider == "jira", User.storage_mode == "server")
+                    .all()
+                )
                 for token in tokens:
                     try:
                         res = await sync_jira(db, token.user_id)
@@ -260,10 +275,11 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     if get_db not in app.dependency_overrides:
         ensure_schema_migrations(engine)
-        from app.services import auth_service
+        from app.services import auth_service, storage_service
         db_init = SessionLocal()
         try:
             auth_service.initialize_migration_claim_token(db_init)
+            storage_service.recover_interrupted_storage_moves(db_init)
         finally:
             db_init.close()
     await ws_manager.startup()
@@ -300,8 +316,24 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include API Routers (auth_router first; orb_router before tasks_router so /ws/orb matches before /ws/{user_id})
+# Optional production TLS guard (NFR-ENC-01): when ENFORCE_TLS=true, refuse non-HTTPS requests
+if os.getenv("ENFORCE_TLS", "").strip().lower() in {"1", "true", "yes"}:
+    from fastapi import Request
+    from fastapi.responses import JSONResponse
+
+    @app.middleware("http")
+    async def _enforce_tls_middleware(request: Request, call_next):
+        proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "").lower()
+        if proto != "https" and request.url.path != "/health":
+            return JSONResponse(
+                status_code=426,
+                content={"detail": "HTTPS (TLS 1.2+) is required (NFR-ENC-01)."},
+            )
+        return await call_next(request)
+
+# Include API Routers (auth_router & storage_router first; orb_router before tasks_router so /ws/orb matches before /ws/{user_id})
 app.include_router(auth_router, prefix=settings.API_V1_STR)
+app.include_router(storage_router, prefix=settings.API_V1_STR)
 app.include_router(orb_router, prefix=settings.API_V1_STR)
 app.include_router(tasks_router, prefix=settings.API_V1_STR)
 app.include_router(state_router, prefix=settings.API_V1_STR)

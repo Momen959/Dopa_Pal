@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_server_storage
 from app.core.database import get_db
 from app.models.memory import TaskDraft
 from app.models.user import User
@@ -80,7 +80,7 @@ def api_get_draft(
 @router.post("")
 def api_create_draft(
     payload: DraftCreateRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_server_storage),
     db: Session = Depends(get_db),
 ):
     ai = task_service.get_ai_service()
@@ -105,7 +105,7 @@ def api_create_draft(
 async def api_create_voice_draft(
     file: UploadFile = File(..., description="Raw binary voice recording file"),
     source_type: str = Form("voice"),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_server_storage),
     db: Session = Depends(get_db),
 ):
     """FR-CAP-16: Voice capture door enters the exact same draft flow (never writes tasks directly)."""

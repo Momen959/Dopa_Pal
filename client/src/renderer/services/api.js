@@ -307,8 +307,97 @@ export const api = {
     const response = await apiClient.get('/settings/storage');
     return response.data;
   },
-  moveStorage: async ({ target, confirm = false }) => {
-    const response = await apiClient.post('/settings/storage/move', { target, confirm });
+  getStorageOverview: async () => {
+    const response = await apiClient.get('/storage/overview');
+    return response.data;
+  },
+  chooseStorageMode: async ({ storageMode, acknowledgedConsequences = false }) => {
+    const response = await apiClient.post('/storage/choice', {
+      storage_mode: storageMode,
+      acknowledged_consequences: acknowledgedConsequences,
+    });
+    return response.data;
+  },
+  startMoveServerToDevice: async ({ confirm = false, acknowledgedConsequences = false, availableDeviceBytes = null }) => {
+    const response = await apiClient.post('/storage/move/server-to-device/start', {
+      confirm,
+      acknowledged_consequences: acknowledgedConsequences,
+      available_device_bytes: availableDeviceBytes,
+    });
+    return response.data;
+  },
+  commitMoveServerToDevice: async (moveId, { destCounts, destChecksums }) => {
+    const response = await apiClient.post(`/storage/move/${encodeURIComponent(moveId)}/commit-server-to-device`, {
+      dest_counts: destCounts,
+      dest_checksums: destChecksums,
+    });
+    return response.data;
+  },
+  startMoveDeviceToServer: async ({ confirm = false, sourceCounts, sourceChecksums, tables }) => {
+    const response = await apiClient.post('/storage/move/device-to-server/start', {
+      confirm,
+      source_counts: sourceCounts,
+      source_checksums: sourceChecksums,
+      tables,
+    });
+    return response.data;
+  },
+  completeMovePurge: async (moveId) => {
+    const response = await apiClient.post(`/storage/move/${encodeURIComponent(moveId)}/complete-purge`);
+    return response.data;
+  },
+  abortStorageMove: async (moveId, reason = 'Aborted before flip') => {
+    const response = await apiClient.post(`/storage/move/${encodeURIComponent(moveId)}/abort`, { reason });
+    return response.data;
+  },
+  exportPortableAccount: async () => {
+    const response = await apiClient.get('/storage/export');
+    return response.data;
+  },
+  importPortableAccount: async (bundle) => {
+    const response = await apiClient.post('/storage/import', { bundle });
+    return response.data;
+  },
+  localComputeParseDraft: async ({ rawText, sourceType = 'manual', estimatedHours = null, intensityClass = null }) => {
+    const response = await apiClient.post('/local-compute/parse-draft', {
+      raw_text: rawText,
+      source_type: sourceType,
+      estimated_hours: estimatedHours,
+      intensity_class: intensityClass,
+    });
+    return response.data;
+  },
+  localComputeCheckup: async ({ answerText = null, level = null, balanceOverride = null, openTasks = [] }) => {
+    const response = await apiClient.post('/local-compute/checkup', {
+      answer_text: answerText,
+      level,
+      balance_override: balanceOverride,
+      open_tasks: openTasks,
+    });
+    return response.data;
+  },
+  localComputeRankDay: async ({ balanceRemaining = 60, weights = {}, tasks = [] }) => {
+    const response = await apiClient.post('/local-compute/rank-day', {
+      balance_remaining: balanceRemaining,
+      weights,
+      tasks,
+    });
+    return response.data;
+  },
+  localComputeAssistant: async ({ message, language = null, daySummary = null }) => {
+    const response = await apiClient.post('/local-compute/assistant', {
+      message,
+      language,
+      day_summary: daySummary,
+    });
+    return response.data;
+  },
+  moveStorage: async ({ target, confirm = false, acknowledgedConsequences = false }) => {
+    const response = await apiClient.post('/settings/storage/move', {
+      target,
+      confirm,
+      acknowledged_consequences: acknowledgedConsequences,
+    });
     return response.data;
   },
   exportAccountData: async () => {

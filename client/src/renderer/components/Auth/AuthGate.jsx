@@ -3,6 +3,7 @@ import './Auth.css';
 import api, { getAuthToken, clearAuthToken } from '../../services/api';
 import { useTheme } from '../../contexts/ThemeContext';
 import DopaPalOrb from '../Orb/DopaPalOrb';
+import StorageChoiceScreen from '../Storage/StorageChoiceScreen';
 
 /**
  * Flow 7a — Warm-paper Email + Password Authentication Gate
@@ -16,6 +17,8 @@ export default function AuthGate({ children }) {
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
   const [checking, setChecking] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
+  const [accountInfo, setAccountInfo] = useState(null);
+  const [secondDeviceNoticeAck, setSecondDeviceNoticeAck] = useState(false);
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'claim'
   const [migrationInfo, setMigrationInfo] = useState(null);
 
@@ -47,10 +50,12 @@ export default function AuthGate({ children }) {
     }
 
     try {
-      await api.authMe();
+      const me = await api.authMe();
+      setAccountInfo(me?.account || null);
       setAuthenticated(true);
     } catch {
       clearAuthToken();
+      setAccountInfo(null);
       setAuthenticated(false);
     } finally {
       setChecking(false);
@@ -102,16 +107,17 @@ export default function AuthGate({ children }) {
 
     setBusy(true);
     try {
+      let authRes;
       if (mode === 'login') {
-        await api.authLogin({ email: email.trim(), password });
+        authRes = await api.authLogin({ email: email.trim(), password });
       } else if (mode === 'register') {
-        await api.authRegister({
+        authRes = await api.authRegister({
           email: email.trim(),
           password,
           name: name.trim() || email.split('@')[0],
         });
       } else {
-        await api.authClaimMigrated({
+        authRes = await api.authClaimMigrated({
           email: email.trim(),
           password,
           newEmail: newEmail.trim() || null,
@@ -121,6 +127,8 @@ export default function AuthGate({ children }) {
       }
       setPassword('');
       setConfirmPassword('');
+      setAccountInfo(authRes?.account || null);
+      setSecondDeviceNoticeAck(false);
       setAuthenticated(true);
     } catch (err) {
       const detail = err?.response?.data?.detail;
@@ -148,6 +156,50 @@ export default function AuthGate({ children }) {
   }
 
   if (authenticated) {
+    // FR-ACC-05 / AC-ACC-03: ask storage choice with consequences before writing work on a new account
+    if (accountInfo && accountInfo.storage_mode_chosen === false) {
+      return (
+        <StorageChoiceScreen
+          account={accountInfo}
+          onChosen={(overview) => {
+            setAccountInfo((prev) => ({
+              ...(prev || {}),
+              storage_mode: overview?.storage_mode || 'server',
+              storage_mode_chosen: true,
+            }));
+          }}
+        />
+      );
+    }
+
+    // FR-ACC-12: when signing in to a local-mode account on a device without a local store, state it before entering
+    if (
+      accountInfo?.storage_mode === 'device' &&
+      accountInfo?.second_device_local_notice &&
+      !secondDeviceNoticeAck &&
+      typeof window !== 'undefined' &&
+      !window.electronAPI?.localStoreStatus
+    ) {
+      return (
+        <div className="dp-auth-shell">
+          <div className="dp-auth-card">
+            <div className="dp-auth-hero">
+              <h1 className="dp-auth-title">Your data is on another device</h1>
+              <p className="dp-auth-sub">{accountInfo.second_device_local_notice}</p>
+            </div>
+            <button
+              type="button"
+              className="dp-auth-submit"
+              style={{ width: '100%' }}
+              onClick={() => setSecondDeviceNoticeAck(true)}
+            >
+              Continue (import export or manage storage in Settings)
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     return children;
   }
 

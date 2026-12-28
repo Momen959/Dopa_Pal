@@ -43,6 +43,7 @@ class User(Base):
     # Flow 7a additive account columns (ERD v1.4 Table 7)
     state: Mapped[str] = mapped_column(String(24), nullable=False, default="active", server_default="active")
     storage_mode: Mapped[str] = mapped_column(String(24), nullable=False, default="server", server_default="server")
+    storage_mode_chosen_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()
     )

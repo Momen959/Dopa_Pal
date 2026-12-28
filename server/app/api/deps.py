@@ -40,6 +40,22 @@ def get_current_user(
     return ctx[0]
 
 
+def require_server_storage(
+    user: User = Depends(get_current_user),
+) -> User:
+    """FR-ACC-07 & NFR-PRIV-05: refuse persisting person data on the server when `storage_mode == 'device'`."""
+    if user.storage_mode == "device":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "This account uses local device storage (FR-ACC-07). The server refuses to persist tasks, "
+                "blocks, drafts, day records, profile fields, or chat messages; use /api/v1/local-compute/* "
+                "for stateless server compute and save records in your encrypted device database."
+            ),
+        )
+    return user
+
+
 def resolve_ws_user(websocket: WebSocket, db: Session) -> Optional[User]:
     """Authenticate a WebSocket connection via `?token=` query param or `Authorization: Bearer` header."""
     raw = websocket.query_params.get("token") or websocket.headers.get("authorization")
