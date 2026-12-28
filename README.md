@@ -21,10 +21,14 @@ dopapal/
 │   ├── pyproject.toml      # Backend Python project metadata
 │   ├── uv.lock             # Backend dependency lock
 │   └── Dockerfile
+├── scripts/
+│   └── orb_serial_bridge.py # Primary USB Serial Focus Orb bridge launcher (--port COM3)
 ├── docker-compose.yml      # Backend, PostgreSQL, and Redis orchestration
 ├── run.bat
 └── run.sh
 ```
+
+> **Focus Orb Hardware & Firmware (`ESP32-S3 N16R8`):** See [`server/app/orb/README.md`](server/app/orb/README.md) for the locked **Wire-to-Pin Table (Section 1)**, ESP32 core `2.0.17` compile instructions, VAD-gated voice streaming, and laptop serial bridge setup (`python scripts/orb_serial_bridge.py --port COM3`).
 
 Root files are orchestration and documentation only; application code lives under `client` or `server`.
 

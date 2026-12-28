@@ -281,7 +281,8 @@ class SpeechToTextService:
                 iso_lang,
             )
 
-        logger.info("Transcribed voice (%s): %r", iso_lang, transcribed)
+        # FR-CAP-13 / NFR-PRIV-01: never log captured speech text.
+        logger.info("Transcribed voice (lang=%s, length=%d)", iso_lang, len(transcribed or ""))
         return transcribed
 
     async def audio_to_text_async(

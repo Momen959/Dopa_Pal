@@ -117,3 +117,27 @@ export function connectDopaPalSocket({
     },
   };
 }
+
+/**
+ * Play Focus Orb TTS/cue WAV payloads globally in Desktop/Browser or fall back to SpeechSynthesis.
+ */
+export function playOrbTtsPayload(tts) {
+  if (!tts || typeof window === 'undefined') return;
+  if (tts.audio_url) {
+    try {
+      const audio = new Audio(resolveOrbAudioUrl(tts.audio_url));
+      audio.play().catch(() => {});
+      if (tts.engine !== 'cue_fallback') return;
+    } catch {
+      // ignore audio autoplay block and try SpeechSynthesis fallback
+    }
+  }
+  if (tts.spoken_text && 'speechSynthesis' in window && (tts.engine === 'cue_fallback' || !tts.audio_url)) {
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance(tts.spoken_text));
+    } catch {
+      // ignore SpeechSynthesis failure
+    }
+  }
+}

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import './FocusOrb.css';
 import api from '../../services/api';
-import { connectDopaPalSocket, getWsBaseUrl, resolveOrbAudioUrl } from '../../services/wsClient';
+import { connectDopaPalSocket, getWsBaseUrl, playOrbTtsPayload } from '../../services/wsClient';
 
 function formatTimer(seconds) {
   if (seconds === null || seconds === undefined || Number.isNaN(Number(seconds))) return '--:--';
@@ -36,10 +36,33 @@ function downsampleTo16kPcm16(floatSamples, inputSampleRate) {
 const STATE_LABELS = {
   idle: 'IDLE',
   surplus_focus: 'SURPLUS FOCUS',
+  paused: 'PAUSED',
   overtime_alarm: 'OVERTIME',
   voice_ingestion: 'VOICE CAPTURE',
   arcade_payout: 'ARCADE PAYOUT',
+  session_complete: 'SESSION DONE',
 };
+
+const HARDWARE_7_BUTTONS = [
+  { id: 'ok', label: 'OK (42)', title: 'Start / Pause / Resume (Long press: End)' },
+  { id: 'left', label: 'Left (40)', title: 'Complete current step' },
+  { id: 'right', label: 'Right (41)', title: 'Next step' },
+  { id: 'up', label: 'Up (39)', title: 'Add 5 minutes' },
+  { id: 'down', label: 'Down (38)', title: 'Help / Split step' },
+  { id: 'menu', label: 'Menu (1)', title: 'End session' },
+  { id: 'back', label: 'Back (2)', title: 'Return to idle' },
+];
+
+const VOICE_COMMANDS_LIST = [
+  { id: 'start', label: 'Start' },
+  { id: 'pause', label: 'Pause' },
+  { id: 'resume', label: 'Resume' },
+  { id: 'next', label: 'Next' },
+  { id: 'done', label: 'Done' },
+  { id: 'help', label: 'Help' },
+  { id: 'more_time', label: 'More Time' },
+  { id: 'end', label: 'End' },
+];
 
 export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
   const [snapshot, setSnapshot] = useState(null);
@@ -51,6 +74,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
   const [pairedSecret, setPairedSecret] = useState(null);
   const [pairName, setPairName] = useState('Focus Orb ESP32');
   const [pairType, setPairType] = useState('focus_orb');
+  const [viewMode, setViewMode] = useState('prototype'); // 'prototype' | 'orb'
 
   // Leave-Home Checklist inputs
   const [itemName, setItemName] = useState('');
@@ -70,32 +94,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
   useEffect(() => { pushToastRef.current = pushToast; }, [pushToast]);
 
   const playTtsPayload = useCallback((tts) => {
-    if (!tts) return;
-    if (tts.audio_url && tts.engine !== 'cue_fallback') {
-      try {
-        const audio = new Audio(resolveOrbAudioUrl(tts.audio_url));
-        audio.play().catch(() => {});
-        return;
-      } catch {
-        // fallback below
-      }
-    }
-    if (tts.audio_url) {
-      try {
-        const audio = new Audio(resolveOrbAudioUrl(tts.audio_url));
-        audio.play().catch(() => {});
-      } catch {
-        // ignore audio block
-      }
-    }
-    if (tts.spoken_text && typeof window !== 'undefined' && 'speechSynthesis' in window && tts.engine === 'cue_fallback') {
-      try {
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(new SpeechSynthesisUtterance(tts.spoken_text));
-      } catch {
-        // ignore browser speech error
-      }
-    }
+    playOrbTtsPayload(tts);
   }, []);
 
   const loadInitial = useCallback(async () => {
@@ -122,11 +121,27 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
         } else if (eventName === 'orb_tts') {
           playTtsPayload(data);
         } else if (eventName === 'orb_reward') {
-          if (data?.snapshot) setSnapshot(data.snapshot);
+          if (data?.snapshot) {
+            setSnapshot(data.snapshot);
+            setDisplaySeconds(data.snapshot?.session?.remaining_seconds ?? null);
+          }
           playTtsPayload(data?.fanfare || data?.tts);
           syncDashboardRef.current?.();
+        } else if (eventName === 'orb_command_result') {
+          if (data?.snapshot) {
+            setSnapshot(data.snapshot);
+            setDisplaySeconds(data.snapshot?.session?.remaining_seconds ?? null);
+          }
+          if (data?.tts) playTtsPayload(data.tts);
+          syncDashboardRef.current?.();
+        } else if (eventName === 'orb_stuck_rerouted') {
+          if (data?.tts) playTtsPayload(data.tts);
+          syncDashboardRef.current?.();
         } else if (eventName === 'orb_voice_result') {
-          if (data?.snapshot) setSnapshot(data.snapshot);
+          if (data?.snapshot) {
+            setSnapshot(data.snapshot);
+            setDisplaySeconds(data.snapshot?.session?.remaining_seconds ?? null);
+          }
           playTtsPayload(data?.tts);
           pushToastRef.current?.(`Orb heard: "${data?.transcript}"`, 'success', 3800);
           syncDashboardRef.current?.();
@@ -162,10 +177,24 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
   }, [snapshot?.session?.is_running, snapshot?.session?.active_sub_block_id]);
 
   const orbState = snapshot?.orb_state || 'idle';
+  const fwState = snapshot?.firmware_state || 'idle';
+  const oled = snapshot?.oled || {};
   const led = snapshot?.led_profile || { pattern: 'off_dim', color: '#27dddf', brightness: 80, alerts_muted: false };
   const block = snapshot?.primary_block;
   const device = snapshot?.device;
   const checklist = snapshot?.checklist || { items: [], armed_count: 0, scanned_count: 0, missing_items: [], all_clear: true };
+  const oledProgressPct = block && displaySeconds !== null && displaySeconds !== undefined
+    ? Math.max(0, Math.min(100, Math.round((((block.duration_minutes * 60) - Math.max(0, displaySeconds)) / Math.max(1, block.duration_minutes * 60)) * 100)))
+    : (oled.progress_pct ?? 0);
+
+  const applyOrbActionResponse = (res) => {
+    if (res?.snapshot) {
+      setSnapshot(res.snapshot);
+      setDisplaySeconds(res.snapshot?.session?.remaining_seconds ?? null);
+    }
+    if (res?.fanfare || res?.tts) playTtsPayload(res.fanfare || res.tts);
+    onSyncDashboard?.();
+  };
 
   const handleScreenTapGesture = async () => {
     tapCountRef.current += 1;
@@ -330,46 +359,98 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
           <h1 className="d-h1">Focus Orb Companion</h1>
           <p className="d-sub">Physical single-focus simulator, ESP32-S3 pairing, PCM16/TTS audio &amp; Leave-Home door radar.</p>
         </div>
-        <div className="orb-ws-pill">
-          <span className="orb-ws-dot" style={{ background: wsConnected ? '#51cf66' : '#f59e0b' }} />
-          <span>{wsConnected ? 'WS /api/v1/ws/orb Connected' : 'Connecting /ws/orb…'}</span>
+        <div className="orb-view-switch">
+          <button
+            className={`d-pill${viewMode === 'prototype' ? ' active' : ''}`}
+            onClick={() => setViewMode('prototype')}
+          >
+            0.96&quot; Prototype
+          </button>
+          <button
+            className={`d-pill${viewMode === 'orb' ? ' active' : ''}`}
+            onClick={() => setViewMode('orb')}
+          >
+            Round Orb
+          </button>
+          <div className="orb-ws-pill">
+            <span className="orb-ws-dot" style={{ background: wsConnected ? '#51cf66' : '#f59e0b' }} />
+            <span>{wsConnected ? 'WS /api/v1/ws/orb Connected' : 'Connecting /ws/orb…'}</span>
+          </div>
         </div>
       </div>
 
       <div className="orb-grid">
-        {/* ── Left: Virtual Ø95mm Focus Orb ── */}
+        {/* ── Left: Discussion 0.96" OLED Prototype OR Virtual Ø95mm Focus Orb ── */}
         <div className="d-card orb-stage-card">
-          <div className="orb-chassis">
-            <div
-              className={`orb-led-ring orb-led-ring--${led.pattern || 'off_dim'}`}
-              style={{
-                '--orb-led-color': led.color || '#27dddf',
-                '--orb-led-opacity': (led.brightness ?? 80) / 100,
-              }}
-            />
-            <button
-              type="button"
-              className={`orb-screen${device && !device.presence_active ? ' orb-screen--dim' : ''}`}
-              onClick={handleScreenTapGesture}
-              disabled={busy}
-              title="Single tap: Start / Complete · Double tap: I'm Stuck"
-            >
-              <span className={`orb-mode-tag orb-mode-tag--${orbState}`}>
-                {STATE_LABELS[orbState] || orbState}
-              </span>
-              <span className="orb-timer-readout">
-                {formatTimer(displaySeconds)}
-              </span>
-              <span className="orb-step-title">
-                {block
-                  ? `Step ${block.step_index}/${block.total_steps}: ${block.block_title || block.task_title}`
-                  : 'Queue empty — hold to brain-dump'}
-              </span>
-              <span className="orb-metric-sub">
-                {snapshot?.mode === 'focused' ? '⚡ Focused' : '🌿 Chill'} · PINCH {block ? block.pinch_score : '—'}
-              </span>
-            </button>
-          </div>
+          {viewMode === 'prototype' ? (
+            <div className="orb-oled-bezel">
+              <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.06em' }}>
+                ESP32-S3 N16R8 · SSD1306 128×64 (0x3C) · r=31 MASK
+              </div>
+              <div className="orb-oled-glass" onClick={handleScreenTapGesture} title="Click OLED: Start / Complete Step">
+                <div className="orb-oled-circle">
+                  <span className="orb-oled-pill">
+                    {fwState === 'focusing' && block ? `FOC ${block.step_index}/${block.total_steps}` : fwState.toUpperCase()}
+                  </span>
+                  <span className="orb-oled-title">
+                    {block ? (block.task_title || block.block_title) : (oled.profile || 'OK:START')}
+                  </span>
+                  <span className="orb-oled-timer">
+                    {fwState === 'step_complete'
+                      ? '✓ DONE'
+                      : fwState === 'session_complete'
+                        ? 'END'
+                        : (fwState === 'idle' && (displaySeconds === null || displaySeconds === undefined))
+                          ? 'READY'
+                          : formatTimer(displaySeconds)}
+                  </span>
+                  <div className="orb-oled-bar">
+                    <div className="orb-oled-bar-fill" style={{ width: `${oledProgressPct}%` }} />
+                  </div>
+                  <div className="orb-oled-icons">
+                    <span className={`orb-oled-icon${holdingVoice || orbState === 'voice_ingestion' ? ' orb-oled-icon--on' : ''}`}>M</span>
+                    <span className={`orb-oled-icon${device?.presence_active ?? true ? ' orb-oled-icon--on' : ''}`}>P</span>
+                    <span className={`orb-oled-icon${checklist.scanned_count > 0 ? ' orb-oled-icon--on' : ''}`}>R</span>
+                  </div>
+                </div>
+              </div>
+              <div style={{ fontSize: 10, color: '#64748b', textAlign: 'center' }}>
+                Buzzer GPIO17 (Active/Passive) · Motor GPIO18 (PN2222)
+              </div>
+            </div>
+          ) : (
+            <div className="orb-chassis">
+              <div
+                className={`orb-led-ring orb-led-ring--${led.pattern || 'off_dim'}`}
+                style={{
+                  '--orb-led-color': led.color || '#27dddf',
+                  '--orb-led-opacity': (led.brightness ?? 80) / 100,
+                }}
+              />
+              <button
+                type="button"
+                className={`orb-screen${device && !device.presence_active ? ' orb-screen--dim' : ''}`}
+                onClick={handleScreenTapGesture}
+                disabled={busy}
+                title="Single tap: Start / Complete · Double tap: I'm Stuck"
+              >
+                <span className={`orb-mode-tag orb-mode-tag--${orbState}`}>
+                  {STATE_LABELS[orbState] || orbState}
+                </span>
+                <span className="orb-timer-readout">
+                  {formatTimer(displaySeconds)}
+                </span>
+                <span className="orb-step-title">
+                  {block
+                    ? `Step ${block.step_index}/${block.total_steps}: ${block.block_title || block.task_title}`
+                    : 'Queue empty — hold to brain-dump'}
+                </span>
+                <span className="orb-metric-sub">
+                  {snapshot?.mode === 'focused' ? '⚡ Focused' : '🌿 Chill'} · PINCH {block ? block.pinch_score : '—'}
+                </span>
+              </button>
+            </div>
+          )}
 
           <div className="orb-touch-hint">
             Tap Orb: Start/Done · Double-Tap: I&apos;m Stuck (Split 3x) · Hold Mic: Voice Brain-Dump
@@ -419,14 +500,77 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
                 style={{ fontSize: 11, padding: '6px 4px', textTransform: 'uppercase' }}
                 onClick={async () => {
                   const res = await api.sendOrbButton(btn);
-                  if (res?.snapshot) setSnapshot(res.snapshot);
-                  if (res?.fanfare || res?.tts) playTtsPayload(res.fanfare || res.tts);
-                  onSyncDashboard?.();
+                  applyOrbActionResponse(res);
                 }}
               >
                 {btn === 'mode' ? (led.alerts_muted ? 'Unmute' : 'Silence') : btn}
               </button>
             ))}
+          </div>
+
+          <div style={{ display: 'flex', gap: 6, width: '100%' }}>
+            <button
+              className="d-btn d-btn--secondary"
+              style={{ flex: 1, fontSize: 11, padding: '6px 4px' }}
+              onClick={async () => applyOrbActionResponse(
+                orbState === 'paused' ? await api.resumeOrbSession() : await api.pauseOrbSession()
+              )}
+            >
+              {orbState === 'paused' ? '▶ Resume' : '⏸ Pause'}
+            </button>
+            <button
+              className="d-btn d-btn--secondary"
+              style={{ flex: 1, fontSize: 11, padding: '6px 4px' }}
+              onClick={async () => applyOrbActionResponse(await api.endOrbSession())}
+            >
+              ⏹ End Session
+            </button>
+          </div>
+
+          <div style={{ width: '100%' }}>
+            <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 4 }}>7 Hardware Buttons (GPIO):</div>
+            <div className="orb-7btn-pad">
+              {HARDWARE_7_BUTTONS.map(b => (
+                <button
+                  key={b.id}
+                  title={b.title}
+                  className="d-btn d-btn--secondary"
+                  style={{ fontSize: 10, padding: '5px 4px' }}
+                  onClick={async () => {
+                    try {
+                      applyOrbActionResponse(await api.sendOrbButton(b.id));
+                    } catch (err) {
+                      pushToast?.(err?.response?.data?.detail || `Button ${b.id} unavailable`, 'error');
+                    }
+                  }}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ width: '100%' }}>
+            <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 4 }}>8 Voice Commands (Mic / Test):</div>
+            <div className="orb-voice-cmd-grid">
+              {VOICE_COMMANDS_LIST.map(cmd => (
+                <button
+                  key={cmd.id}
+                  className="d-pill"
+                  style={{ fontSize: 10, padding: '3px 8px' }}
+                  onClick={async () => {
+                    try {
+                      applyOrbActionResponse(await api.sendOrbVoiceCommand({ command: cmd.id }));
+                      pushToast?.(`Voice cmd: ${cmd.label}`, 'success', 2000);
+                    } catch (err) {
+                      pushToast?.(err?.response?.data?.detail || `Command ${cmd.label} failed`, 'error');
+                    }
+                  }}
+                >
+                  {cmd.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div style={{ display: 'flex', gap: 8, width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>

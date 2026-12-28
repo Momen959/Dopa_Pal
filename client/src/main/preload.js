@@ -25,6 +25,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('open-add-menu', handler);
     return () => ipcRenderer.removeListener('open-add-menu', handler);
   },
+  onOpenDraft: (callback) => {
+    const handler = (_e, draft) => callback(draft);
+    ipcRenderer.on('open-draft', handler);
+    return () => ipcRenderer.removeListener('open-draft', handler);
+  },
   setIgnoreMouse: (ignore) => ipcRenderer.send('set-ignore-mouse', ignore),
   startGoogleOAuth: () => ipcRenderer.invoke('start-google-oauth'),
   startNotionOAuth: () => ipcRenderer.invoke('start-notion-oauth'),

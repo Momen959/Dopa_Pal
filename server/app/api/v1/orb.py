@@ -58,8 +58,19 @@ class ExtendTimeRequest(BaseModel):
 
 
 class PhysicalButtonRequest(BaseModel):
-    button: str = Field(..., pattern="^(done|next|focus|mode|silence|mute)$")
+    button: str = Field(
+        ...,
+        pattern="^(done|next|focus|mode|silence|mute|ok|up|down|left|right|menu|back|start|pause|resume|end|help|more_time)$",
+    )
+    action: str = Field(default="short", pattern="^(short|long)$")
     device_id: Optional[int] = None
+
+
+class VoiceCommandRequest(BaseModel):
+    command: Optional[str] = None
+    transcript: Optional[str] = None
+    device_id: Optional[int] = None
+    extra_minutes: int = Field(default=5, ge=1, le=60)
 
 
 class PresenceRequest(BaseModel):
@@ -87,6 +98,13 @@ class RfidScanRequest(BaseModel):
 
 class DoorEventRequest(BaseModel):
     event_type: str = Field(default="door_opened", max_length=32)
+
+
+class SyncOrbStateRequest(BaseModel):
+    orb_state: str = Field(..., max_length=32)
+    active_sub_block_id: Optional[int] = None
+    remaining_seconds: Optional[int] = None
+    device_id: Optional[int] = None
 
 
 def _resolve_device_or_user(
@@ -243,18 +261,36 @@ async def api_orb_complete_step(
     res = await orb_service.complete_current_step(db, user, device=device, sub_block_id=payload.sub_block_id)
     if "error" in res:
         raise HTTPException(status_code=400, detail=res["error"])
-    await _publish_events(user.id, [
+    events_out: list[tuple[str, dict[str, Any]]] = [
         ("block_completed", {
             "sub_block_id": res["reward"].get("sub_block_id"),
             "task_completed": res["reward"].get("task_completed", False),
             "source": "focus_orb",
         }),
         ("orb_state_updated", res["snapshot"]),
-    ])
+    ]
+    if res.get("tts"):
+        events_out.append(("orb_tts", res["tts"]))
+    await _publish_events(user.id, events_out)
+    return res
+
+
+@router.post("/orb/session/next")
+async def api_orb_next_step(
+    payload: StuckRequest = StuckRequest(),
+    x_orb_token: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    """Cycle Focus Orb to the next ranked pending step."""
+    user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    res, events = await orb_service.execute_orb_command(db, user, "next", device=device)
+    await _publish_events(user.id, events)
     return res
 
 
 @router.post("/orb/session/stuck")
+@router.post("/orb/session/help")
 async def api_orb_im_stuck(
     payload: StuckRequest = StuckRequest(),
     x_orb_token: Optional[str] = Header(default=None),
@@ -267,7 +303,7 @@ async def api_orb_im_stuck(
     if "error" in res:
         raise HTTPException(status_code=400, detail=res["error"])
     await _publish_events(user.id, [
-        ("orb_stuck_rerouted", {"new_steps": res["new_steps"], "spoken_tip": res["spoken_tip"]}),
+        ("orb_stuck_rerouted", {"new_steps": res["new_steps"], "spoken_tip": res["spoken_tip"], "tts": res.get("tts")}),
         ("orb_state_updated", res["snapshot"]),
     ])
     return res
@@ -299,6 +335,100 @@ async def api_orb_overtime(
     return res
 
 
+@router.post("/orb/session/pause")
+async def api_orb_pause_session(
+    payload: StuckRequest = StuckRequest(),
+    x_orb_token: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    res = orb_service.pause_focus_session(db, user.id, device=device)
+    events_out: list[tuple[str, dict[str, Any]]] = [("orb_state_updated", res["snapshot"])]
+    if res.get("tts"):
+        events_out.append(("orb_tts", res["tts"]))
+    await _publish_events(user.id, events_out)
+    return res
+
+
+@router.post("/orb/session/resume")
+async def api_orb_resume_session(
+    payload: StuckRequest = StuckRequest(),
+    x_orb_token: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    res = orb_service.resume_focus_session(db, user.id, device=device)
+    events_out: list[tuple[str, dict[str, Any]]] = [("orb_state_updated", res["snapshot"])]
+    if res.get("tts"):
+        events_out.append(("orb_tts", res["tts"]))
+    await _publish_events(user.id, events_out)
+    return res
+
+
+@router.post("/orb/session/end")
+async def api_orb_end_session(
+    payload: StuckRequest = StuckRequest(),
+    x_orb_token: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    res = orb_service.end_focus_session(db, user.id, device=device)
+    events_out: list[tuple[str, dict[str, Any]]] = [("orb_state_updated", res["snapshot"])]
+    if res.get("tts"):
+        events_out.append(("orb_tts", res["tts"]))
+    await _publish_events(user.id, events_out)
+    return res
+
+
+@router.post("/orb/session/sync")
+async def api_orb_sync_state(
+    payload: SyncOrbStateRequest,
+    x_orb_token: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    """Synchronize hardware state snapshot without duplicate task/reward mutations."""
+    user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    res = orb_service.sync_orb_state(
+        db,
+        user.id,
+        orb_state=payload.orb_state,
+        device=device,
+        active_sub_block_id=payload.active_sub_block_id,
+        remaining_seconds=payload.remaining_seconds,
+    )
+    await _publish_events(user.id, [("orb_state_updated", res["snapshot"])])
+    return res
+
+
+@router.post("/orb/voice-command")
+async def api_orb_voice_command(
+    payload: VoiceCommandRequest,
+    x_orb_token: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    """Map a spoken transcript or explicit command to Focus Orb session actions."""
+    user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    cmd = (payload.command or "").strip().lower().replace(" ", "_")
+    if not cmd and payload.transcript:
+        cmd = orb_service.recognize_voice_command(payload.transcript) or ""
+    if not cmd:
+        raise HTTPException(status_code=400, detail="No valid voice command provided or recognized")
+    res, events = await orb_service.execute_orb_command(
+        db, user, cmd, device=device, extra_minutes=payload.extra_minutes
+    )
+    if "error" in res and "snapshot" in res and not events:
+        raise HTTPException(status_code=400, detail=res["error"])
+    if res.get("tts") and not any(evt == "orb_stuck_rerouted" for evt, _ in events):
+        events.append(("orb_tts", res["tts"]))
+    await _publish_events(user.id, events)
+    return res
+
+
 @router.post("/orb/button")
 async def api_orb_physical_button(
     payload: PhysicalButtonRequest,
@@ -307,7 +437,9 @@ async def api_orb_physical_button(
     db: Session = Depends(get_db),
 ):
     user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
-    res, events = await orb_service.handle_physical_button(db, user, payload.button, device=device)
+    res, events = await orb_service.handle_physical_button(
+        db, user, payload.button, device=device, action=payload.action
+    )
     await _publish_events(user.id, events)
     return res
 
@@ -346,7 +478,7 @@ async def api_orb_voice_upload(
 
     await _publish_events(user.id, [
         ("task_ingested", res["task"]),
-        ("orb_voice_processed", {"transcript": res["transcript"], "task": res["task"]}),
+        ("orb_voice_processed", {"transcript": res["transcript"], "task": res["task"], "tts": res.get("tts")}),
         ("orb_state_updated", res["snapshot"]),
     ])
     return res
@@ -456,6 +588,17 @@ async def api_orb_rfid_scan(
         ("rfid_scanned", {"matched": res["matched"], "rfid_uid": res["rfid_uid"], "item": res["item"]}),
     ])
     return res
+
+
+@router.get("/orb/door-state")
+def api_get_door_state(
+    x_orb_token: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    """Return current Wireless Door Node status, leave-home readiness, and alert history."""
+    user, _dev = _resolve_device_or_user(db, x_orb_token, authorization)
+    return orb_service.get_door_state_summary(db, user.id)
 
 
 @router.post("/orb/door-event")
@@ -590,7 +733,7 @@ async def orb_websocket_endpoint(websocket: WebSocket):
                         await websocket.send_text(json.dumps({"event": "error", "data": res}))
                     else:
                         await _publish_events(user_id, [
-                            ("orb_stuck_rerouted", {"new_steps": res["new_steps"], "spoken_tip": res["spoken_tip"]}),
+                            ("orb_stuck_rerouted", {"new_steps": res["new_steps"], "spoken_tip": res["spoken_tip"], "tts": res.get("tts")}),
                             ("orb_state_updated", res["snapshot"]),
                         ])
                         await websocket.send_text(json.dumps({"event": "orb_tts", "data": res["tts"]}))
@@ -609,9 +752,40 @@ async def orb_websocket_endpoint(websocket: WebSocket):
 
                 elif msg_type == "physical_button":
                     res, events = await orb_service.handle_physical_button(
-                        db, user_obj, str(payload.get("button") or ""), device=dev
+                        db,
+                        user_obj,
+                        str(payload.get("button") or ""),
+                        device=dev,
+                        action=str(payload.get("action") or "short"),
                     )
                     await _publish_events(user_id, events)
+
+                elif msg_type in {"pause", "pause_session"}:
+                    res = orb_service.pause_focus_session(db, user_id, dev)
+                    await _publish_events(user_id, [("orb_state_updated", res["snapshot"])])
+
+                elif msg_type in {"resume", "resume_session"}:
+                    res = orb_service.resume_focus_session(db, user_id, dev)
+                    await _publish_events(user_id, [("orb_state_updated", res["snapshot"])])
+
+                elif msg_type in {"end_session", "end"}:
+                    res = orb_service.end_focus_session(db, user_id, dev)
+                    await _publish_events(user_id, [("orb_state_updated", res["snapshot"])])
+
+                elif msg_type == "next_step":
+                    res, events = await orb_service.execute_orb_command(db, user_obj, "next", device=dev)
+                    await _publish_events(user_id, events)
+
+                elif msg_type == "voice_command":
+                    cmd = str(payload.get("command") or "")
+                    if not cmd and payload.get("transcript"):
+                        cmd = orb_service.recognize_voice_command(str(payload.get("transcript"))) or ""
+                    res, events = await orb_service.execute_orb_command(db, user_obj, cmd, device=dev)
+                    await _publish_events(user_id, events)
+                    if "error" in res:
+                        await websocket.send_text(json.dumps({"event": "error", "data": res}))
+                    else:
+                        await websocket.send_text(json.dumps({"event": "orb_command_result", "data": res}))
 
                 elif msg_type == "rfid_scan":
                     res = await orb_service.scan_rfid_tag(db, user_obj, str(payload.get("rfid_uid") or ""), device=dev)
@@ -648,7 +822,7 @@ async def orb_websocket_endpoint(websocket: WebSocket):
                         )
                         await _publish_events(user_id, [
                             ("task_ingested", res["task"]),
-                            ("orb_voice_processed", {"transcript": res["transcript"], "task": res["task"]}),
+                            ("orb_voice_processed", {"transcript": res["transcript"], "task": res["task"], "tts": res.get("tts")}),
                             ("orb_state_updated", res["snapshot"]),
                         ])
                         await websocket.send_text(json.dumps({"event": "orb_voice_result", "data": res}))

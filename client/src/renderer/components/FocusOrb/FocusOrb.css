@@ -254,3 +254,126 @@
   font-size: 12px;
   word-break: break-all;
 }
+
+.orb-view-switch {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* Discussion Prototype: 0.96" 128x64 OLED with r=31 circular bezel mask */
+.orb-oled-bezel {
+  width: 268px;
+  padding: 14px 12px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #1b2434, #0d121c);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.orb-oled-glass {
+  position: relative;
+  width: 240px;
+  height: 120px;
+  border-radius: 8px;
+  background: #02040a;
+  border: 2px solid #334155;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.orb-oled-circle {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  border: 1.5px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px;
+  color: #f8fafc;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.orb-oled-pill {
+  background: #f8fafc;
+  color: #02040a;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+.orb-oled-timer {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.orb-oled-title {
+  font-size: 9px;
+  color: #cbd5e1;
+  max-width: 88px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.orb-oled-bar {
+  width: 74px;
+  height: 5px;
+  border: 1px solid #f8fafc;
+  padding: 1px;
+  box-sizing: border-box;
+}
+
+.orb-oled-bar-fill {
+  height: 100%;
+  background: #f8fafc;
+  transition: width 0.25s ease;
+}
+
+.orb-oled-icons {
+  display: flex;
+  gap: 5px;
+}
+
+.orb-oled-icon {
+  width: 13px;
+  height: 13px;
+  border: 1px solid #e2e8f0;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 11px;
+  text-align: center;
+}
+
+.orb-oled-icon--on {
+  background: #f8fafc;
+  color: #02040a;
+}
+
+.orb-7btn-pad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.orb-voice-cmd-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}

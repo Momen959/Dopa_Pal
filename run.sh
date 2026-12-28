@@ -3,6 +3,14 @@ set -e
 
 cd "$(dirname "$0")"
 
+FORCE_BUILD=0
+if [ "${1:-}" = "--build" ] || [ "${1:-}" = "-b" ]; then
+    FORCE_BUILD=1
+fi
+
+export DOCKER_BUILDKIT=1
+export COMPOSE_DOCKER_CLI_BUILD=1
+
 echo "Starting dopaPal local stack + Electron desktop client..."
 
 if [ ! -f .env ]; then
@@ -18,8 +26,38 @@ fi
 echo "Cleaning stale containers (preserving database volumes)..."
 docker compose down --remove-orphans > /dev/null 2>&1 || true
 
-echo "Building and starting backend services..."
-docker compose up -d --build
+# Only rebuild backend image when missing, dependencies/Dockerfile changed, or --build is passed.
+NEED_BUILD="$FORCE_BUILD"
+if ! docker image inspect dopapal_system-backend > /dev/null 2>&1; then
+    NEED_BUILD=1
+fi
+
+STAMP_FILE=".backend-deps.sha256"
+DEPS_HASH=""
+if command -v sha256sum > /dev/null 2>&1; then
+    DEPS_HASH=$(sha256sum server/pyproject.toml server/uv.lock server/Dockerfile 2>/dev/null | sha256sum | awk '{print $1}')
+elif command -v shasum > /dev/null 2>&1; then
+    DEPS_HASH=$(shasum -a 256 server/pyproject.toml server/uv.lock server/Dockerfile 2>/dev/null | shasum -a 256 | awk '{print $1}')
+fi
+
+PREV_HASH=""
+if [ -f "$STAMP_FILE" ]; then
+    PREV_HASH=$(cat "$STAMP_FILE")
+fi
+if [ -n "$DEPS_HASH" ] && [ "$DEPS_HASH" != "$PREV_HASH" ]; then
+    NEED_BUILD=1
+fi
+
+if [ "$NEED_BUILD" -eq 1 ]; then
+    echo "Building and starting backend services (uv wheel cache enabled)..."
+    docker compose up -d --build
+    if [ -n "$DEPS_HASH" ]; then
+        echo "$DEPS_HASH" > "$STAMP_FILE"
+    fi
+else
+    echo "Backend dependencies unchanged — reusing existing Docker image (pass --build to force)."
+    docker compose up -d
+fi
 
 echo "Waiting for backend health at http://127.0.0.1:8000/health ..."
 if command -v curl > /dev/null 2>&1; then

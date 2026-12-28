@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen, globalShortcut, clipboard, Notification } from 'electron';
+import { app, BrowserWindow, ipcMain, screen, globalShortcut, clipboard } from 'electron';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { exec } from 'child_process';
@@ -340,50 +340,11 @@ if (!gotSingleInstanceLock) {
   });
 }
 
-let lastNotifiedTasks = new Set();
-let lastDailyReminder = 0;
-
-const startNotificationSystem = () => {
-  // Run every 1 minute for pending task reminders
-  setInterval(async () => {
-    try {
-      const response = await fetch(apiUrl('/tasks'));
-      if (!response.ok) return;
-      const tasks = await response.json();
-
-      const pendingTasks = tasks.filter(t => t.status !== 'completed');
-
-      // 1. Check for High Priority tasks (pinch_score >= 80)
-      const highPriority = pendingTasks.filter(t => (t.pinch_score ?? 0) >= 80);
-      for (const t of highPriority) {
-        if (!lastNotifiedTasks.has(t.id)) {
-          const estMins = Math.round((t.estimated_hours || 0.25) * 60);
-          if (Notification.isSupported()) {
-            new Notification({
-              title: 'High Priority Task Pending',
-              body: `Don't forget: "${t.title}" (~${estMins} min).`,
-            }).show();
-          }
-          lastNotifiedTasks.add(t.id);
-        }
-      }
-
-      // 2. Daily reminder logic (cooldown: 10 minutes)
-      const now = Date.now();
-      if (pendingTasks.length > 0 && now - lastDailyReminder > 600000) {
-        if (Notification.isSupported()) {
-          new Notification({
-            title: 'DopaPal Reminder',
-            body: `You have ${pendingTasks.length} pending tasks ready for a quick win today.`,
-          }).show();
-        }
-        lastDailyReminder = now;
-      }
-    } catch (e) {
-      // Backend might be offline, ignore silently
-    }
-  }, 60000); // 1 minute interval
-};
+/* ── Interruptions (SRS v1.4 FR-INT-01, FR-INT-08, FR-INT-09, TBD-08 interim) ──
+ * No queue item, reminder, or background event may reach the OS notification centre.
+ * Only the three server-gated interrupt classes (check-up, close-out, hard deadline <=24h)
+ * are surfaced inside the Bubble/app window; everything else waits quietly in the Bubble queue.
+ */
 
 // Required for Notifications to work on Windows 10/11
 if (process.platform === 'win32') {
@@ -394,7 +355,6 @@ app.whenReady().then(() => {
   if (!gotSingleInstanceLock) return;
   createBubble();
   createDashboard();
-  startNotificationSystem();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createBubble();
   });
@@ -426,16 +386,14 @@ const registerGlobalShortcuts = () => {
           if (newText && newText !== '') {
             // Restore old clipboard immediately so user doesn't lose their data
             clipboard.writeText(oldText);
-            
-            new Notification({ title: 'DopaPal', body: 'Highlight captured! Analyzing with AI...' }).show();
 
             try {
-              // 3. Process with AI via Backend
-              const response = await fetch(apiUrl('/tasks/ingest'), {
+              // FR-CAP-16 / FR-CAP-03: global highlight capture creates a Draft, NEVER a task directly!
+              const response = await fetch(apiUrl('/drafts'), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  source_text: newText,
+                  raw_text: newText,
                   source_type: 'highlight'
                 })
               });
@@ -448,32 +406,21 @@ const registerGlobalShortcuts = () => {
                 } catch (e) { }
                 throw new Error(errorDetail);
               }
-              const parsed = await response.json();
+              const payload = await response.json();
 
-              // 4. Show success notification
-              new Notification({
-                title: '✅ AI Task Saved!',
-                body: `Extracted from highlight: "${parsed.title}"`
-              }).show();
-                  
-              // 5. Refresh dashboard if open
-              if (dashboardWin && !dashboardWin.isDestroyed()) {
-                  dashboardWin.webContents.send('dashboard-refresh');
+              // Open the draft review card inside the Bubble (no OS notification per FR-INT-08).
+              if (bubbleWin && !bubbleWin.isDestroyed()) {
+                bubbleWin.webContents.send('open-draft', payload.draft);
               }
             } catch (error) {
-              console.error("Failed to process hotkey task:", error);
-              new Notification({
-                title: '❌ DopaPal Error',
-                body: 'Failed to extract task. Ensure backend is running.'
-              }).show();
+              console.error("Failed to create draft from highlight capture:", error.message || error);
             }
           } else if (retries > 0) {
             retries--;
             setTimeout(checkClipboard, 50); // Poll every 50ms
           } else {
-            // Restore old clipboard and fail
+            // Restore old clipboard quietly (FR-INT-09 / TBD-08: never emit OS notifications)
             if (oldText) clipboard.writeText(oldText);
-            new Notification({ title: 'DopaPal', body: 'Could not capture highlight. Make sure text is selected.' }).show();
           }
         };
         

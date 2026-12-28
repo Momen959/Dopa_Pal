@@ -24,10 +24,71 @@ logger = logging.getLogger(__name__)
 VALID_ORB_STATES = frozenset({
     "idle",
     "surplus_focus",
+    "paused",
     "overtime_alarm",
     "voice_ingestion",
     "arcade_payout",
+    "session_complete",
 })
+
+
+def firmware_state_for(orb_state: str, is_running: bool = False) -> str:
+    """Map backend Orb states cleanly to firmware OLED/state-machine states."""
+    mapping = {
+        "idle": "idle",
+        "surplus_focus": "focusing",
+        "overtime_alarm": "focusing",
+        "paused": "paused",
+        "arcade_payout": "step_complete",
+        "session_complete": "session_complete",
+        "voice_ingestion": "focusing" if is_running else "idle",
+    }
+    return mapping.get(orb_state or "idle", "idle")
+
+
+_VOICE_COMMAND_PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("more_time", ("more time", "add time", "five more", "5 more", "extend",
+                   "وقت اكتر", "وقت أكثر", "زود وقت", "دقيقة كمان")),
+    ("pause", ("pause", "hold on", "wait", "استنى", "استني", "وقف", "بريك")),
+    ("resume", ("resume", "continue", "keep going", "كمل", "نكمل", "ارجع")),
+    ("next", ("next step", "next", "skip", "بعده", "التالي", "عدي")),
+    ("done", ("done", "finished", "complete", "خلصت", "تم", "انتهيت")),
+    ("help", ("i'm stuck", "im stuck", "help me", "help", "stuck",
+              "ساعدني", "مش عارف", "وقفت")),
+    ("end", ("end session", "stop session", "finish session", "end", "stop",
+             "اقفل", "انهي", "خلص الجلسة")),
+    ("start", ("start", "begin", "focus", "let's go", "lets go",
+               "ابدأ", "ابدا", "يلا", "نبدأ")),
+)
+
+
+def _normalize_command_text(raw: str) -> str:
+    import re
+
+    lowered = (raw or "").strip().lower()
+    lowered = re.sub(r"[أإآ]", "ا", lowered)
+    lowered = lowered.replace("ى", "ي").replace("ة", "ه")
+    lowered = re.sub(r"[^\w\s\u0600-\u06FF']", " ", lowered)
+    return re.sub(r"\s+", " ", lowered).strip()
+
+
+def recognize_voice_command(transcript: str) -> Optional[str]:
+    """Match a short spoken/text transcript to one of the 8 Focus Orb voice commands."""
+    import re
+
+    text = _normalize_command_text(transcript)
+    if not text:
+        return None
+    best: Optional[tuple[int, str]] = None
+    for command, phrases in _VOICE_COMMAND_PHRASES:
+        for phrase in phrases:
+            needle = _normalize_command_text(phrase)
+            if not needle:
+                continue
+            if re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", text):
+                if best is None or len(needle) > best[0]:
+                    best = (len(needle), command)
+    return best[1] if best else None
 
 
 def _utcnow_naive() -> datetime:
@@ -72,9 +133,11 @@ def compute_led_profile(orb_state: str, device: Optional[OrbDevice] = None) -> d
     profiles = {
         "idle": {"pattern": "off_dim", "color": "#1e293b", "hz": 0.0, "strobe": False},
         "surplus_focus": {"pattern": "cyan_breathing", "color": "#27dddf", "hz": 0.2, "strobe": False},
+        "paused": {"pattern": "amber_soft", "color": "#fbbf24", "hz": 0.0, "strobe": False},
         "overtime_alarm": {"pattern": "amber_pulse", "color": "#f59e0b", "hz": 0.5, "strobe": False},
         "voice_ingestion": {"pattern": "violet_chase", "color": "#8b5cf6", "hz": 1.0, "strobe": False},
         "arcade_payout": {"pattern": "rainbow_spin", "color": "#51cf66", "hz": 1.2, "strobe": False},
+        "session_complete": {"pattern": "rainbow_spin", "color": "#51cf66", "hz": 0.8, "strobe": False},
     }
     base = dict(profiles.get(orb_state, profiles["idle"]))
     base["brightness"] = capped_brightness
@@ -214,10 +277,15 @@ def get_orb_snapshot(
         .first()
     )
     state_score = float(last_log.computed_state_score) if last_log else 75.0
-    focus_active = focus_mode.is_focus_mode_active()
+    # FR-INT-06/10 & FR-SET-06/09: read server-persisted focus mode, appearance, and profile tone authoritatively
+    from app.services import interrupt_service, settings_service
+    focus_row, _released = interrupt_service.get_focus_mode(db, account_id=user_id)
+    focus_active = bool(focus_row.on)
+    appearance_row = settings_service.get_or_create_appearance(db, user_id)
+    assistant_tone = settings_service.get_assistant_tone(db, user_id)
 
     scored_blocks = task_service.get_ranked_pending_blocks(db, user_id, state_score)
-    focus_multiplier = focus_mode.focus_mode_service.get_focus_mode_priority_multiplier()
+    focus_multiplier = focus_row.priority_boost if focus_row.on else 1.0
     if focus_multiplier != 1.0 and scored_blocks:
         scored_blocks = sorted(
             [(sb, round(score * focus_multiplier, 4)) for sb, score in scored_blocks],
@@ -265,10 +333,20 @@ def get_orb_snapshot(
                 orb.current_state = "overtime_alarm"
                 orb_state = "overtime_alarm"
                 db.commit()
+    elif orb_state == "paused":
+        is_running = False
+        remaining_seconds = orb.remaining_seconds_snapshot
     elif orb.remaining_seconds_snapshot is not None and primary_payload:
         remaining_seconds = orb.remaining_seconds_snapshot
     elif primary_payload:
         remaining_seconds = int(primary_payload["duration_minutes"]) * 60
+
+    fw_state = firmware_state_for(orb_state, is_running=bool(orb.session_end_at))
+    total_sec = (int(primary_payload["duration_minutes"]) * 60) if primary_payload else (25 * 60)
+    progress_pct = 0
+    if remaining_seconds is not None and total_sec > 0:
+        elapsed = max(0, total_sec - max(0, int(remaining_seconds)))
+        progress_pct = min(100, int((elapsed * 100) / total_sec))
 
     recent_alerts = (
         db.query(DoorAlertLog)
@@ -281,15 +359,30 @@ def get_orb_snapshot(
     return {
         "user_id": user_id,
         "orb_state": orb_state,
+        "firmware_state": fw_state,
         "led_profile": compute_led_profile(orb_state, orb),
         "state_score": round(state_score, 1),
         "mode": "focused" if state_score >= 50.0 else "chill",
         "focus_mode_active": focus_active,
+        "appearance": settings_service.serialize_appearance(appearance_row),
+        "assistant_tone": assistant_tone,
         "device": serialize_device(orb),
         "primary_block": primary_payload,
+        "oled": {
+            "screen": fw_state,
+            "task": (primary_payload["task_title"] if primary_payload else "DOPAPAL")[:23],
+            "step": (primary_payload["block_title"] if primary_payload else "Ready")[:23],
+            "step_index": primary_payload["step_index"] if primary_payload else 0,
+            "step_count": primary_payload["total_steps"] if primary_payload else 0,
+            "remaining_seconds": remaining_seconds if remaining_seconds is not None else 0,
+            "progress_pct": progress_pct,
+            "presence": bool(orb.presence_active),
+            "mic": orb_state == "voice_ingestion",
+        },
         "session": {
             "active_sub_block_id": orb.active_sub_block_id or (primary_payload["sub_block_id"] if primary_payload else None),
             "is_running": is_running,
+            "is_paused": orb_state == "paused",
             "is_overtime": is_overtime,
             "remaining_seconds": remaining_seconds,
             "session_end_at": orb.session_end_at.isoformat() if orb.session_end_at else None,
@@ -393,6 +486,73 @@ def trigger_overtime_alarm(
     return {
         "snapshot": get_orb_snapshot(db, user_id, orb),
         "tts": None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("overtime_chime"),
+    }
+
+
+def pause_focus_session(
+    db: Session,
+    user_id: int,
+    device: Optional[OrbDevice] = None,
+) -> dict[str, Any]:
+    """Pause the active Focus Orb session while preserving remaining countdown seconds."""
+    orb = device or get_or_create_primary_orb(db, user_id)
+    now = _utcnow_naive()
+    if orb.session_end_at:
+        orb.remaining_seconds_snapshot = max(0, int((orb.session_end_at - now).total_seconds()))
+    orb.current_state = "paused"
+    orb.session_end_at = None
+    db.commit()
+    db.refresh(orb)
+    return {
+        "snapshot": get_orb_snapshot(db, user_id, orb),
+        "tts": None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("wake_blip", "Session paused"),
+    }
+
+
+def resume_focus_session(
+    db: Session,
+    user_id: int,
+    device: Optional[OrbDevice] = None,
+) -> dict[str, Any]:
+    """Resume a paused Focus Orb session from its saved remaining countdown."""
+    orb = device or get_or_create_primary_orb(db, user_id)
+    snap = get_orb_snapshot(db, user_id, orb)
+    remaining = orb.remaining_seconds_snapshot
+    if remaining is None or remaining <= 0:
+        primary = snap.get("primary_block")
+        remaining = int(primary["duration_minutes"]) * 60 if primary else 25 * 60
+    now = _utcnow_naive()
+    orb.current_state = "surplus_focus"
+    orb.presence_active = True
+    orb.session_started_at = orb.session_started_at or now
+    orb.session_end_at = now + timedelta(seconds=remaining)
+    orb.remaining_seconds_snapshot = remaining
+    db.commit()
+    db.refresh(orb)
+    return {
+        "snapshot": get_orb_snapshot(db, user_id, orb),
+        "tts": None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("wake_blip", "Session resumed"),
+    }
+
+
+def end_focus_session(
+    db: Session,
+    user_id: int,
+    device: Optional[OrbDevice] = None,
+) -> dict[str, Any]:
+    """End the current Focus Orb session and transition to session_complete."""
+    orb = device or get_or_create_primary_orb(db, user_id)
+    orb.current_state = "session_complete"
+    orb.active_sub_block_id = None
+    orb.session_started_at = None
+    orb.session_end_at = None
+    orb.remaining_seconds_snapshot = None
+    orb.last_spoken_tip = "Session ended cleanly."
+    db.commit()
+    db.refresh(orb)
+    return {
+        "snapshot": get_orb_snapshot(db, user_id, orb),
+        "tts": None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("arcade_fanfare", "Session ended"),
     }
 
 
@@ -585,19 +745,37 @@ def set_orb_presence(
     return get_orb_snapshot(db, user_id, orb)
 
 
-async def handle_physical_button(
+async def execute_orb_command(
     db: Session,
     user: User,
-    button: str,
+    command: str,
     device: Optional[OrbDevice] = None,
+    sub_block_id: Optional[int] = None,
+    duration_minutes: Optional[int] = None,
+    extra_minutes: int = 5,
 ) -> tuple[dict[str, Any], list[tuple[str, dict[str, Any]]]]:
-    """Process physical Orb button events: Done / Next / Focus / Mode."""
+    """Execute one of the 8 canonical Focus Orb commands and emit matching WS events."""
     orb = device or get_or_create_primary_orb(db, user.id)
-    btn = (button or "").strip().lower()
+    cmd = (command or "").strip().lower().replace(" ", "_")
     events: list[tuple[str, dict[str, Any]]] = []
 
-    if btn == "done":
-        res = await complete_current_step(db, user, device=orb)
+    if cmd == "start":
+        res = start_focus_session(db, user.id, device=orb, sub_block_id=sub_block_id, duration_minutes=duration_minutes)
+        events.append(("orb_state_updated", res["snapshot"]))
+        return {"command": "start", **res}, events
+
+    if cmd == "pause":
+        res = pause_focus_session(db, user.id, device=orb)
+        events.append(("orb_state_updated", res["snapshot"]))
+        return {"command": "pause", **res}, events
+
+    if cmd == "resume":
+        res = resume_focus_session(db, user.id, device=orb)
+        events.append(("orb_state_updated", res["snapshot"]))
+        return {"command": "resume", **res}, events
+
+    if cmd == "done":
+        res = await complete_current_step(db, user, device=orb, sub_block_id=sub_block_id)
         if "reward" in res:
             events.append(("block_completed", {
                 "sub_block_id": res["reward"].get("sub_block_id"),
@@ -605,29 +783,16 @@ async def handle_physical_button(
                 "source": "focus_orb",
             }))
         events.append(("orb_state_updated", res["snapshot"]))
-        return res, events
+        return {"command": "done", **res}, events
 
-    if btn == "focus":
-        cur = focus_mode.is_focus_mode_active()
-        new_state = focus_mode.toggle_focus_mode(is_active=not cur, duration_minutes=45 if not cur else None)
-        events.append(("focus_mode_updated", {"is_active": new_state.is_active, "priority_boost": new_state.priority_boost}))
-        snap = get_orb_snapshot(db, user.id, orb)
-        events.append(("orb_state_updated", snap))
-        return {"snapshot": snap, "focus_mode_active": new_state.is_active}, events
-
-    if btn in {"mode", "silence", "mute"}:
-        orb.alerts_muted = not orb.alerts_muted
-        db.commit()
-        snap = get_orb_snapshot(db, user.id, orb)
-        events.append(("orb_state_updated", snap))
-        return {"snapshot": snap, "alerts_muted": orb.alerts_muted}, events
-
-    if btn == "next":
+    if cmd == "next":
         snap_before = get_orb_snapshot(db, user.id, orb)
         state_score = float(snap_before["state_score"])
         blocks = task_service.get_ranked_pending_blocks(db, user.id, state_score)
         if len(blocks) > 1:
-            current_id = orb.active_sub_block_id or (snap_before["primary_block"]["sub_block_id"] if snap_before["primary_block"] else None)
+            current_id = orb.active_sub_block_id or (
+                snap_before["primary_block"]["sub_block_id"] if snap_before["primary_block"] else None
+            )
             ids = [sb.id for sb, _s in blocks]
             idx = ids.index(current_id) if current_id in ids else 0
             next_sb, _ = blocks[(idx + 1) % len(blocks)]
@@ -636,10 +801,102 @@ async def handle_physical_button(
                 now = _utcnow_naive()
                 orb.session_started_at = now
                 orb.session_end_at = now + timedelta(minutes=next_sb.duration_minutes)
+                orb.remaining_seconds_snapshot = int(next_sb.duration_minutes) * 60
             db.commit()
         snap = get_orb_snapshot(db, user.id, orb)
         events.append(("orb_state_updated", snap))
+        return {"command": "next", "snapshot": snap}, events
+
+    if cmd == "help":
+        res = await trigger_im_stuck_rerouter(db, user, device=orb, sub_block_id=sub_block_id)
+        if "error" not in res:
+            events.append(("orb_stuck_rerouted", {"new_steps": res["new_steps"], "spoken_tip": res["spoken_tip"]}))
+        events.append(("orb_state_updated", res["snapshot"]))
+        return {"command": "help", **res}, events
+
+    if cmd == "more_time":
+        res = extend_overtime_time(db, user.id, device=orb, extra_minutes=extra_minutes)
+        events.append(("orb_state_updated", res["snapshot"]))
+        return {"command": "more_time", **res}, events
+
+    if cmd == "end":
+        res = end_focus_session(db, user.id, device=orb)
+        events.append(("orb_state_updated", res["snapshot"]))
+        return {"command": "end", **res}, events
+
+    snap = get_orb_snapshot(db, user.id, orb)
+    return {"error": f"Unknown command: {command}", "snapshot": snap}, events
+
+
+async def handle_physical_button(
+    db: Session,
+    user: User,
+    button: str,
+    device: Optional[OrbDevice] = None,
+    action: str = "short",
+) -> tuple[dict[str, Any], list[tuple[str, dict[str, Any]]]]:
+    """Process physical Orb button events: legacy 4-button + 7-button layout."""
+    orb = device or get_or_create_primary_orb(db, user.id)
+    btn = (button or "").strip().lower()
+    act = (action or "short").strip().lower()
+    events: list[tuple[str, dict[str, Any]]] = []
+
+    if btn in {"start", "pause", "resume", "done", "next", "help", "more_time", "end"}:
+        return await execute_orb_command(db, user, btn, device=orb)
+
+    if btn == "ok":
+        if act == "long":
+            return await execute_orb_command(db, user, "end", device=orb)
+        if orb.current_state == "surplus_focus":
+            return await execute_orb_command(db, user, "pause", device=orb)
+        if orb.current_state == "paused":
+            return await execute_orb_command(db, user, "resume", device=orb)
+        return await execute_orb_command(db, user, "start", device=orb)
+
+    if btn == "left":
+        return await execute_orb_command(db, user, "done", device=orb)
+
+    if btn == "right":
+        return await execute_orb_command(db, user, "next", device=orb)
+
+    if btn == "up":
+        return await execute_orb_command(db, user, "more_time", device=orb)
+
+    if btn == "down":
+        return await execute_orb_command(db, user, "help", device=orb)
+
+    if btn == "menu":
+        return await execute_orb_command(db, user, "end", device=orb)
+
+    if btn == "back":
+        orb.current_state = "idle"
+        orb.session_started_at = None
+        orb.session_end_at = None
+        orb.remaining_seconds_snapshot = None
+        db.commit()
+        snap = get_orb_snapshot(db, user.id, orb)
+        events.append(("orb_state_updated", snap))
         return {"snapshot": snap}, events
+
+    if btn == "focus":
+        from app.services import interrupt_service
+        cur_row, _rel = interrupt_service.get_focus_mode(db, account_id=user.id)
+        next_on = not bool(cur_row.on)
+        row, _released = interrupt_service.set_focus_mode(
+            db, account_id=user.id, is_active=next_on, duration_minutes=45 if next_on else None
+        )
+        focus_mode.toggle_focus_mode(is_active=row.on, duration_minutes=45 if row.on else None)
+        events.append(("focus_mode_updated", {"is_active": row.on, "priority_boost": row.priority_boost}))
+        snap = get_orb_snapshot(db, user.id, orb)
+        events.append(("orb_state_updated", snap))
+        return {"snapshot": snap, "focus_mode_active": row.on}, events
+
+    if btn in {"mode", "silence", "mute"}:
+        orb.alerts_muted = not orb.alerts_muted
+        db.commit()
+        snap = get_orb_snapshot(db, user.id, orb)
+        events.append(("orb_state_updated", snap))
+        return {"snapshot": snap, "alerts_muted": orb.alerts_muted}, events
 
     snap = get_orb_snapshot(db, user.id, orb)
     return {"error": f"Unknown button: {button}", "snapshot": snap}, events
@@ -738,6 +995,68 @@ async def scan_rfid_tag(
         "item": None,
         "checklist": summary_after,
         "tts": _cue_response("wake_blip", "Unknown RFID tag"),
+    }
+
+
+def sync_orb_state(
+    db: Session,
+    user_id: int,
+    orb_state: str,
+    device: Optional[OrbDevice] = None,
+    active_sub_block_id: Optional[int] = None,
+    remaining_seconds: Optional[int] = None,
+) -> dict[str, Any]:
+    """Synchronize hardware-reported state changes without re-running rewards or tasks."""
+    orb = device or get_or_create_primary_orb(db, user_id)
+    normalized = orb_state if orb_state in VALID_ORB_STATES else "idle"
+    orb.current_state = normalized
+    orb.last_seen_at = _utcnow_naive()
+    orb.is_online = True
+    if normalized in {"idle", "arcade_payout", "session_complete"}:
+        orb.session_end_at = None
+        if normalized == "idle":
+            orb.session_started_at = None
+            orb.remaining_seconds_snapshot = None
+    if active_sub_block_id is not None:
+        orb.active_sub_block_id = active_sub_block_id
+    if remaining_seconds is not None:
+        orb.remaining_seconds_snapshot = remaining_seconds
+    db.commit()
+    db.refresh(orb)
+    return {"snapshot": get_orb_snapshot(db, user_id, orb)}
+
+
+def get_door_state_summary(db: Session, user_id: int) -> dict[str, Any]:
+    """Return current door status, leave-home readiness, and recent door node alerts."""
+    checklist = get_checklist_summary(db, user_id)
+    recent_alerts = (
+        db.query(DoorAlertLog)
+        .filter(DoorAlertLog.user_id == user_id)
+        .order_by(DoorAlertLog.created_at.desc())
+        .limit(10)
+        .all()
+    )
+    serialized = [
+        {
+            "id": a.id,
+            "event_type": a.event_type,
+            "missing_items": a.missing_items_json or [],
+            "alert_triggered": a.alert_triggered,
+            "created_at": a.created_at.isoformat() if a.created_at else None,
+        }
+        for a in recent_alerts
+    ]
+    latest = serialized[0] if serialized else None
+    return {
+        "door_open": bool(latest and latest["event_type"] in {"door_opened", "opened", "open"}),
+        "alert_active": bool(latest and latest["alert_triggered"] and not checklist["all_clear"]),
+        "is_clear": checklist["all_clear"],
+        "armed_count": checklist["armed_count"],
+        "scanned_count": checklist["scanned_count"],
+        "missing_items": checklist["missing_items"],
+        "last_event": latest,
+        "recent_events": serialized,
+        "checklist": checklist,
     }
 
 

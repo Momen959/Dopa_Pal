@@ -1,0 +1,3 @@
+httpx>=0.27
+# Optional, only for the serial transport:
+pyserial>=3.5

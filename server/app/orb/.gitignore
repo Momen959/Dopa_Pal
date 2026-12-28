@@ -1,0 +1,6 @@
+# WiFi credentials and bridge address
+firmware/focus_orb/secrets.h
+# Python
+bridge/__pycache__/
+bridge/**/__pycache__/
+*.pyc

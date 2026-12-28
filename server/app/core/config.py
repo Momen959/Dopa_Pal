@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     STT_API_BASE_URL: str = ""
     STT_API_KEY: str = ""
     WHISPER_MODEL: str = "whisper-1"
+
+    # Optional Focus Orb USB Serial Bridge Auto-Attach (off by default)
+    ORB_SERIAL_PORT: str = ""
+    ORB_SERIAL_BAUD: int = 115200
     
     # Optional local file system path for configuration fallback
     model_config = SettingsConfigDict(

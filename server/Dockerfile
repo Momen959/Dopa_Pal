@@ -9,8 +9,9 @@ COPY --from=mwader/static-ffmpeg:7.0 /ffmpeg /ffprobe /usr/local/bin/
 
 WORKDIR /server
 
-# Enable bytecode compilation and unbuffered logging
+# Enable bytecode compilation, unbuffered logging, and copy link mode for cache mounts
 ENV UV_COMPILE_BYTECODE=1
+ENV UV_LINK_MODE=copy
 ENV PYTHONUNBUFFERED=1
 
 # Force uv to build the virtual environment in an isolated path
@@ -23,7 +24,7 @@ COPY pyproject.toml uv.lock ./
 # Cache mount persists uv's package downloads across build invocations,
 # so even when pyproject.toml/uv.lock changes (invalidating this layer),
 # already-downloaded wheels are reused instead of fetched again.
-RUN --mount=type=cache,target=/root/.cache/uv \
+RUN --mount=type=cache,id=dopapal-uv-cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project
 
 # Copy all source code

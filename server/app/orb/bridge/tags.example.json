@@ -1,0 +1,5 @@
+{
+  "A1B2C3D4": {"profile": "study", "auto_start": true},
+  "11223344": {"profile": "writing", "auto_start": true},
+  "DEADBEEF": {"profile": "chores", "auto_start": false}
+}

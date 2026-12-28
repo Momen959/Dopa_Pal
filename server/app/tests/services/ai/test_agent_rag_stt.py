@@ -188,7 +188,12 @@ def test_chat_agent_ask_history_ambient_and_summary_endpoints():
                 assert focus_mode.is_focus_mode_active() is True
                 focus_mode.toggle_focus_mode(False)
 
-                # Confirm Task persisted with SourceType.ASSISTANT
+                # SRS v1.2 FR-CAP-03: create_task stages a draft; task list stays empty until confirmed
+                assert client.get("/api/v1/tasks").json() == []
+                assert len(data_agent["pending_drafts"]) == 1
+                draft_id = data_agent["pending_drafts"][0]["id"]
+                r_conf_draft = client.post(f"/api/v1/drafts/{draft_id}/confirm")
+                assert r_conf_draft.status_code == 200
                 tasks_resp = client.get("/api/v1/tasks").json()
                 assert any(t["source_type"] == SourceType.ASSISTANT.value for t in tasks_resp)
 

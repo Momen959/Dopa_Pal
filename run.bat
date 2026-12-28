@@ -2,6 +2,13 @@
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
+set FORCE_BUILD=0
+if /i "%~1"=="--build" set FORCE_BUILD=1
+if /i "%~1"=="-b" set FORCE_BUILD=1
+
+set DOCKER_BUILDKIT=1
+set COMPOSE_DOCKER_CLI_BUILD=1
+
 echo Starting dopaPal local stack + Electron desktop client...
 
 if not exist .env (
@@ -19,12 +26,36 @@ if %errorlevel% neq 0 (
 echo Cleaning stale containers (preserving database volumes)...
 docker compose down --remove-orphans >nul 2>&1
 
-echo Building and starting backend services...
-docker compose up -d --build
-if %errorlevel% neq 0 (
-    echo Failed to start Docker backend containers.
-    pause
-    exit /b 1
+REM Only rebuild backend image when missing, dependencies/Dockerfile changed, or --build is passed.
+set NEED_BUILD=%FORCE_BUILD%
+docker image inspect dopapal_system-backend >nul 2>&1
+if %errorlevel% neq 0 set NEED_BUILD=1
+
+set DEPS_HASH=
+for /f "usebackq delims=" %%H in (`powershell -NoProfile -Command "$f = @('server/pyproject.toml','server/uv.lock','server/Dockerfile') | Where-Object { Test-Path $_ }; $s = ($f | ForEach-Object { (Get-FileHash $_ -Algorithm SHA256).Hash }) -join ''; if ($s) { [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($s))).Replace('-','') }"`) do set DEPS_HASH=%%H
+
+set STAMP_FILE=.backend-deps.sha256
+set PREV_HASH=
+if exist "%STAMP_FILE%" set /p PREV_HASH=<"%STAMP_FILE%"
+if not "%DEPS_HASH%"=="%PREV_HASH%" set NEED_BUILD=1
+
+if "%NEED_BUILD%"=="1" (
+    echo Building and starting backend services ^(uv wheel cache enabled^)...
+    docker compose up -d --build
+    if !errorlevel! neq 0 (
+        echo Failed to start Docker backend containers.
+        pause
+        exit /b 1
+    )
+    if defined DEPS_HASH >"%STAMP_FILE%" echo %DEPS_HASH%
+) else (
+    echo Backend dependencies unchanged — reusing existing Docker image ^(pass --build to force^).
+    docker compose up -d
+    if !errorlevel! neq 0 (
+        echo Failed to start Docker backend containers.
+        pause
+        exit /b 1
+    )
 )
 
 echo Waiting for backend health at http://127.0.0.1:8000/health ...

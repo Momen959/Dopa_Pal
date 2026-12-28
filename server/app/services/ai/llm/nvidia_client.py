@@ -11,6 +11,19 @@ from openai import OpenAI, APIError, APIConnectionError, APITimeoutError
 
 logger = logging.getLogger(__name__)
 
+
+class _RedactSdkPayloadFilter(logging.Filter):
+    """FR-CAP-13 / NFR-PRIV-01: prevent OpenAI/HTTP SDK debug loggers from emitting raw user text."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return record.levelno >= logging.WARNING
+
+
+for _sdk_logger_name in ("openai", "openai._base_client", "httpcore", "httpx"):
+    _sdk_lg = logging.getLogger(_sdk_logger_name)
+    if not any(isinstance(f, _RedactSdkPayloadFilter) for f in _sdk_lg.filters):
+        _sdk_lg.addFilter(_RedactSdkPayloadFilter())
+
 DEFAULT_NVIDIA_URL = "https://integrate.api.nvidia.com/v1"
 DEFAULT_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
 DEFAULT_TIMEOUT_SECONDS = 15.0
@@ -96,6 +109,7 @@ class NvidiaClient:
                 base_url=self._config.base_url,
                 api_key=self._config.api_key,
                 timeout=self._config.timeout_seconds,
+                max_retries=0 if _is_ollama_endpoint(self._config) else 1,
             )
 
         self._fallback_clients: list[tuple[NvidiaConfig, OpenAI]] = []
@@ -107,6 +121,7 @@ class NvidiaClient:
                         base_url=fb.base_url,
                         api_key=fb.api_key,
                         timeout=fb.timeout_seconds,
+                        max_retries=0 if _is_ollama_endpoint(fb) else 1,
                     ),
                 ))
 

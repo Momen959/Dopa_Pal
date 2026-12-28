@@ -135,16 +135,37 @@ def test_agent_local_crud_and_confirmation_gated_delete_and_external_writes():
                 mock_llm = MagicMock()
                 fake_ai._llm_client = mock_llm
 
-                # 1. Agent immediately creates + edits + segments task without confirmation
+                # 1. SRS v1.2: create_task stages a draft; edit_task & segment_task(apply_to_task=True) stage proposals
                 mock_llm.chat_with_tools.side_effect = [
                     {"content": "", "tool_calls": [{"id": "c1", "name": "create_task", "arguments": {"task_text": "Draft Focus Orb docs by Friday 2h"}}]},
-                    {"content": "", "tool_calls": [{"id": "c2", "name": "edit_task", "arguments": {"task_id": 1, "title": "Draft Focus Orb Technical Spec"}}]},
-                    {"content": "", "tool_calls": [{"id": "c2b", "name": "segment_task", "arguments": {"task_id": 1, "apply_to_task": True}}]},
-                    {"content": "Created, renamed, and split **Draft Focus Orb Technical Spec**.", "tool_calls": []},
+                    {"content": "Draft ready for confirmation.", "tool_calls": []},
                 ]
                 with patch("app.api.v1.chat.get_ai_service", return_value=fake_ai):
-                    r1 = client.post("/api/v1/chat", json={"messages": [{"role": "user", "content": "Create, rename, and split my spec task"}]})
+                    r1 = client.post("/api/v1/chat", json={"messages": [{"role": "user", "content": "Create my spec task"}]})
                 assert r1.status_code == 200
+                assert client.get("/api/v1/tasks").json() == []
+                draft_id = r1.json()["pending_drafts"][0]["id"]
+                assert client.post(f"/api/v1/drafts/{draft_id}/confirm").status_code == 200
+                assert len(client.get("/api/v1/tasks").json()) == 1
+
+                # Structural edit & segment(apply_to_task=True) MUST require confirmation (FR-AST-01)
+                mock_llm.chat_with_tools.side_effect = [
+                    {
+                        "content": "",
+                        "tool_calls": [
+                            {"id": "c2", "name": "edit_task", "arguments": {"task_id": 1, "title": "Draft Focus Orb Technical Spec"}},
+                            {"id": "c2b", "name": "segment_task", "arguments": {"task_id": 1, "apply_to_task": True}},
+                        ],
+                    },
+                    {"content": "Please confirm rename and split.", "tool_calls": []},
+                ]
+                with patch("app.api.v1.chat.get_ai_service", return_value=fake_ai):
+                    r_edit = client.post("/api/v1/chat", json={"messages": [{"role": "user", "content": "Rename and split my spec task"}]})
+                assert r_edit.status_code == 200
+                edit_actions = r_edit.json()["pending_actions"]
+                assert {a["tool_name"] for a in edit_actions} == {"edit_task", "segment_task"}
+                for act in edit_actions:
+                    assert client.post(f"/api/v1/chat/actions/{act['id']}/confirm").status_code == 200
                 tasks = client.get("/api/v1/tasks").json()
                 assert tasks[0]["title"] == "Draft Focus Orb Technical Spec"
                 assert len(tasks[0]["sub_blocks"]) >= 1
