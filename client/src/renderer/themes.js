@@ -14,7 +14,74 @@ const CAT = {
   'cat-purple-tint': '#F3E8FD',
 };
 
+// ─── Two-axis Orb Appearance (UI/UX Design v1.2 §2.7, FR-THM-07..11) ────────
+// Material and Palette are completely independent axes; all share one 120-pt shape & physics.
+export const ORB_MATERIALS = [
+  { id: 'gummy', name: 'Gummy', labelAr: 'جامي', description: 'Gradient, crisp rim & tinted specular (default).' },
+  { id: 'jelly', name: 'Jelly', labelAr: 'جيلي', description: 'Soft inner glow with a bright crown highlight.' },
+  { id: 'putty', name: 'Putty', labelAr: 'معجون', description: 'Matte, textured & quiet for low-stimulation days.' },
+];
+
+export const ORB_PALETTES = [
+  { id: 'amber', name: 'Amber', labelAr: 'كهرماني', base: '#F2A03C', deep: '#A46212', light: '#EFD6B8', specular: '#F7F5F3' },
+  { id: 'plum',  name: 'Plum',  labelAr: 'برقوقي',  base: '#9A6FC0', deep: '#5D3A7C', light: '#D4C7E0', specular: '#F5F4F6' },
+  { id: 'sage',  name: 'Sage',  labelAr: 'مرمية',   base: '#8FA477', deep: '#566445', light: '#D0D6C9', specular: '#F4F4F3' },
+  { id: 'rose',  name: 'Rose',  labelAr: 'وردي',    base: '#E2837F', deep: '#A7312C', light: '#EDD0CF', specular: '#F8F6F6' },
+];
+
 export const THEMES = [
+  {
+    id: 'paper-v12',
+    name: 'Warm Paper (v1.2)',
+    cost: 0,
+
+    // ── Accent (Table 4: Plum — balance, active nav, timer ring, single link) ──
+    accent: '#6A4C93',
+    'accent-rgb': '106,76,147',
+    glow: 'rgba(106,76,147,.16)',
+    dim: '#EFE7F6',
+
+    // ── Surfaces (Table 4 & §2.1: warm uncoated cream paper) ──────────────
+    bg: '#F7F1E4',
+    'bg-rgb': '247,241,228',
+    'bg-canvas': '#F7F1E4',
+    'bg-card': '#FFFCF4',
+    'bg-card-2': '#EFE7F6',
+    surface: '#FFFCF4',
+    'surface-rgb': '255,252,244',
+    surface2: '#F2EBDC',
+    'surface-alt': '#FFFCF4',
+    'surface-alt2': '#EFE7F6',
+
+    // ── Hairlines & desk shadows ──────────────────────────────────────────
+    border: '#E3D7C3',
+    'shadow-ink': '42,37,33',
+
+    // ── Ink (Table 4: warm charcoal Ink & Muted — never pure black) ───────
+    text: '#2A2521',
+    text2: '#7A6E5F',
+    text3: '#9C8F7E',
+    'text3-rgb': '156,143,126',
+    'ink-primary': '#2A2521',
+    'ink-muted': '#7A6E5F',
+    'ink-faint': '#9C8F7E',
+
+    // ── Functional colours (Table 4: Butter / Sage / Plum / Clay) ─────────
+    high: '#E7C36A',
+    'high-rgb': '231,195,106',
+    med: '#7C8B6B',
+    low: '#6A4C93',
+    'low-rgb': '106,76,147',
+    error: '#C4643C',
+    'error-rgb': '196,100,60',
+
+    // ── Misc ──────────────────────────────────────────────────────────────
+    overlay: 'rgba(42,37,33,.16)',
+    'overlay-rgb': '42,37,33',
+    'glass-rgb': '255,252,244',
+
+    ...CAT,
+  },
   {
     id: 'default',
     name: 'Material Dark',
@@ -165,8 +232,52 @@ export function applyTheme(themeId) {
 
 export function getActiveThemeId() {
   try {
-    return localStorage.getItem('dopapal_active_theme_v3') || 'default';
+    return localStorage.getItem('dopapal_active_theme_v3') || 'paper-v12';
   } catch {
-    return 'default';
+    return 'paper-v12';
+  }
+}
+
+export function getStoredOrbMaterial() {
+  try {
+    const val = localStorage.getItem('dopapal_orb_material');
+    return ORB_MATERIALS.some(m => m.id === val) ? val : 'gummy';
+  } catch {
+    return 'gummy';
+  }
+}
+
+export function getStoredOrbPalette() {
+  try {
+    const val = localStorage.getItem('dopapal_orb_palette');
+    return ORB_PALETTES.some(p => p.id === val) ? val : 'amber';
+  } catch {
+    return 'amber';
+  }
+}
+
+export const TEXT_SIZES = [
+  { id: 'compact', name: 'Compact', description: 'Tighter type scale for more on screen.' },
+  { id: 'standard', name: 'Standard', description: 'Balanced warm-paper default scale.' },
+  { id: 'large', name: 'Large', description: 'Easier scanning with larger type.' },
+  { id: 'xlarge', name: 'Extra large', description: 'Maximum readability across every panel.' },
+];
+
+export function getStoredTextSize() {
+  try {
+    const val = localStorage.getItem('dopapal_text_size');
+    return TEXT_SIZES.some(s => s.id === val) ? val : 'standard';
+  } catch {
+    return 'standard';
+  }
+}
+
+export function getStoredReducedMotion() {
+  try {
+    const stored = localStorage.getItem('dopapal_reduced_motion');
+    if (stored !== null) return stored === '1';
+    return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
   }
 }

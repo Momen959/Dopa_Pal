@@ -1,13 +1,21 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './Dashboard.css';
 import api from '../../services/api';
-import { connectDopaPalSocket } from '../../services/wsClient';
+import { connectDopaPalSocket, playOrbTtsPayload } from '../../services/wsClient';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { THEMES } from '../../themes';
+import { THEMES, ORB_MATERIALS, ORB_PALETTES } from '../../themes';
 import { useTheme } from '../../contexts/ThemeContext';
 import { createAudioPlayer } from '../AudioLab/audioEngine';
 import { MixSlot } from '../AudioLab/MixSlot';
 import FocusOrbPanel from '../FocusOrb/FocusOrbPanel';
+import DopaPalOrb from '../Orb/DopaPalOrb';
+import LanguageOnboarding from '../Onboarding/LanguageOnboarding';
+import DraftCard from '../DraftCard/DraftCard';
+import TodayView from '../Day/TodayView';
+import SyncQueueView from '../SyncQueue/SyncQueueView';
+import ProposalCard from '../Assistant/ProposalCard';
+import PendingProposalsView from '../Assistant/PendingProposalsView';
+import SettingsView from '../Settings/SettingsView';
 
 
 /**
@@ -303,55 +311,10 @@ const THEME_UNLOCK_NOTES = {
   gold: 'Unlocks at 10,000 XP',
 };
 
-const LANGUAGE_OPTIONS = [
-  { code: 'ar', label: 'Arabic', native: 'العربية', dir: 'rtl', region: 'MENA' },
-  { code: 'en', label: 'English', native: 'English', dir: 'ltr', region: 'Global' },
-  { code: 'fr', label: 'French', native: 'Français', dir: 'ltr', region: 'Europe' },
-  { code: 'es', label: 'Spanish', native: 'Español', dir: 'ltr', region: 'LatAm / Europe' },
-  { code: 'de', label: 'German', native: 'Deutsch', dir: 'ltr', region: 'Europe' },
-  { code: 'tr', label: 'Turkish', native: 'Türkçe', dir: 'ltr', region: 'Turkey' },
-  { code: 'fa', label: 'Persian', native: 'فارسی', dir: 'rtl', region: 'Iran' },
-  { code: 'ur', label: 'Urdu', native: 'اردو', dir: 'rtl', region: 'Pakistan' },
-  { code: 'hi', label: 'Hindi', native: 'हिन्दी', dir: 'ltr', region: 'India' },
-  { code: 'ja', label: 'Japanese', native: '日本語', dir: 'ltr', region: 'Japan' },
-  { code: 'zh', label: 'Chinese', native: '中文', dir: 'ltr', region: 'China' },
-];
-
-const NOTIFICATION_LEVELS = [
-  { id: 'off', label: 'Off', detail: 'No proactive alerts' },
-  { id: 'essentials', label: 'Essentials', detail: 'Deadlines, completions, critical sync' },
-  { id: 'balanced', label: 'Balanced', detail: 'Essential plus reminders and summaries' },
-  { id: 'high-touch', label: 'High Touch', detail: 'Frequent prompts, nudges, and digest' },
-];
-
-const NOTIFICATION_CHANNELS = [
-  { id: 'in_app', label: 'In-app' },
-  { id: 'push', label: 'Push' },
-  { id: 'email', label: 'Email' },
-  { id: 'sound', label: 'Sound' },
-];
-
-const NOTIFICATION_CATEGORIES = [
-  { id: 'deadlines', label: 'Deadlines' },
-  { id: 'streaks', label: 'Streaks' },
-  { id: 'sync', label: 'Sync updates' },
-  { id: 'rewards', label: 'Rewards' },
-  { id: 'daily_digest', label: 'Daily digest' },
-  { id: 'focus_bursts', label: 'Focus bursts' },
-];
-
-const NOTIFICATION_DIGESTS = [
-  { id: 'none', label: 'Never' },
-  { id: 'daily', label: 'Daily' },
-  { id: 'weekdays', label: 'Weekdays' },
-  { id: 'weekly', label: 'Weekly' },
-];
-
 const INTEGRATION_PROVIDERS = [
   { id: 'google', name: 'Google', accent: '#38bdf8', apps: ['Tasks', 'Calendar', 'Gmail'], tokenLabel: 'OAuth access token', settingLabel: 'Account email', settingKey: 'email' },
   { id: 'notion', name: 'Notion', accent: '#f8fafc', apps: ['Databases', 'Tasks'], tokenLabel: 'Integration token', settingLabel: 'Database ID', settingKey: 'database_id' },
   { id: 'jira', name: 'Jira', accent: '#60a5fa', apps: ['Issues', 'Projects'], tokenLabel: 'API token', settingLabel: 'Project key', settingKey: 'project_key' },
-  { id: 'canvas', name: 'Canvas LMS', accent: '#fb7185', apps: ['Assignments', 'Courses'], tokenLabel: 'Access token', settingLabel: 'Course ID', settingKey: 'course_id' },
 ];
 
 /* ─── PINCH categories — single source of truth (no emojis) ── */
@@ -792,7 +755,21 @@ const ChipInput = ({ values = [], onChange, placeholder }) => {
    ══════════════════════════════════════════════════════════ */
 export default function Dashboard() {
   const { t, lang, changeLanguage, isRTL } = useLanguage();
-  const { theme, changeTheme, toggleTheme: toggleSharedTheme } = useTheme();
+  const {
+    theme,
+    changeTheme,
+    toggleTheme: toggleSharedTheme,
+    orbMaterial,
+    orbPalette,
+    reducedMotion,
+    setOrbMaterial,
+    setOrbPalette,
+    setReducedMotion,
+    hydrateAppearance,
+  } = useTheme();
+  const [showLanguageOnboarding, setShowLanguageOnboarding] = useState(() => {
+    try { return !localStorage.getItem('dopapal_lang_chosen'); } catch { return false; }
+  });
   const overlayRgb = theme['overlay-rgb'] || '255,255,255';
   const overlayColor = (opacity) => `rgba(${overlayRgb}, ${opacity})`;
   const chatEndRef = useRef(null);
@@ -822,24 +799,26 @@ export default function Dashboard() {
   const dismissToast = (id, delay = 2200) =>
     setTimeout(() => setToasts(ts => ts.filter(t => t.id !== id)), delay);
 
-  // Chat state
+  // Chat state (NFR-AVAIL-04: persist typed input across restarts)
   const [chatMessages, setChatMessages] = useState([
-    { sender: 'ai', text: 'Hello! I am DopaPal, your personal AI focus assistant. How can I help you today?' }
+    { sender: 'ai', text: 'Hello! I am DopaPal. Talk anything through here — nothing becomes a task unless you ask.' }
   ]);
-  const [chatInput, setChatInput] = useState('');
+  const [chatInput, setChatInput] = useState(() => {
+    try { return localStorage.getItem('dopapal_chat_input_v1') || ''; } catch { return ''; }
+  });
   const [isTyping, setIsTyping] = useState(false);
+  const [openDrafts, setOpenDrafts] = useState([]);
+  const [assistantView, setAssistantView] = useState('chat'); // 'chat' | 'proposals'
+  const [pendingProposalCount, setPendingProposalCount] = useState(0);
 
   // Profile state
   const [userName, setUserName] = useState('Anchor User');
   const [isEditingName, setIsEditingName] = useState(false);
-  const [accountForm, setAccountForm] = useState({
-    name: 'Anchor User',
-    wakeTimePref: '07:30',
-  });
 
-  // Add Task Modal State
+  // Add Task Modal State (FR-CAP-16: always flows through TaskDraft before creating a task)
   const [showAddTaskModal, setShowAddTaskModal] = useState(false);
-  const [addTaskView, setAddTaskView] = useState('options'); // 'options', 'manual', 'ai', 'voice'
+  const [addTaskView, setAddTaskView] = useState('options'); // 'options', 'manual', 'ai', 'draft'
+  const [modalDraft, setModalDraft] = useState(null);
   const [taskData, setTaskData] = useState({ title: '', duration: '', due: '', notes: '' });
   const [aiText, setAiText] = useState('');
   const [isRecording, setIsRecording] = useState(false);
@@ -850,7 +829,7 @@ export default function Dashboard() {
 
   // Theme state
   const [userXp, setUserXp] = useState(0);
-  const [unlockedThemes, setUnlockedThemes] = useState(['default', 'calmed-light']);
+  const [unlockedThemes, setUnlockedThemes] = useState(['paper-v12', 'default', 'calmed-light']);
   const [unlockedShopItems, setUnlockedShopItems] = useState([]);
   const [activeMusic, setActiveMusic] = useState('none');
   const [audioVolume, setAudioVolume] = useState(0.55);
@@ -1050,28 +1029,6 @@ export default function Dashboard() {
   const [notionSchema, setNotionSchema] = useState(null);
   const [notionSchemaLoading, setNotionSchemaLoading] = useState(false);
 
-  // Settings state
-  const [languageDraft, setLanguageDraft] = useState({
-    primary: 'ar',
-    secondary: 'en',
-    contentMode: 'auto',
-    transliteration: false,
-    dateFormat: 'locale',
-    numberFormat: 'locale',
-  });
-  const [notificationDraft, setNotificationDraft] = useState({
-    level: 'balanced',
-    channels: ['in_app', 'sound'],
-    categories: ['deadlines', 'streaks', 'rewards'],
-    digest: 'daily',
-    quietStart: '21:00',
-    quietEnd: '08:00',
-    soundProfile: 'soft',
-  });
-  const [settingsSaving, setSettingsSaving] = useState(false);
-  const [settingsMessage, setSettingsMessage] = useState('');
-  const [settingsPage, setSettingsPage] = useState(null); // null = grid, or section id
-
   // Streak & gamification state
   const [streak, setStreak] = useState(0);
   const [streakEmoji, setStreakEmoji] = useState('🔥');
@@ -1085,11 +1042,11 @@ export default function Dashboard() {
 
     const savedUnlocked = localStorage.getItem('dopapal_themes_v3');
     if (savedUnlocked) {
-      const merged = [...new Set([...JSON.parse(savedUnlocked), 'default', 'calmed-light'])];
+      const merged = [...new Set([...JSON.parse(savedUnlocked), 'paper-v12', 'default', 'calmed-light'])];
       setUnlockedThemes(merged);
       localStorage.setItem('dopapal_themes_v3', JSON.stringify(merged));
     } else {
-      const seededThemes = ['default', 'calmed-light'];
+      const seededThemes = ['paper-v12', 'default', 'calmed-light'];
       setUnlockedThemes(seededThemes);
       localStorage.setItem('dopapal_themes_v3', JSON.stringify(seededThemes));
     }
@@ -1153,18 +1110,6 @@ export default function Dashboard() {
 
     const savedName = localStorage.getItem('dopapal_username');
     if (savedName) setUserName(savedName);
-
-    const savedLanguageDraft = localStorage.getItem('dopapal_language_prefs_v1');
-    if (savedLanguageDraft) {
-      try {
-        setLanguageDraft(prev => ({ ...prev, ...JSON.parse(savedLanguageDraft) }));
-      } catch {
-        // ignore malformed local draft
-      }
-    }
-
-    const savedNotificationDraft = localStorage.getItem('dopapal_notification_prefs_v1');
-
   }, []);
 
   const activeTheme = theme.id;
@@ -1194,83 +1139,12 @@ export default function Dashboard() {
   useEffect(() => {
     if (tab === 'settings') {
       fetchIntegrations();
-      api.getUserSettings()
-        .then(data => {
-          if (data?.name) {
-            setUserName(data.name);
-            setAccountForm(prev => ({ ...prev, name: data.name }));
-          }
-          if (data?.wake_time_pref) {
-            const wake = data.wake_time_pref.slice(0, 5);
-            setAccountForm(prev => ({ ...prev, wakeTimePref: wake }));
-            localStorage.setItem('dopapal_wake_time_v1', wake);
-          }
-          if (data?.language) {
-            setLanguageDraft(prev => ({ ...prev, primary: data.language }));
-          }
-        })
-        .catch(() => { });
     }
   }, [tab]);
 
   const getIntegrationStatus = (providerId) => (
     integrationStatuses.find(status => status.provider === providerId) || { provider: providerId, connected: false }
   );
-
-  const toggleListValue = (list, value) => (
-    list.includes(value) ? list.filter(item => item !== value) : [...list, value]
-  );
-
-  const saveAccountSettings = async () => {
-    setSettingsSaving(true);
-    setSettingsMessage('');
-    try {
-      const payload = {
-        name: accountForm.name.trim(),
-        wake_time_pref: accountForm.wakeTimePref,
-        language: languageDraft.primary,
-      };
-      await api.updateUserSettings(payload);
-      setUserName(accountForm.name.trim() || 'Anchor User');
-      localStorage.setItem('dopapal_username', accountForm.name.trim() || 'Anchor User');
-      localStorage.setItem('dopapal_wake_time_v1', accountForm.wakeTimePref);
-      setSettingsMessage('Account settings saved.');
-    } catch (err) {
-      console.error('Error saving account settings:', err);
-      setSettingsMessage('Could not save account settings.');
-    } finally {
-      setSettingsSaving(false);
-    }
-  };
-
-  const saveLanguageSettings = async () => {
-    setSettingsSaving(true);
-    setSettingsMessage('');
-    try {
-      await changeLanguage(languageDraft.primary);
-      localStorage.setItem('dopapal_language_prefs_v1', JSON.stringify(languageDraft));
-      setSettingsMessage('Language preferences saved.');
-    } catch (err) {
-      console.error('Error saving language settings:', err);
-      setSettingsMessage('Could not save language preferences.');
-    } finally {
-      setSettingsSaving(false);
-    }
-  };
-
-  const saveNotificationSettings = async () => {
-    setSettingsSaving(true);
-    setSettingsMessage('');
-    try {
-      localStorage.setItem('dopapal_notification_prefs_v1', JSON.stringify(notificationDraft));
-      setSettingsMessage('Notification preferences saved.');
-    } catch (err) {
-      console.error('Error saving notification settings:', err);
-      setSettingsMessage('Could not save notification preferences.');
-    } finally {
-      setSettingsSaving(false);
-    }
-  };
 
   const submitIntegration = async (e) => {
     e.preventDefault();
@@ -1547,12 +1421,22 @@ export default function Dashboard() {
 
   useEffect(() => {
     fetchTasksAndBubble();
+    api.getDrafts('draft').then(res => {
+      if (Array.isArray(res?.drafts)) setOpenDrafts(res.drafts);
+    }).catch(() => {});
 
     // Optional: listen for IPC reload events
     if (IS_ELECTRON && window.electronAPI.onDashboardRefresh) {
       return window.electronAPI.onDashboardRefresh(() => fetchTasksAndBubble());
     }
   }, [tab]); // Refresh when tab changes
+
+  useEffect(() => {
+    try {
+      if (chatInput) localStorage.setItem('dopapal_chat_input_v1', chatInput);
+      else localStorage.removeItem('dopapal_chat_input_v1');
+    } catch { }
+  }, [chatInput]);
 
   // Poll background sync status + live WebSocket mirror with Bubble & Focus Orb
   useEffect(() => {
@@ -1593,13 +1477,21 @@ export default function Dashboard() {
           fetchTasksAndBubble();
           if (eventName === 'orb_stuck_rerouted') {
             pushToast("Orb 'I'm Stuck': split stalled step into 3 calm steps", 'info', 4000);
+            if (data?.tts) playOrbTtsPayload(data.tts);
           } else if (eventName === 'orb_voice_processed' && data?.task?.title) {
             pushToast(`Orb voice task added: ${data.task.title}`, 'success', 3500);
+            if (data?.tts) playOrbTtsPayload(data.tts);
           }
+        } else if (eventName === 'settings_updated') {
+          if (data?.appearance) hydrateAppearance(data.appearance);
+        } else if (eventName === 'orb_tts') {
+          playOrbTtsPayload(data);
         } else if (eventName === 'door_alert') {
           pushToast(data?.message || 'Leave-home alert: unscanned essentials detected!', 'error', 6500);
+          if (data?.tts) playOrbTtsPayload(data.tts);
         } else if (eventName === 'door_clear') {
           pushToast(data?.message || 'All leave-home essentials scanned.', 'success', 3500);
+          if (data?.tts) playOrbTtsPayload(data.tts);
         }
       },
     });
@@ -1628,78 +1520,59 @@ export default function Dashboard() {
     }, 2000);
   };
 
-  /* ── Add Task Logic ────────────────────────────────────── */
-  const submitNewTask = async (source, extraData = null) => {
+  /* ── Single-gate Add Task capture → always creates a TaskDraft first (FR-CAP-03..16) ── */
+  const submitNewTask = async (source) => {
     setIsSubmittingTask(true);
-    // Background the work: close the modal right away and track via a toast,
-    // so the user isn't held on a blocking "Saving…" screen.
-    setShowAddTaskModal(false);
-    setAddTaskView('options');
-    const toastId = pushToast('Adding task…', 'loading', 0);
     try {
+      let res = null;
       if (source === 'manual') {
-        // Use the server's duration parser for consistent parsing
-        let hours = 2.0;
-
+        // Rule #5: never invent effort (no default 2.0h) and never invent a +7d deadline.
+        let hours = null;
         if (taskData.duration && taskData.duration.trim()) {
           try {
-            // Call the server's duration parser API
             const response = await fetch(`${API_BASE_URL}/parse-duration`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ duration: taskData.duration })
+              body: JSON.stringify({ duration: taskData.duration }),
             });
-
             if (response.ok) {
               const result = await response.json();
               hours = result.hours;
             } else {
-              // Fallback to client-side parsing if server API fails
               hours = parseDuration(taskData.duration);
             }
-          } catch (error) {
-            console.error("Failed to parse duration:", error);
-            // Fallback to client-side parsing
+          } catch {
             hours = parseDuration(taskData.duration);
           }
         }
-
-        const payload = {
-          title: taskData.title,
-          deadline: taskData.due ? new Date(taskData.due).toISOString() : new Date(Date.now() + 86400000 * 7).toISOString(),
+        const rawText = taskData.notes?.trim()
+          ? `${taskData.title.trim()}. ${taskData.notes.trim()}`
+          : taskData.title.trim();
+        res = await api.createDraft({
+          rawText,
+          title: taskData.title.trim(),
+          deadline: taskData.due?.trim() ? taskData.due.trim() : null,
           estimatedHours: hours,
           sourceType: 'manual',
-          interestTag: null
-        };
-
-        if (IS_ELECTRON) {
-          await window.electronAPI.createTask(payload);
-        } else {
-          await api.createTask(payload);
-        }
+        });
       } else if (source === 'ai') {
-        const payload = {
-          source_text: aiText,
-          source_type: isVoiceTask ? 'voice' : 'highlight'
-        };
-
-        if (IS_ELECTRON) {
-          await window.electronAPI.ingestTask(payload);
-        } else {
-          await api.ingestTask(payload.source_text, payload.source_type);
-        }
+        res = await api.createDraft({
+          rawText: aiText.trim(),
+          sourceType: isVoiceTask ? 'voice' : 'highlight',
+        });
       }
 
-      setTaskData({ title: '', duration: '', due: '', notes: '' });
-      setAiText('');
-      setIsVoiceTask(false);
-      await fetchTasksAndBubble();
-      updateToast(toastId, 'Task added', 'success');
-      dismissToast(toastId);
+      if (res?.draft) {
+        setModalDraft(res.draft);
+        setOpenDrafts(prev => [res.draft, ...prev.filter(d => d.id !== res.draft.id)]);
+        setAddTaskView('draft');
+        setTaskData({ title: '', duration: '', due: '', notes: '' });
+        setAiText('');
+        setIsVoiceTask(false);
+      }
     } catch (e) {
-      console.error("Failed to submit task:", e);
-      updateToast(toastId, 'Could not add task — ' + (e?.message || 'try again'), 'error');
-      dismissToast(toastId, 3600);
+      console.error("Failed to create draft:", e);
+      pushToast('Could not create draft — ' + (e?.response?.data?.detail || e?.message || 'try again'), 'error', 3600);
     } finally {
       setIsSubmittingTask(false);
     }
@@ -1787,30 +1660,18 @@ export default function Dashboard() {
 
   const submitVoiceTask = async (audioBlob) => {
     try {
-      const formData = new FormData();
-      formData.append('file', audioBlob, 'voice_recording.webm');
-      formData.append('source_type', 'voice');
-
-      const response = await fetch(`${API_BASE_URL}/tasks/ingest-voice`, {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.detail || `Upload failed: ${response.status}`);
+      // FR-CAP-16: Voice capture always opens a TaskDraft first, never writes directly to tasks.
+      const result = await api.createVoiceDraft(audioBlob, 'voice');
+      if (result?.draft) {
+        setModalDraft(result.draft);
+        setOpenDrafts(prev => [result.draft, ...prev.filter(d => d.id !== result.draft.id)]);
+        setAddTaskView('draft');
+        setTaskData({ title: '', duration: '', due: '', notes: '' });
+        setAiText('');
+        setIsVoiceTask(false);
       }
-
-      const result = await response.json();
-      console.log('[Voice] Ingestion successful:', result);
-
-      // Reset forms and refresh
-      setTaskData({ title: '', duration: '', due: '', notes: '' });
-      setAiText('');
-      setIsVoiceTask(false);
-      await fetchTasksAndBubble();
     } catch (e) {
-      console.error("Failed to submit voice task:", e);
+      console.error("Failed to create voice draft:", e);
       throw e;
     }
   };
@@ -2057,16 +1918,55 @@ export default function Dashboard() {
           sender: 'ai',
           text: aiText,
           pendingActions: Array.isArray(response?.pending_actions) ? response.pending_actions : [],
+          pendingDrafts: Array.isArray(response?.pending_drafts) ? response.pending_drafts : [],
           toolsExecuted: Array.isArray(response?.tools_executed) ? response.tools_executed : [],
         },
       ]);
       fetchTasksAndBubble();
+      api.getAssistantProposals(false).then(r => setPendingProposalCount(Number(r?.count || 0))).catch(() => {});
     } catch (err) {
       console.error('Chat error:', err);
       setChatMessages(prev => [...prev, { sender: 'ai', text: 'Sorry, I am having trouble connecting to the brain.' }]);
     } finally {
       setIsTyping(false);
     }
+  };
+
+  const handleProposalReplacedInChat = (msgIndex, oldId, newProposal, res) => {
+    setChatMessages(prev => {
+      const updated = prev.map((msg, idx) => idx !== msgIndex ? msg : {
+        ...msg,
+        pendingActions: (msg.pendingActions || []).map(a =>
+          (a.proposal_id || a.id) === oldId ? { ...a, state: 'cancelled', status: 'cancelled' } : a
+        ),
+      });
+      return [
+        ...updated,
+        {
+          sender: 'ai',
+          text: res?.reply || `Updated proposal ready for confirmation: **${newProposal.summary}**.`,
+          pendingActions: [newProposal],
+          pendingDrafts: [],
+          toolsExecuted: [],
+        },
+      ];
+    });
+    api.getAssistantProposals(false).then(r => setPendingProposalCount(Number(r?.count || 0))).catch(() => {});
+  };
+
+  const handleProposalUpdatedInChat = (msgIndex, updatedProposal, res, replyFallback) => {
+    const pid = updatedProposal?.proposal_id || updatedProposal?.id;
+    setChatMessages(prev => {
+      const updated = prev.map((msg, idx) => idx !== msgIndex ? msg : {
+        ...msg,
+        pendingActions: (msg.pendingActions || []).map(a =>
+          (a.proposal_id || a.id) === pid ? updatedProposal : a
+        ),
+      });
+      return [...updated, { sender: 'ai', text: res?.reply || res?.error || replyFallback }];
+    });
+    fetchTasksAndBubble();
+    api.getAssistantProposals(false).then(r => setPendingProposalCount(Number(r?.count || 0))).catch(() => {});
   };
 
   const handleConfirmPendingAction = async (msgIndex, actionId) => {
@@ -2106,13 +2006,146 @@ export default function Dashboard() {
     }
   };
 
+  const handleSyncChatDraft = async (msgIndex, draftId, patch) => {
+    const res = await api.updateDraft(draftId, patch);
+    const updatedDraft = res?.draft;
+    if (updatedDraft) {
+      if (msgIndex != null) {
+        setChatMessages(prev => prev.map((msg, idx) => idx !== msgIndex ? msg : {
+          ...msg,
+          pendingDrafts: (msg.pendingDrafts || []).map(d => d.id === draftId ? updatedDraft : d),
+        }));
+      }
+      setOpenDrafts(prev => prev.map(d => (d.id === draftId ? updatedDraft : d)));
+    }
+    return updatedDraft;
+  };
+
+  const handleMakeDraftFromMessage = async (msgIndex, rawText) => {
+    const clean = String(rawText || '').trim();
+    if (!clean) return;
+    setIsTyping(true);
+    try {
+      const res = await api.createDraft({ rawText: clean, sourceType: 'assistant' });
+      const draft = res?.draft;
+      if (draft) {
+        setOpenDrafts(prev => [draft, ...prev.filter(d => d.id !== draft.id)]);
+        setChatMessages(prev => [
+          ...prev,
+          {
+            sender: 'ai',
+            text: `Draft ready — review and confirm when it looks right.`,
+            pendingDrafts: [draft],
+            pendingActions: [],
+            toolsExecuted: ['create_task'],
+          },
+        ]);
+      }
+    } catch {
+      pushToast('Could not create draft from message', 'error');
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  const handleConfirmDraft = async (msgIndex, draft, patch = {}, allowNoDeadline = false) => {
+    setIsTyping(true);
+    try {
+      const updatedRes = await api.updateDraft(draft.id, patch);
+      const latest = updatedRes?.draft || draft;
+      const res = await api.confirmDraft(latest.id, Boolean(allowNoDeadline || latest.no_deadline_confirmed));
+      if (msgIndex != null) {
+        setChatMessages(prev => {
+          const updated = prev.map((msg, idx) => idx !== msgIndex ? msg : {
+            ...msg,
+            pendingDrafts: (msg.pendingDrafts || []).map(d => d.id === draft.id ? (res.draft || { ...latest, status: 'confirmed' }) : d),
+          });
+          return [...updated, { sender: 'ai', text: `Confirmed — created **${res.draft?.title || latest.title}**.` }];
+        });
+      }
+      setOpenDrafts(prev => prev.filter(d => d.id !== draft.id));
+      fetchTasksAndBubble();
+    } catch (err) {
+      const msg = err?.response?.data?.detail || 'Please check the deadline and effort before confirming.';
+      pushToast(msg, 'error');
+      throw err;
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  const handleDiscardDraft = async (msgIndex, draftId) => {
+    setIsTyping(true);
+    try {
+      const res = await api.discardDraft(draftId);
+      if (msgIndex != null) {
+        setChatMessages(prev => {
+          const updated = prev.map((msg, idx) => idx !== msgIndex ? msg : {
+            ...msg,
+            pendingDrafts: (msg.pendingDrafts || []).map(d => d.id === draftId ? (res.draft || { ...d, status: 'discarded' }) : d),
+          });
+          return [...updated, { sender: 'ai', text: `Discarded draft **${res.draft?.title || ''}**. Nothing was saved.` }];
+        });
+      }
+      setOpenDrafts(prev => prev.filter(d => d.id !== draftId));
+    } catch {
+      pushToast('Failed discarding draft', 'error');
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  const handleModalSyncDraft = async (draftId, patch) => {
+    const res = await api.updateDraft(draftId, patch);
+    if (res?.draft) {
+      setModalDraft(res.draft);
+      setOpenDrafts(prev => prev.map(d => (d.id === draftId ? res.draft : d)));
+    }
+    return res?.draft || null;
+  };
+
+  const handleModalConfirmDraft = async (draft, patch, allowNoDeadline) => {
+    const upd = await api.updateDraft(draft.id, patch);
+    const latest = upd?.draft || draft;
+    const res = await api.confirmDraft(latest.id, Boolean(allowNoDeadline || latest.no_deadline_confirmed));
+    setModalDraft(res?.draft || { ...latest, status: 'confirmed' });
+    setOpenDrafts(prev => prev.filter(d => d.id !== draft.id));
+    await fetchTasksAndBubble();
+    pushToast(`Created "${res?.draft?.title || latest.title}"`, 'success');
+    setTimeout(() => {
+      setShowAddTaskModal(false);
+      setAddTaskView('options');
+      setModalDraft(null);
+    }, 450);
+  };
+
+  const handleModalDiscardDraft = async (draftId) => {
+    await api.discardDraft(draftId);
+    setOpenDrafts(prev => prev.filter(d => d.id !== draftId));
+    pushToast('Draft discarded', 'info');
+    setShowAddTaskModal(false);
+    setAddTaskView('options');
+    setModalDraft(null);
+  };
+
   return (
     <div className="d-root">
+      {showLanguageOnboarding && (
+        <LanguageOnboarding onComplete={() => setShowLanguageOnboarding(false)} />
+      )}
 
-      {/* ── Title bar (draggable, frameless) ────────────── */}
+      {/* ── Title bar (draggable, frameless — UI/UX v1.4 Orb mark, no brain emoji) ── */}
       <div className="d-titlebar">
         <div className="d-titlebar-drag">
-          <div className="d-logo">🧠</div>
+          <div className="d-logo d-logo--orb" aria-hidden="true">
+            <DopaPalOrb
+              state="idle"
+              material={orbMaterial}
+              paletteId={orbPalette}
+              size={24}
+              reducedMotion={reducedMotion}
+            />
+          </div>
           <span className="d-appname">DopaPal</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -2140,9 +2173,11 @@ export default function Dashboard() {
               {!isSidebarCollapsed && <span className="d-nav-label">Menu</span>}
             </button>
             {[
-              { id: 'home', label: 'Home', Icon: IconHome },
+              { id: 'home', label: 'Today', Icon: IconHome },
+              { id: 'sync-queue', label: 'Sync Queue', Icon: IconSync },
               { id: 'tasks', label: 'Task Map', Icon: IconTask },
               { id: 'assistant', label: 'AI Assistant', Icon: IconSparkle },
+              { id: 'proposals', label: 'Proposals', Icon: IconChecklist },
               { id: 'focus-orb', label: 'Focus Orb', Icon: IconOrb },
               { id: 'audio-lab', label: 'Audio Lab', Icon: IconMusic },
             ].map(({ id, label, Icon }) => (
@@ -2172,7 +2207,7 @@ export default function Dashboard() {
                   data-label={label}
                   aria-label={label}
                 >
-                  <div className="d-profile-nav-avatar">{USER.avatar}</div>
+                  <div className="d-profile-nav-avatar">{(userName || 'D').trim().charAt(0).toUpperCase()}</div>
                 </button>
               ) : (
                 <button
@@ -2296,97 +2331,21 @@ export default function Dashboard() {
         {/* ── Main content ──────────────────────────────── */}
         <main className="d-main">
 
-          {/* ══ HOME TAB ══ */}
+          {/* ══ TODAY TAB (Flow 2: dashboard home Figure 12, check-up, close-out — SRS v1.4 FR-DAY-01..22) ══ */}
           {tab === 'home' && (
-            <div className="d-section fade-in">
-              {/* Greeting */}
-              <div className="d-greeting">
-                <div>
-                  <h1 className="d-h1">{t('dashboard.goodEvening')}, {userName.split(' ')[0]} 👋</h1>
-                  <p className="d-sub">{t('dashboard.letsCrush')}</p>
-                </div>
+            <TodayView
+              onTasksChanged={fetchTasksAndBubble}
+              onOpenSyncQueue={() => setTab('sync-queue')}
+              onOpenAddModal={() => {
+                setShowAddTaskModal(true);
+                setAddTaskView('options');
+              }}
+            />
+          )}
 
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <button
-                    className="d-btn d-btn--secondary"
-                    onClick={toggleTheme}
-                    title={`Switch to ${activeTheme === 'default' ? 'light' : 'dark'} theme`}
-                    aria-label={`Switch to ${activeTheme === 'default' ? 'light' : 'dark'} theme`}
-                    style={{ padding: '7px 12px', borderRadius: '999px' }}
-                  >
-                    {activeTheme === 'default' ? <IconSun /> : <IconMoon />}
-                  </button>
-                  <div className={`d-streak ${streakAnim}`}>
-                    <span style={{ fontSize: '18px' }}>{streakEmoji}</span> <span>{streak} {t('dashboard.dayStreak')}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* AI Recommend card */}
-              {bubbleTask && bubbleTask.primary_block ? (
-                <div className="d-card d-card--ai">
-                  <div className="d-card-header">
-                    <IconSparkle />
-                    <span>AI Recommendation</span>
-                    <span className="d-chip">Now</span>
-                  </div>
-                  <h2 className="d-card-title">{bubbleTask.primary_block.task_title}</h2>
-                  <p className="d-card-reason">Based on your current state, this is the best task to tackle.</p>
-                  <div className="d-card-meta">
-                    <span>⚡ {bubbleTask.mode === 'focused' ? 'High' : 'Low'} energy</span>
-                    <span>⏱ {bubbleTask.primary_block.duration_minutes} min</span>
-                  </div>
-                  <button className="d-btn d-btn--primary" onClick={async () => {
-                    await api.completeSubBlock(bubbleTask.primary_block.sub_block_id);
-                    fetchTasksAndBubble();
-                  }}>Complete Block →</button>
-                </div>
-              ) : (
-                <div className="d-card d-card--ai" style={{ alignItems: 'center', textAlign: 'center', padding: '40px 20px' }}>
-                  <div style={{ animation: 'pulse 2s infinite', color: 'var(--accent)', marginBottom: '12px' }}>
-                    <IconSparkle size={48} />
-                  </div>
-                  <h2 className="d-card-title" style={{ fontSize: '24px', marginBottom: '8px' }}>All Caught Up! ✨</h2>
-                  <p className="d-card-reason" style={{ fontSize: '14px', opacity: 0.8 }}>You have conquered all your tasks. Take a breath and enjoy the dopamine.</p>
-                </div>
-              )}
-
-              {/* Today's tasks (Single Focus) */}
-              <div className="d-card">
-                <div className="d-card-header">
-                  <IconTask />
-                  <span>Current Target</span>
-                </div>
-                {/* PINCH Filter */}
-                <PinchFilterBar value={pinchFilter} onChange={setPinchFilter} />
-                <div className="d-task-list">
-                  {visibleAll.length === 0 ? (
-                    <div className="d-task-empty">
-                      No targets match the current filter.
-                    </div>
-                  ) : (
-                    <>
-                      <TaskRow key={visibleAll[0].id} task={visibleAll[0]} onToggle={toggleTask} onDelete={requestDelete}
-                        onUpdateTask={updateTaskDetails} onToggleSub={toggleSubBlock}
-                        onUndoSub={undoSubBlock} onUpdateSub={updateSubBlockTitle}
-                        isDeleting={deletingIds.has(visibleAll[0].id)} />
-                      {visibleAll.length > 1 && (
-                        <div className="d-task-optional">
-                          <p style={{ textAlign: 'center', margin: '20px 0 10px', fontSize: '13px', color: 'var(--text3)' }}>
-                            High energy day? Optional bonus target:
-                          </p>
-                          <TaskRow key={visibleAll[1].id} task={visibleAll[1]} onToggle={toggleTask} onDelete={requestDelete}
-                            onUpdateTask={updateTaskDetails} onToggleSub={toggleSubBlock}
-                            onUndoSub={undoSubBlock} onUpdateSub={updateSubBlockTitle}
-                            isDeleting={deletingIds.has(visibleAll[1].id)} />
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
+          {/* ══ SYNC QUEUE TAB (Flow 4: Screen 7 of 13 — SRS v1.4 FR-SYN-01..13) ══ */}
+          {tab === 'sync-queue' && (
+            <SyncQueueView onTasksChanged={fetchTasksAndBubble} />
           )}
 
           {/* ══ TASKS TAB ══ */}
@@ -2483,7 +2442,7 @@ export default function Dashboard() {
                     <p className="d-card-reason">{USER.email}</p>
                     <div className="d-profile-tags">
                       <span className="d-badge d-badge--accent">{USER.level.toUpperCase()}</span>
-                      <span className="d-badge">LANGUAGE: {languageDraft.primary.toUpperCase()}</span>
+                      <span className="d-badge">LANGUAGE: {String(lang || 'en').toUpperCase()}</span>
                       <span className="d-badge">THEME: {activeThemeLabel}</span>
                     </div>
                   </div>
@@ -2628,375 +2587,124 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* ══ SETTINGS TAB ══ */}
+          {/* ══ SETTINGS TAB (Flow 11 — SRS v1.4 FR-SET-01..09, warm paper rebuild) ══ */}
           {tab === 'settings' && (
-            <div className="d-section fade-in">
+            <SettingsView
+              integrationStatuses={integrationStatuses}
+              integrationSaving={integrationSaving}
+              integrationMessage={integrationMessage}
+              unlockedThemes={unlockedThemes}
+              onConnectGoogle={connectGoogle}
+              onDisconnectGoogle={disconnectGoogle}
+              onConnectNotion={connectNotion}
+              onDisconnectNotion={disconnectNotion}
+              onConnectJira={connectJira}
+              onDisconnectJira={disconnectJira}
+              onOpenSyncSettings={openSyncSettings}
+              onOpenLanguageChooser={() => setShowLanguageOnboarding(true)}
+              onAccountNameUpdated={(newName) => {
+                setUserName(newName);
+                try { localStorage.setItem('dopapal_username', newName); } catch {}
+              }}
+              onAccountDeleted={() => {
+                fetchTasksAndBubble();
+                fetchIntegrations();
+              }}
+            />
+          )}
 
-              {/* ── Breadcrumb ── */}
-              {settingsPage && (
-                <div className="d-settings-breadcrumb">
-                  <button className="d-settings-back" onClick={() => setSettingsPage(null)}>
-                    <span style={{ fontSize: 18, lineHeight: 1 }}>‹</span>
-                    <span>Settings</span>
-                  </button>
-                  <span className="d-settings-breadcrumb-sep">/</span>
-                  <span className="d-settings-breadcrumb-current">
-                    {settingsPage === 'account' && 'Account'}
-                    {settingsPage === 'language' && 'Language'}
-                    {settingsPage === 'notifications' && 'Notifications'}
-                    {settingsPage === 'sync' && 'Sync'}
-                    {settingsPage === 'privacy' && 'Privacy'}
-                  </span>
-                </div>
-              )}
-
-              {/* ── Category grid (when no page selected) ── */}
-              {!settingsPage && (
-                <>
-                  <h1 className="d-h1">{t('dashboard.settings')}</h1>
-                  <p className="d-sub">{t('dashboard.settingsDesc')}</p>
-                  <div className="d-settings-category-grid">
-                    {[
-                      { id: 'account', title: t('dashboard.catAccount'), icon: <IconUser />, desc: t('dashboard.catAccountDesc') },
-                      { id: 'language', title: t('dashboard.catLanguage'), icon: <IconGlobe />, desc: t('dashboard.catLanguageDesc') },
-                      { id: 'notifications', title: t('dashboard.catNotifications'), icon: <IconBell />, desc: t('dashboard.catNotificationsDesc') },
-                      { id: 'sync', title: t('dashboard.catSync'), icon: <IconSync />, desc: t('dashboard.catSyncDesc') },
-                      { id: 'privacy', title: t('dashboard.catPrivacy'), icon: <IconShield />, desc: t('dashboard.catPrivacyDesc') },
-                    ].map(section => (
-                      <button key={section.id} className="d-settings-category" onClick={() => setSettingsPage(section.id)}>
-                        <div className="d-settings-category-icon">{section.icon}</div>
-                        <div className="d-settings-category-text">
-                          <strong>{section.title}</strong>
-                          <span>{section.desc}</span>
-                        </div>
-                        <span className="d-settings-category-arrow">›</span>
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-
-              {/* ── Account detail ── */}
-              {settingsPage === 'account' && (
-                <div className="d-card">
-                  <div className="d-card-header"><IconUser /><span>Account</span></div>
-                  <p className="d-field-help">This controls your display name in the app and the wake-up time used for scheduling and prompts.</p>
-                  <div className="d-settings-grid">
-                    <label>
-                      <span className="d-field-label">Display name</span>
-                      <p className="d-field-help">Shown in the sidebar greeting, profile area, and task ownership.</p>
-                      <input className="d-input" value={accountForm.name} onChange={e => setAccountForm({ ...accountForm, name: e.target.value })} placeholder="Display name" />
-                    </label>
-                    <label>
-                      <span className="d-field-label">Wake time</span>
-                      <p className="d-field-help">The time the assistant should treat as your usual morning start.</p>
-                      <input className="d-input" type="time" value={accountForm.wakeTimePref} onChange={e => setAccountForm({ ...accountForm, wakeTimePref: e.target.value })} />
-                    </label>
-                  </div>
-                  <div className="d-integration-summary">
-                    <div><span className="d-integration-label">Primary account</span><strong>{USER.email}</strong></div>
-                    <div><span className="d-integration-label">Wake time</span><strong>{accountForm.wakeTimePref || '07:30'}</strong></div>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <button className="d-btn d-btn--primary" onClick={saveAccountSettings} disabled={settingsSaving}>{settingsSaving ? 'Saving...' : 'Save Account'}</button>
-                  </div>
-                </div>
-              )}
-
-              {/* ── Language detail ── */}
-              {settingsPage === 'language' && (
-                <div className="d-card">
-                  <div className="d-card-header"><span>🌐</span><span>{t('dashboard.language')}</span></div>
-                  <p className="d-field-help">{t('dashboard.catLanguageDesc')}</p>
-                  <div className="d-field-block">
-                    <span className="d-field-label">{t('dashboard.langPrimary')}</span>
-                    <p className="d-field-help">{t('dashboard.langPrimaryDesc')}</p>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(128px, 1fr))', gap: 10 }}>
-                      {LANGUAGE_OPTIONS.map(option => (
-                        <button
-                          key={option.code}
-                          className="d-btn d-btn--secondary"
-                          onClick={() => {
-                            setLanguageDraft(prev => ({ ...prev, primary: option.code }));
-                            changeLanguage(option.code);
-                          }}
-                          style={{
-                            justifyContent: 'flex-start',
-                            padding: '12px',
-                            borderColor: languageDraft.primary === option.code ? 'var(--accent)' : 'var(--border)',
-                            background: languageDraft.primary === option.code ? 'var(--accent-dim)' : 'transparent',
-                            color: languageDraft.primary === option.code ? 'var(--accent)' : 'var(--text)',
-                            flexDirection: 'column',
-                            alignItems: 'flex-start',
-                            gap: '4px',
-                          }}
-                        >
-                          <strong>{option.native}</strong>
-                          <span style={{ fontSize: 12, color: 'inherit', opacity: 0.8 }}>{option.label}</span>
-                          <span style={{ fontSize: 11, opacity: 0.7 }}>{option.region}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="d-settings-grid">
-                    <label>
-                      <span className="d-field-label">{t('dashboard.langSecondary')}</span>
-                      <p className="d-field-help">{t('dashboard.langSecondaryDesc')}</p>
-                      <select className="d-input" value={languageDraft.secondary} onChange={e => setLanguageDraft({ ...languageDraft, secondary: e.target.value })}>
-                        {LANGUAGE_OPTIONS.filter(option => option.code !== languageDraft.primary).map(option => <option key={option.code} value={option.code}>{option.label}</option>)}
-                      </select>
-                    </label>
-                    <label>
-                      <span className="d-field-label">{t('dashboard.langContentMode')}</span>
-                      <p className="d-field-help">{t('dashboard.langContentModeDesc')}</p>
-                      <select className="d-input" value={languageDraft.contentMode} onChange={e => setLanguageDraft({ ...languageDraft, contentMode: e.target.value })}>
-                        <option value="auto">{t('dashboard.langAutoDetect')}</option>
-                        <option value="primary">{t('dashboard.langPrimaryOnly')}</option>
-                        <option value="bilingual">{t('dashboard.langBilingual')}</option>
-                      </select>
-                    </label>
-                    <label>
-                      <span className="d-field-label">{t('dashboard.langDateFormat')}</span>
-                      <p className="d-field-help">{t('dashboard.langDateFormatDesc')}</p>
-                      <select className="d-input" value={languageDraft.dateFormat} onChange={e => setLanguageDraft({ ...languageDraft, dateFormat: e.target.value })}>
-                        <option value="locale">{t('dashboard.langLocaleDates')}</option>
-                        <option value="iso">{t('dashboard.langIsoDates')}</option>
-                      </select>
-                    </label>
-                    <label>
-                      <span className="d-field-label">{t('dashboard.langNumberFormat')}</span>
-                      <p className="d-field-help">{t('dashboard.langNumberFormatDesc')}</p>
-                      <select className="d-input" value={languageDraft.numberFormat} onChange={e => setLanguageDraft({ ...languageDraft, numberFormat: e.target.value })}>
-                        <option value="locale">{t('dashboard.langLocaleNumbers')}</option>
-                        <option value="compact">{t('dashboard.langCompactNumbers')}</option>
-                        <option value="plain">{t('dashboard.langPlainNumbers')}</option>
-                      </select>
-                    </label>
-                  </div>
-                  <label className="d-toggle-row"><span>{t('dashboard.langTransliterate')}</span><input type="checkbox" checked={languageDraft.transliteration} onChange={e => setLanguageDraft({ ...languageDraft, transliteration: e.target.checked })} /></label>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <button className="d-btn d-btn--primary" onClick={saveLanguageSettings} disabled={settingsSaving}>{settingsSaving ? t('dashboard.saving') : t('dashboard.saveLanguage')}</button>
-                  </div>
-                </div>
-              )}
-
-              {/* ── Notifications detail ── */}
-              {settingsPage === 'notifications' && (
-                <div className="d-card">
-                  <div className="d-card-header"><span>Notifications</span></div>
-                  <p className="d-field-help">Choose how intense alerts should be, which channels they use, and what kinds of events they should cover.</p>
-                  <div className="d-field-block">
-                    <span className="d-field-label">Notification level</span>
-                    <p className="d-field-help">Higher levels surface more nudges and summaries; lower levels keep the app quieter.</p>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-                      {NOTIFICATION_LEVELS.map(level => (
-                        <button
-                          key={level.id}
-                          className="d-btn d-btn--secondary"
-                          onClick={() => setNotificationDraft({ ...notificationDraft, level: level.id })}
-                          style={{
-                            justifyContent: 'flex-start',
-                            padding: '12px',
-                            borderColor: notificationDraft.level === level.id ? 'var(--accent)' : 'var(--border)',
-                            background: notificationDraft.level === level.id ? 'var(--accent-dim)' : 'transparent',
-                            color: notificationDraft.level === level.id ? 'var(--accent)' : 'var(--text)',
-                            flexDirection: 'column',
-                            alignItems: 'flex-start',
-                            gap: '4px',
-                          }}
-                        >
-                          <strong>{level.label}</strong>
-                          <span style={{ fontSize: 12, opacity: 0.8 }}>{level.detail}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="d-field-block">
-                    <span className="d-field-label">Delivery channels</span>
-                    <p className="d-field-help">Pick where alerts are allowed to show up.</p>
-                    <div className="d-settings-pills">
-                      {NOTIFICATION_CHANNELS.map(channel => (
-                        <button key={channel.id} className={`d-pill${notificationDraft.channels.includes(channel.id) ? ' active' : ''}`} onClick={() => setNotificationDraft({ ...notificationDraft, channels: toggleListValue(notificationDraft.channels, channel.id) })}>{channel.label}</button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="d-field-block">
-                    <span className="d-field-label">Categories</span>
-                    <p className="d-field-help">Decide which event types should trigger notifications.</p>
-                    <div className="d-settings-pills">
-                      {NOTIFICATION_CATEGORIES.map(category => (
-                        <button key={category.id} className={`d-pill${notificationDraft.categories.includes(category.id) ? ' active' : ''}`} onClick={() => setNotificationDraft({ ...notificationDraft, categories: toggleListValue(notificationDraft.categories, category.id) })}>{category.label}</button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="d-settings-grid">
-                    <label>
-                      <span className="d-field-label">Digest cadence</span>
-                      <p className="d-field-help">How often the app should bundle summary notifications.</p>
-                      <select className="d-input" value={notificationDraft.digest} onChange={e => setNotificationDraft({ ...notificationDraft, digest: e.target.value })}>
-                        {NOTIFICATION_DIGESTS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-                      </select>
-                    </label>
-                    <label>
-                      <span className="d-field-label">Sound profile</span>
-                      <p className="d-field-help">Controls the style of sound cues when notifications are enabled.</p>
-                      <select className="d-input" value={notificationDraft.soundProfile} onChange={e => setNotificationDraft({ ...notificationDraft, soundProfile: e.target.value })}>
-                        <option value="soft">Soft</option>
-                        <option value="balanced">Balanced</option>
-                        <option value="sharp">Sharp</option>
-                        <option value="silent">Silent</option>
-                      </select>
-                    </label>
-                    <label>
-                      <span className="d-field-label">Quiet hours start</span>
-                      <p className="d-field-help">Alerts are muted or reduced after this time.</p>
-                      <input className="d-input" type="time" value={notificationDraft.quietStart} onChange={e => setNotificationDraft({ ...notificationDraft, quietStart: e.target.value })} />
-                    </label>
-                    <label>
-                      <span className="d-field-label">Quiet hours end</span>
-                      <p className="d-field-help">Notifications resume after this time.</p>
-                      <input className="d-input" type="time" value={notificationDraft.quietEnd} onChange={e => setNotificationDraft({ ...notificationDraft, quietEnd: e.target.value })} />
-                    </label>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <button className="d-btn d-btn--primary" onClick={saveNotificationSettings} disabled={settingsSaving}>{settingsSaving ? 'Saving...' : 'Save Notifications'}</button>
-                  </div>
-                </div>
-              )}
-
-              {/* ── Sync detail (provider squares) ── */}
-              {settingsPage === 'sync' && (
-                <div className="d-sync-page">
-                  <p className="d-field-help" style={{ marginBottom: 20 }}>Connect external services to sync tasks, events, and emails directly into your workspace.</p>
-                  <div className="d-provider-grid">
-                    {INTEGRATION_PROVIDERS.map(provider => {
-                      const status = getIntegrationStatus(provider.id);
-                      const rawConnected = status.connected;
-                      const expired = status.is_expired;
-                      const connectedAndGood = rawConnected && !expired;
-                      const notionMissingDb = provider.id === 'notion' && rawConnected && !status.settings?.notion_database_id;
-                      const jiraMissingConfig = provider.id === 'jira' && rawConnected && !(status.settings?.jira_cloud_id || (status.settings?.jira_instance_url && status.settings?.jira_email));
-                      const needsReconnect = (rawConnected && expired) || notionMissingDb || jiraMissingConfig;
-                      const connected = connectedAndGood && !needsReconnect;
-
-                      let btnLabel = 'Connect';
-                      let btnAction = null;
-                      if (provider.id === 'google') {
-                        if (needsReconnect) { btnLabel = 'Reconnect'; btnAction = connectGoogle; }
-                        else if (connected) { btnLabel = 'Disconnect'; btnAction = disconnectGoogle; }
-                        else { btnLabel = 'Connect'; btnAction = connectGoogle; }
-                      } else if (provider.id === 'notion') {
-                        if (expired) { btnLabel = 'Reconnect'; btnAction = connectNotion; }
-                        else if (notionMissingDb) { btnLabel = 'Configure'; btnAction = () => openSyncSettings('notion'); }
-                        else if (connected) { btnLabel = 'Disconnect'; btnAction = disconnectNotion; }
-                        else { btnLabel = 'Connect'; btnAction = connectNotion; }
-                      } else if (provider.id === 'jira') {
-                        if (jiraMissingConfig) { btnLabel = 'Configure'; btnAction = connectJira; }
-                        else if (connected) { btnLabel = 'Disconnect'; btnAction = disconnectJira; }
-                        else { btnLabel = 'Connect'; btnAction = connectJira; }
-                      }
-
-                      const LOGO_SIZE = 68;
-                      const logoEl = provider.id === 'google' ? <GoogleLogo size={LOGO_SIZE} /> :
-                        provider.id === 'notion' ? <NotionLogo size={LOGO_SIZE} /> :
-                          provider.id === 'jira' ? <JiraLogo size={LOGO_SIZE} /> : null;
-                      const appIcons = {
-                        'Tasks': <TaskListLogo size={13} />,
-                        'Calendar': <CalendarLogo size={13} />,
-                        'Gmail': <GmailLogo size={13} />,
-                        'Databases': <NotionLogo size={13} />,
-                        'Issues': <JiraLogo size={13} />,
-                        'Projects': <JiraLogo size={13} />,
-                      };
-                      const available = provider.id === 'google' || provider.id === 'notion' || provider.id === 'jira';
-                      return (
-                        <div key={provider.id} className="d-provider-card" style={{ position: 'relative' }}>
-                          <div className="d-provider-card-header">
-                            <span className="d-provider-name">{provider.name}</span>
-                            {available && (
-                              <button className="d-provider-cog" onClick={() => openSyncSettings(provider.id)} title="Sync settings">
-                                <IconSettings />
-                              </button>
-                            )}
-                          </div>
-                          {needsReconnect && (
-                            <div style={{ position: 'absolute', top: 10, right: 44, fontSize: 11, background: expired ? '#ef4444' : '#f59e0b', color: '#fff', padding: '2px 8px', borderRadius: 8, fontWeight: 600 }}>
-                              {expired ? 'Expired' : 'Not configured'}
-                            </div>
-                          )}
-                          <div className="d-provider-card-middle">
-                            <div className="d-provider-logo">{logoEl}</div>
-                          </div>
-                          <div className="d-provider-apps">
-                            {provider.apps.map(app => (
-                              <span key={app} className="d-provider-app">
-                                {appIcons[app] && <span style={{ marginRight: 5, display: 'inline-flex', verticalAlign: 'middle' }}>{appIcons[app]}</span>}
-                                {app}
-                              </span>
-                            ))}
-                          </div>
-                          <div className="d-provider-card-footer">
-                            {available ? (
-                              <button className="d-btn d-btn--primary" onClick={btnAction} disabled={!!integrationSaving} style={{
-                                width: '100%',
-                                background: needsReconnect ? '#f59e0b' : (connected ? 'var(--accent-dim)' : 'var(--accent)'),
-                                color: needsReconnect ? '#fff' : (connected ? 'var(--accent)' : 'var(--text-white)'),
-                                border: (!needsReconnect && connected) ? '1px solid var(--accent)' : 'none'
-                              }}>
-                                {integrationSaving === provider.id ? (connected ? 'Disconnecting...' : 'Connecting...') : btnLabel}
-                              </button>
-                            ) : (
-                              <button className="d-btn" disabled style={{ width: '100%', opacity: 0.4, background: 'var(--surface)', color: 'var(--text3)', border: '1px solid var(--accent-dim)' }}>
-                                Coming soon
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  {integrationMessage && <div className="d-integration-message" style={{ marginTop: 16 }}>{integrationMessage}</div>}
-                </div>
-              )}
-
-              {/* ── Privacy detail ── */}
-              {settingsPage === 'privacy' && (
-                <div className="d-card">
-                  <div className="d-card-header"><span>Privacy</span></div>
-                  <p className="d-field-help">These controls decide what the app stores locally and what kinds of usage data can leave the device.</p>
-                  <div className="d-settings-grid">
-                    <label className="d-toggle-row"><span>Share anonymous usage data</span><input type="checkbox" /></label>
-                    <label className="d-toggle-row"><span>Store task history locally</span><input type="checkbox" defaultChecked /></label>
-                    <label className="d-toggle-row"><span>Encrypt local sync cache</span><input type="checkbox" defaultChecked /></label>
-                    <label className="d-toggle-row"><span>Allow crash diagnostics</span><input type="checkbox" defaultChecked /></label>
-                  </div>
-                </div>
-              )}
-            </div>
+          {tab === 'proposals' && (
+            <PendingProposalsView onTasksChanged={fetchTasksAndBubble} />
           )}
 
           {tab === 'assistant' && (
             <div className="ai-chat-root fade-in">
-              {/* ── Header ── */}
+              {/* ── Header (UI/UX v1.4 warm paper + DopaPalOrb, zero neon/pulse) ── */}
               <div className="ai-chat-header">
-                <div className="ai-chat-header-inner">
-                  <div className="ai-avatar-ring">
-                    <span className="ai-avatar-glyph">✦</span>
+                <div className="ai-chat-header-inner" style={{ justifyContent: 'space-between', width: '100%' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <div className="ai-avatar-orb" aria-hidden="true">
+                      <DopaPalOrb
+                        state={isTyping ? 'thinking' : 'idle'}
+                        material={orbMaterial}
+                        paletteId={orbPalette}
+                        size={44}
+                        reducedMotion={reducedMotion}
+                      />
+                    </div>
+                    <div>
+                      <h1 className="ai-title">DopaPal Assistant</h1>
+                      <p className="ai-subtitle">Talk it out — changes are proposed and confirmed before anything moves.</p>
+                    </div>
                   </div>
-                  <div>
-                    <h1 className="ai-title">DopaPal AI</h1>
-                    <p className="ai-subtitle">Your ADHD-aware thinking partner</p>
+                  <div className="dp-ast-subnav" role="tablist" aria-label="Assistant views">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={assistantView === 'chat'}
+                      className={`dp-ast-subnav-btn${assistantView === 'chat' ? ' active' : ''}`}
+                      onClick={() => setAssistantView('chat')}
+                    >
+                      Conversation
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={assistantView === 'proposals'}
+                      className={`dp-ast-subnav-btn${assistantView === 'proposals' ? ' active' : ''}`}
+                      onClick={() => {
+                        setAssistantView('proposals');
+                        api.getAssistantProposals(false).then(r => setPendingProposalCount(Number(r?.count || 0))).catch(() => {});
+                      }}
+                    >
+                      Pending proposals{pendingProposalCount > 0 ? ` (${pendingProposalCount})` : ''}
+                    </button>
                   </div>
                 </div>
               </div>
 
+              {assistantView === 'proposals' ? (
+                <div style={{ flex: 1, overflowY: 'auto' }}>
+                  <PendingProposalsView embedded onTasksChanged={fetchTasksAndBubble} />
+                </div>
+              ) : (
+                <>
               {/* ── Messages ── */}
               <div className="ai-messages-area">
+                {(() => {
+                  const shownDraftIds = new Set(
+                    chatMessages.flatMap(m => (m.pendingDrafts || []).map(d => d.id))
+                  );
+                  const recoveredDrafts = openDrafts.filter(d => !shownDraftIds.has(d.id));
+                  if (recoveredDrafts.length === 0) return null;
+                  return (
+                    <div className="ai-recovered-drafts">
+                      <div className="ai-recovered-label">Open drafts from earlier</div>
+                      {recoveredDrafts.map(draft => (
+                        <DraftCard
+                          key={draft.id}
+                          draft={draft}
+                          disabled={isTyping}
+                          onSyncDraft={(id, patch) => handleSyncChatDraft(null, id, patch)}
+                          onConfirm={(d, patch, noDl) => handleConfirmDraft(null, d, patch, noDl)}
+                          onDiscard={(id) => handleDiscardDraft(null, id)}
+                        />
+                      ))}
+                    </div>
+                  );
+                })()}
+
                 {chatMessages.length === 0 && (
                   <div className="ai-empty-state">
-                    <div className="ai-empty-glow">✦</div>
+                    <DopaPalOrb
+                      state="idle"
+                      material={orbMaterial}
+                      paletteId={orbPalette}
+                      size={88}
+                      reducedMotion={reducedMotion}
+                    />
                     <p className="ai-empty-title">How can I help today?</p>
-                    <p className="ai-empty-sub">Ask me to plan your day, break down a task, or just think out loud.</p>
+                    <p className="ai-empty-sub">Ask what fits today, split something heavy, or think out loud without making a task.</p>
                     <div className="ai-suggestions">
                       {["Break down my biggest task", "What should I focus on?", "I'm feeling overwhelmed"].map(s => (
                         <button key={s} className="ai-suggestion-chip" onClick={() => { setChatInput(s); }}>
@@ -3009,47 +2717,69 @@ export default function Dashboard() {
                 {chatMessages.map((m, i) => (
                   <div key={i} className={`ai-message ai-message--${m.sender}`}>
                     {m.sender === 'ai' && (
-                      <div className="ai-msg-avatar">✦</div>
+                      <div className="ai-msg-avatar ai-msg-avatar--orb" aria-hidden="true">
+                        <DopaPalOrb
+                          state="idle"
+                          material={orbMaterial}
+                          paletteId={orbPalette}
+                          size={28}
+                          reducedMotion={reducedMotion}
+                        />
+                      </div>
                     )}
                     <div className="ai-msg-bubble">
-                      {m.sender === 'ai' ? <MarkdownRenderer content={m.text} /> : m.text}
+                      {m.sender === 'ai' ? <MarkdownRenderer content={m.text} /> : (
+                        <div className="ai-user-msg-wrap">
+                          <span>{m.text}</span>
+                          <button
+                            type="button"
+                            className="ai-make-task-btn"
+                            disabled={isTyping}
+                            title="Turn this message into a task draft (FR-CAP-02)"
+                            onClick={() => handleMakeDraftFromMessage(i, m.text)}
+                          >
+                            Make a task
+                          </button>
+                        </div>
+                      )}
                       {Array.isArray(m.toolsExecuted) && m.toolsExecuted.length > 0 && (
                         <div className="ai-tools-row">
                           {m.toolsExecuted.map((toolName, tidx) => (
-                            <span key={`${toolName}-${tidx}`} className="ai-tool-pill">⚙ {toolName}</span>
+                            <span key={`${toolName}-${tidx}`} className="ai-tool-pill">{toolName}</span>
+                          ))}
+                        </div>
+                      )}
+                      {Array.isArray(m.pendingDrafts) && m.pendingDrafts.length > 0 && (
+                        <div className="ai-confirm-stack">
+                          {m.pendingDrafts.map((draft) => (
+                            <DraftCard
+                              key={draft.id}
+                              draft={draft}
+                              disabled={isTyping}
+                              onSyncDraft={(id, patch) => handleSyncChatDraft(i, id, patch)}
+                              onConfirm={(d, patch, noDl) => handleConfirmDraft(i, d, patch, noDl)}
+                              onDiscard={(id) => handleDiscardDraft(i, id)}
+                            />
                           ))}
                         </div>
                       )}
                       {Array.isArray(m.pendingActions) && m.pendingActions.length > 0 && (
                         <div className="ai-confirm-stack">
                           {m.pendingActions.map((act) => (
-                            <div key={act.id} className={`ai-confirm-card ai-confirm-card--${act.status || 'pending'}`}>
-                              <div className="ai-confirm-head">
-                                <span className="ai-confirm-tool">{act.tool_name}</span>
-                                <span className={`ai-confirm-status ${act.status || 'pending'}`}>{act.status || 'pending'}</span>
-                              </div>
-                              <div className="ai-confirm-summary">{act.summary}</div>
-                              {(act.status === 'pending' || !act.status) && (
-                                <div className="ai-confirm-actions">
-                                  <button
-                                    className="d-btn d-btn--primary"
-                                    style={{ padding: '6px 12px', fontSize: '12px' }}
-                                    disabled={isTyping}
-                                    onClick={() => handleConfirmPendingAction(i, act.id)}
-                                  >
-                                    Confirm &amp; Execute
-                                  </button>
-                                  <button
-                                    className="d-btn d-btn--secondary"
-                                    style={{ padding: '6px 12px', fontSize: '12px' }}
-                                    disabled={isTyping}
-                                    onClick={() => handleCancelPendingAction(i, act.id)}
-                                  >
-                                    Cancel
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                            <ProposalCard
+                              key={act.proposal_id || act.id}
+                              proposal={act}
+                              disabled={isTyping}
+                              onAccepted={(updated, res) =>
+                                handleProposalUpdatedInChat(i, updated, res, 'Proposal applied.')
+                              }
+                              onCancelled={(updated, res) =>
+                                handleProposalUpdatedInChat(i, updated, res, 'Cancelled. Nothing was changed.')
+                              }
+                              onProposalReplaced={(oldId, newProp, res) =>
+                                handleProposalReplacedInChat(i, oldId, newProp, res)
+                              }
+                            />
                           ))}
                         </div>
                       )}
@@ -3058,11 +2788,17 @@ export default function Dashboard() {
                 ))}
                 {isTyping && (
                   <div className="ai-message ai-message--ai">
-                    <div className="ai-msg-avatar">✦</div>
+                    <div className="ai-msg-avatar ai-msg-avatar--orb" aria-hidden="true">
+                      <DopaPalOrb
+                        state="thinking"
+                        material={orbMaterial}
+                        paletteId={orbPalette}
+                        size={28}
+                        reducedMotion={reducedMotion}
+                      />
+                    </div>
                     <div className="ai-msg-bubble ai-typing-bubble">
-                      <span className="ai-dot" style={{ animationDelay: '0s' }} />
-                      <span className="ai-dot" style={{ animationDelay: '0.18s' }} />
-                      <span className="ai-dot" style={{ animationDelay: '0.36s' }} />
+                      <span className="ai-typing-label">Thinking…</span>
                     </div>
                   </div>
                 )}
@@ -3090,6 +2826,8 @@ export default function Dashboard() {
                   </button>
                 </div>
               </div>
+                </>
+              )}
             </div>
           )}
 
@@ -3539,6 +3277,67 @@ export default function Dashboard() {
 
                 <div className="d-shop-section-title">
                   <IconSparkle />
+                  <span>Orb Appearance (Material × Palette)</span>
+                </div>
+                <div className="d-orb-picker">
+                  <div className="d-orb-picker-preview">
+                    <DopaPalOrb
+                      state="idle"
+                      material={orbMaterial}
+                      paletteId={orbPalette}
+                      size={150}
+                      reducedMotion={reducedMotion}
+                    />
+                    <div className="d-orb-picker-caption">
+                      {ORB_MATERIALS.find(m => m.id === orbMaterial)?.name} · {ORB_PALETTES.find(p => p.id === orbPalette)?.name}
+                    </div>
+                  </div>
+                  <div className="d-orb-picker-controls">
+                    <div>
+                      <div className="d-orb-axis-label">Material (same shape &amp; physics)</div>
+                      <div className="d-orb-axis-row">
+                        {ORB_MATERIALS.map(mat => (
+                          <button
+                            key={mat.id}
+                            type="button"
+                            className={`d-pill${orbMaterial === mat.id ? ' active' : ''}`}
+                            onClick={() => setOrbMaterial(mat.id)}
+                            title={mat.description}
+                          >
+                            {mat.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="d-orb-axis-label">Palette (1 base + 3 derived tokens)</div>
+                      <div className="d-orb-axis-row">
+                        {ORB_PALETTES.map(pal => (
+                          <button
+                            key={pal.id}
+                            type="button"
+                            className={`d-swatch-btn${orbPalette === pal.id ? ' active' : ''}`}
+                            onClick={() => setOrbPalette(pal.id)}
+                          >
+                            <i style={{ background: `linear-gradient(135deg, ${pal.light}, ${pal.base}, ${pal.deep})` }} />
+                            <span>{pal.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <label className="ai-draft-nodl">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(reducedMotion)}
+                        onChange={e => setReducedMotion(e.target.checked)}
+                      />
+                      Reduced motion (stops idle breathing &amp; loops)
+                    </label>
+                  </div>
+                </div>
+
+                <div className="d-shop-section-title">
+                  <IconSparkle />
                   <span>Themes</span>
                 </div>
                 <div className="d-shop-grid">
@@ -3710,8 +3509,16 @@ export default function Dashboard() {
           <div className="d-modal-overlay fade-in" onClick={() => { setShowAddTaskModal(false); setIsVoiceTask(false); }}>
             <div className="d-modal-content" onClick={e => e.stopPropagation()}>
               <div className="d-modal-header">
-                <h2 className="d-h1">{addTaskView === 'options' ? t('bubble.newTask') : (addTaskView === 'manual' ? t('bubble.manualEntry') : t('bubble.aiSmartInput'))}</h2>
-                <button className="d-modal-close" onClick={() => { setShowAddTaskModal(false); setIsVoiceTask(false); }}>
+                <h2 className="d-h1">
+                  {addTaskView === 'options'
+                    ? t('bubble.newTask')
+                    : addTaskView === 'manual'
+                      ? t('bubble.manualEntry')
+                      : addTaskView === 'draft'
+                        ? 'Review Task Draft'
+                        : t('bubble.aiSmartInput')}
+                </h2>
+                <button className="d-modal-close" onClick={() => { setShowAddTaskModal(false); setIsVoiceTask(false); setModalDraft(null); setAddTaskView('options'); }}>
                   <IconClose />
                 </button>
               </div>
@@ -3750,7 +3557,7 @@ export default function Dashboard() {
                   <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
                     <button className="d-btn d-btn--secondary" onClick={() => setAddTaskView('options')} style={{ flex: 1 }}>Back</button>
                     <button className="d-btn d-btn--primary" onClick={() => submitNewTask('ai')} disabled={isSubmittingTask || !aiText.trim()} style={{ flex: 2 }}>
-                      {isSubmittingTask ? 'Processing...' : 'Extract & Add Task'}
+                      {isSubmittingTask ? 'Drafting…' : 'Review Draft'}
                     </button>
                   </div>
                 </div>
@@ -3818,9 +3625,21 @@ export default function Dashboard() {
                   <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
                     <button className="d-btn d-btn--secondary" onClick={() => setAddTaskView('options')} style={{ flex: 1 }}>Back</button>
                     <button className="d-btn d-btn--primary" onClick={() => submitNewTask('manual')} disabled={isSubmittingTask || !taskData.title.trim()} style={{ flex: 2 }}>
-                      {isSubmittingTask ? 'Saving...' : t('bubble.createTask')}
+                      {isSubmittingTask ? 'Drafting…' : 'Review Draft'}
                     </button>
                   </div>
+                </div>
+              )}
+
+              {addTaskView === 'draft' && modalDraft && (
+                <div className="d-modal-form">
+                  <DraftCard
+                    draft={modalDraft}
+                    disabled={isSubmittingTask}
+                    onSyncDraft={handleModalSyncDraft}
+                    onConfirm={handleModalConfirmDraft}
+                    onDiscard={handleModalDiscardDraft}
+                  />
                 </div>
               )}
             </div>

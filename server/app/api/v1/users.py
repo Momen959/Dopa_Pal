@@ -1,63 +1,163 @@
+"""Flow 11 (Settings) & User Settings endpoints (SRS v1.4 FR-SET-01..09, AC-SET-01..04).
+
+Strict schema rule (FR-SET-03): every PATCH model uses `ConfigDict(extra="forbid")` so no
+setting sent to the server is ever silently discarded.
+"""
+
+from __future__ import annotations
+
+from typing import Literal, Optional
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
-from typing import Optional
-from datetime import time
 
-from app.core.database import get_db
-from app.models.user import User
 from app.api.v1.tasks import get_or_create_default_user
+from app.core.database import get_db
+from app.services import settings_service
+from app.services.websocket_manager import manager as ws_manager
 
-router = APIRouter(tags=["Users"])
+router = APIRouter(tags=["Settings"])
 
 
-# Schema for updating settings
-class UserSettingsUpdate(BaseModel):
+class NotificationPrefsPatch(BaseModel):
+    """FR-SET-02: strictly limited to the three permitted interrupt classes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    checkup: Optional[bool] = None
+    closeout: Optional[bool] = None
+    hard_deadline: Optional[bool] = None
+
+
+class FocusModePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    on: bool
+    duration_minutes: Optional[int] = None
+
+
+class SettingsUpdateRequest(BaseModel):
+    """FR-SET-03: strict schema — accepts every setting offered by UI and rejects unknown keys (422)."""
+
+    model_config = ConfigDict(extra="forbid")
+
     language: Optional[str] = None
     name: Optional[str] = None
     wake_time_pref: Optional[str] = None
+    theme: Optional[str] = None
+    orb_material: Optional[Literal["gummy", "jelly", "putty"]] = None
+    orb_palette: Optional[Literal["amber", "plum", "sage", "rose"]] = None
+    text_size: Optional[Literal["compact", "standard", "large", "xlarge"]] = None
+    reduce_motion: Optional[bool] = None
+    orb_material_override: Optional[str] = None
+    orb_palette_override: Optional[str] = None
+    assistant_tone: Optional[Literal["warm", "concise", "direct"]] = None
+    notifications: Optional[NotificationPrefsPatch] = None
+    focus_mode: Optional[FocusModePatch] = None
+
+
+class StorageMoveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target: Literal["server", "local_export"]
+    confirm: bool = False
+
+
+class AccountDeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirm: bool = False
+    confirmation_phrase: str = ""
+
+
+async def _apply_settings_patch(payload: SettingsUpdateRequest, db: Session) -> dict:
+    user = get_or_create_default_user(db)
+    raw = payload.model_dump(exclude_unset=True)
+    if "notifications" in raw and isinstance(raw["notifications"], dict):
+        raw["notifications"] = {k: v for k, v in raw["notifications"].items() if v is not None}
+    try:
+        full, ws_events = settings_service.update_settings(db, user, raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    for ev_name, ev_data in ws_events:
+        try:
+            await ws_manager.publish(user.id, ev_name, ev_data)
+        except Exception:
+            pass
+    return full
+
+
+# ── Unified Flow 11 Settings Endpoints ──────────────────────────────────
+
+
+@router.get("/settings")
+def get_settings(db: Session = Depends(get_db)):
+    user = get_or_create_default_user(db)
+    return settings_service.get_full_settings(db, user)
+
+
+@router.patch("/settings")
+async def patch_settings(payload: SettingsUpdateRequest, db: Session = Depends(get_db)):
+    return await _apply_settings_patch(payload, db)
+
+
+@router.get("/settings/storage")
+def get_storage_info(db: Session = Depends(get_db)):
+    user = get_or_create_default_user(db)
+    return settings_service.get_storage_transparency(db, user)
+
+
+@router.post("/settings/storage/move")
+def post_storage_move(payload: StorageMoveRequest, db: Session = Depends(get_db)):
+    user = get_or_create_default_user(db)
+    try:
+        return settings_service.handle_storage_move(
+            db, user, target=payload.target, confirm=payload.confirm
+        )
+    except NotImplementedError as exc:
+        raise HTTPException(status_code=501, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.get("/settings/export")
+def get_account_export(db: Session = Depends(get_db)):
+    user = get_or_create_default_user(db)
+    return settings_service.export_account_data(db, user)
+
+
+@router.get("/settings/deletion-preview")
+def get_account_deletion_preview(db: Session = Depends(get_db)):
+    user = get_or_create_default_user(db)
+    return settings_service.get_deletion_preview(db, user)
+
+
+@router.post("/settings/delete-account")
+def post_delete_account(payload: AccountDeleteRequest, db: Session = Depends(get_db)):
+    user = get_or_create_default_user(db)
+    try:
+        return settings_service.delete_account_permanently(
+            db,
+            user,
+            confirm=payload.confirm,
+            confirmation_phrase=payload.confirmation_phrase,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+# ── Backward-compatible /user/settings (strict schema — NEVER drops `theme`!) ──
 
 
 @router.get("/user/settings")
 def get_user_settings(db: Session = Depends(get_db)):
     user = get_or_create_default_user(db)
-
-    return {
-        "language": user.language,
-        "name": user.name,
-        "wake_time_pref": user.wake_time_pref.isoformat() if user.wake_time_pref else None,
-    }
+    return settings_service.get_full_settings(db, user)
 
 
 @router.patch("/user/settings")
-def update_user_settings(settings: UserSettingsUpdate, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
-
-    if settings.language is not None:
-        user.language = settings.language
-    if settings.name is not None:
-        user.name = settings.name
-    if settings.wake_time_pref is not None:
-        try:
-            parts = settings.wake_time_pref.strip().split(":")
-            if len(parts) not in (2, 3):
-                raise ValueError("Invalid parts count")
-            hours = int(parts[0])
-            minutes = int(parts[1])
-            seconds = int(parts[2]) if len(parts) == 3 else 0
-            user.wake_time_pref = time(hours, minutes, seconds)
-        except Exception:
-            raise HTTPException(
-                status_code=422,
-                detail="wake_time_pref must use HH:MM or HH:MM:SS format",
-            )
-
-    db.commit()
-    db.refresh(user)
-
-    return {
-        "message": "Settings updated",
-        "language": user.language,
-        "name": user.name,
-        "wake_time_pref": user.wake_time_pref.isoformat() if user.wake_time_pref else None,
-    }
+async def update_user_settings(payload: SettingsUpdateRequest, db: Session = Depends(get_db)):
+    full = await _apply_settings_patch(payload, db)
+    return {"message": "Settings updated", **full}

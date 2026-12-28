@@ -77,13 +77,44 @@ export const api = {
     return response.data;
   },
 
-  // User settings
+  // User settings & Flow 11 Settings (SRS v1.4 FR-SET-01..09)
   getUserSettings: async () => {
     const response = await apiClient.get('/user/settings');
     return response.data;
   },
   updateUserSettings: async (settings) => {
     const response = await apiClient.patch('/user/settings', settings);
+    return response.data;
+  },
+  getSettings: async () => {
+    const response = await apiClient.get('/settings');
+    return response.data;
+  },
+  updateSettings: async (settings) => {
+    const response = await apiClient.patch('/settings', settings);
+    return response.data;
+  },
+  getStorageInfo: async () => {
+    const response = await apiClient.get('/settings/storage');
+    return response.data;
+  },
+  moveStorage: async ({ target, confirm = false }) => {
+    const response = await apiClient.post('/settings/storage/move', { target, confirm });
+    return response.data;
+  },
+  exportAccountData: async () => {
+    const response = await apiClient.get('/settings/export');
+    return response.data;
+  },
+  getDeletionPreview: async () => {
+    const response = await apiClient.get('/settings/deletion-preview');
+    return response.data;
+  },
+  deleteAccount: async ({ confirm = false, confirmationPhrase = '' }) => {
+    const response = await apiClient.post('/settings/delete-account', {
+      confirm,
+      confirmation_phrase: confirmationPhrase,
+    });
     return response.data;
   },
 
@@ -129,6 +160,204 @@ export const api = {
     return response.data;
   },
 
+  // Flow 5: Assistant Atomic Proposals & Inbox (SRS v1.4 FR-AST-01..09)
+  getAssistantProposals: async (includeHistory = false) => {
+    const response = await apiClient.get(
+      `/assistant/proposals?include_history=${includeHistory ? 'true' : 'false'}`
+    );
+    return response.data;
+  },
+  createAssistantProposal: async ({ items, summary = null, expiresInHours = 24.0 }) => {
+    const response = await apiClient.post('/assistant/proposals', {
+      items,
+      summary,
+      expires_in_hours: expiresInHours,
+    });
+    return response.data;
+  },
+  acceptAssistantProposal: async (proposalId) => {
+    const response = await apiClient.post(`/assistant/proposals/${proposalId}/accept`);
+    return response.data;
+  },
+  editAssistantProposal: async (proposalId, payload) => {
+    const response = await apiClient.post(`/assistant/proposals/${proposalId}/edit`, payload);
+    return response.data;
+  },
+  cancelAssistantProposal: async (proposalId) => {
+    const response = await apiClient.post(`/assistant/proposals/${proposalId}/cancel`);
+    return response.data;
+  },
+
+  // Capture Drafts (SRS v1.2 Flow 1, FR-CAP-01..17)
+  getDrafts: async (status = 'draft') => {
+    const response = await apiClient.get(`/drafts?status=${encodeURIComponent(status)}`);
+    return response.data;
+  },
+  createDraft: async ({ rawText, sourceType = 'manual', sourceMessageId = null, title = null, deadline = null, estimatedHours = null, intensityClass = null }) => {
+    const response = await apiClient.post('/drafts', {
+      raw_text: rawText,
+      source_type: sourceType,
+      source_message_id: sourceMessageId,
+      title,
+      deadline,
+      estimated_hours: estimatedHours,
+      intensity_class: intensityClass,
+    });
+    return response.data;
+  },
+  createVoiceDraft: async (audioBlob, sourceType = 'voice') => {
+    const form = new FormData();
+    form.append('file', audioBlob, 'voice_recording.webm');
+    form.append('source_type', sourceType);
+    const response = await apiClient.post('/drafts/voice', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data;
+  },
+  updateDraft: async (draftId, data) => {
+    const response = await apiClient.patch(`/drafts/${draftId}`, data);
+    return response.data;
+  },
+  confirmDraft: async (draftId, allowNoDeadline = false) => {
+    const response = await apiClient.post(`/drafts/${draftId}/confirm`, {
+      allow_no_deadline: allowNoDeadline,
+    });
+    return response.data;
+  },
+  discardDraft: async (draftId) => {
+    const response = await apiClient.post(`/drafts/${draftId}/discard`);
+    return response.data;
+  },
+
+  // Flow 2: The Day (SRS v1.4 FR-DAY-01..22)
+  getDayToday: async () => {
+    const response = await apiClient.get('/day/today');
+    return response.data;
+  },
+  updateRankingWeights: async (weights) => {
+    const response = await apiClient.patch('/day/weights', weights);
+    return response.data;
+  },
+  getDayCheckup: async () => {
+    const response = await apiClient.get('/day/checkup');
+    return response.data;
+  },
+  submitDayCheckup: async ({ answerText = null, level = null, balanceOverride = null, useLlm = true }) => {
+    const response = await apiClient.post('/day/checkup', {
+      answer_text: answerText,
+      level,
+      balance_override: balanceOverride,
+      use_llm: useLlm,
+    });
+    return response.data;
+  },
+  confirmDayResizeProposal: async (proposalId) => {
+    const response = await apiClient.post(`/day/checkup/proposals/${proposalId}/confirm`);
+    return response.data;
+  },
+  cancelDayResizeProposal: async (proposalId) => {
+    const response = await apiClient.post(`/day/checkup/proposals/${proposalId}/cancel`);
+    return response.data;
+  },
+  completeTaskWithCost: async (taskId, actualCost = null) => {
+    const response = await apiClient.post(`/day/complete-task/${taskId}`, {
+      actual_cost: actualCost,
+    });
+    return response.data;
+  },
+  completeBlockWithCost: async (subBlockId, actualCost = null) => {
+    const response = await apiClient.post(`/day/complete-block/${subBlockId}`, {
+      actual_cost: actualCost,
+    });
+    return response.data;
+  },
+  getDayCloseout: async () => {
+    const response = await apiClient.get('/day/closeout');
+    return response.data;
+  },
+  continueDayFromCloseout: async (extraEnergy = 25) => {
+    const response = await apiClient.post('/day/closeout/continue', {
+      extra_energy: extraEnergy,
+    });
+    return response.data;
+  },
+  acceptDayCloseout: async () => {
+    const response = await apiClient.post('/day/closeout/accept');
+    return response.data;
+  },
+
+  // Flow 3: Interruptions (SRS v1.4 FR-INT-01..10, server-persisted Focus Mode & Quiet Queue)
+  getInterruptState: async () => {
+    const response = await apiClient.get('/interrupts/state');
+    return response.data;
+  },
+  evaluateInterrupts: async () => {
+    const response = await apiClient.post('/interrupts/evaluate');
+    return response.data;
+  },
+  getNotificationPreferences: async () => {
+    const response = await apiClient.get('/interrupts/preferences');
+    return response.data;
+  },
+  updateNotificationPreferences: async (prefs) => {
+    const response = await apiClient.patch('/interrupts/preferences', prefs);
+    return response.data;
+  },
+  getFocusMode: async () => {
+    const response = await apiClient.get('/interrupts/focus-mode');
+    return response.data;
+  },
+  setFocusMode: async (on, durationMinutes = null) => {
+    const response = await apiClient.post('/interrupts/focus-mode', {
+      on,
+      duration_minutes: durationMinutes,
+    });
+    return response.data;
+  },
+  getBubbleQueue: async (status = 'waiting') => {
+    const response = await apiClient.get(`/interrupts/queue?status=${encodeURIComponent(status)}`);
+    return response.data;
+  },
+  dismissBubbleQueueItem: async (itemId) => {
+    const response = await apiClient.post(`/interrupts/queue/${itemId}/dismiss`);
+    return response.data;
+  },
+  clearBubbleQueue: async () => {
+    const response = await apiClient.post('/interrupts/queue/clear');
+    return response.data;
+  },
+  actOnInterrupt: async (eventId, action = 'dismiss') => {
+    const response = await apiClient.post(`/interrupts/events/${eventId}/act`, { action });
+    return response.data;
+  },
+
+  // Flow 4: The Daily Sync Queue (SRS v1.4 FR-SYN-01..13)
+  getSyncQueue: async (order = null) => {
+    const suffix = order ? `?order=${encodeURIComponent(order)}` : '';
+    const response = await apiClient.get(`/sync/queue${suffix}`);
+    return response.data;
+  },
+  getSyncQueueSummary: async () => {
+    const response = await apiClient.get('/sync/queue/summary');
+    return response.data;
+  },
+  updateSyncQueueOrder: async (order) => {
+    const response = await apiClient.patch('/sync/queue/order', { order });
+    return response.data;
+  },
+  runSyncQueueNow: async () => {
+    const response = await apiClient.post('/sync/queue/run');
+    return response.data;
+  },
+  keepSyncQueueItem: async (itemId) => {
+    const response = await apiClient.post(`/sync/queue/${itemId}/keep`);
+    return response.data;
+  },
+  dismissSyncQueueItem: async (itemId, reason) => {
+    const response = await apiClient.post(`/sync/queue/${itemId}/dismiss`, { reason });
+    return response.data;
+  },
+
   // Focus Orb (Phase 1 & Phase 2)
   getOrbState: async (deviceId = null) => {
     const suffix = deviceId ? `?device_id=${deviceId}` : '';
@@ -159,6 +388,14 @@ export const api = {
     const response = await apiClient.post('/orb/session/stuck', payload);
     return response.data;
   },
+  triggerOrbHelp: async (payload = {}) => {
+    const response = await apiClient.post('/orb/session/help', payload);
+    return response.data;
+  },
+  nextOrbStep: async (payload = {}) => {
+    const response = await apiClient.post('/orb/session/next', payload);
+    return response.data;
+  },
   extendOrbTime: async (payload = { extra_minutes: 5 }) => {
     const response = await apiClient.post('/orb/session/extend', payload);
     return response.data;
@@ -167,8 +404,24 @@ export const api = {
     const response = await apiClient.post('/orb/session/overtime');
     return response.data;
   },
-  sendOrbButton: async (button, deviceId = null) => {
-    const response = await apiClient.post('/orb/button', { button, device_id: deviceId });
+  pauseOrbSession: async (payload = {}) => {
+    const response = await apiClient.post('/orb/session/pause', payload);
+    return response.data;
+  },
+  resumeOrbSession: async (payload = {}) => {
+    const response = await apiClient.post('/orb/session/resume', payload);
+    return response.data;
+  },
+  endOrbSession: async (payload = {}) => {
+    const response = await apiClient.post('/orb/session/end', payload);
+    return response.data;
+  },
+  sendOrbVoiceCommand: async (payload = {}) => {
+    const response = await apiClient.post('/orb/voice-command', payload);
+    return response.data;
+  },
+  sendOrbButton: async (button, deviceId = null, action = 'short') => {
+    const response = await apiClient.post('/orb/button', { button, device_id: deviceId, action });
     return response.data;
   },
   sendOrbPresence: async (detected, deviceId = null) => {
@@ -207,6 +460,10 @@ export const api = {
   },
   scanRfidTag: async (rfidUid) => {
     const response = await apiClient.post('/orb/rfid-scan', { rfid_uid: rfidUid });
+    return response.data;
+  },
+  getOrbDoorState: async () => {
+    const response = await apiClient.get('/orb/door-state');
     return response.data;
   },
   sendDoorEvent: async (eventType = 'door_opened') => {

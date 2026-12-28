@@ -6,6 +6,22 @@
   padding: 0;
 }
 
+html[data-text-size="compact"] {
+  font-size: 92%;
+}
+
+html[data-text-size="standard"] {
+  font-size: 100%;
+}
+
+html[data-text-size="large"] {
+  font-size: 112%;
+}
+
+html[data-text-size="xlarge"] {
+  font-size: 124%;
+}
+
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   background: transparent;
