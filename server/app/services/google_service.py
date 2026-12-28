@@ -5,8 +5,7 @@ from sqlalchemy.orm import Session
 import httpx
 
 from app.models.integration import IntegrationToken
-from app.services import integration_service
-from app.services.task_service import ingest_from_raw_text
+from app.services import integration_service, sync_queue_service
 from app.services.constants import DEFAULT_SYNC_SETTINGS
 
 logger = logging.getLogger(__name__)
@@ -279,21 +278,46 @@ def _event_to_raw_text(event: dict) -> str:
     return text if text else ""
 
 
-# ── Sync implementations ───────────────────────────────────────────────
+# ── Sync implementations (SRS v1.4 FR-SYN-01: stage into sync_queue_items, NEVER write tasks directly) ──
 
-def _sync_tasks(db: Session, user_id: int, access_token: str, settings: dict) -> dict:
-    synced_ids: set[str] = set(settings.get("synced_task_ids") or [])
-    new_count = 0
+def _parse_iso_dt_and_date(raw_str: str | None) -> tuple[Optional[datetime], Optional[Any]]:
+    if not raw_str:
+        return None, None
+    s = str(raw_str).strip()
+    if not s:
+        return None, None
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt, dt.date()
+    except ValueError:
+        try:
+            d = datetime.strptime(s[:10], "%Y-%m-%d").date()
+            return datetime(d.year, d.month, d.day, 17, 0), d
+        except ValueError:
+            return None, None
+
+
+def _sync_tasks(
+    db: Session,
+    user_id: int,
+    access_token: str,
+    settings: dict,
+    *,
+    source_id: Optional[int] = None,
+) -> dict:
     skipped = 0
-
     task_settings = settings.get("tasks", {})
     interest_tags = _parse_keywords(task_settings.get("interest_tag", ""))
     interest_tag_override = ", ".join(interest_tags) if interest_tags else None
 
     tasks = fetch_tasks(access_token)
+    candidates: list[sync_queue_service.QueueCandidate] = []
     for gtask in tasks:
         gid = gtask.get("id")
-        if not gid or gid in synced_ids:
+        if not gid:
+            skipped += 1
             continue
 
         if not _should_sync_gtask(gtask, settings):
@@ -305,41 +329,60 @@ def _sync_tasks(db: Session, user_id: int, access_token: str, settings: dict) ->
             skipped += 1
             continue
 
-        try:
-            list_id = gtask.get("_list_id", "@default")
-            ingest_from_raw_text(
-                db=db,
-                user_id=user_id,
-                raw_text=raw,
-                source_type="google_tasks",
-                interest_tag_override=interest_tag_override,
-                external_provider="google_tasks",
-                external_id=f"{list_id}:{gid}",
-                external_url=gtask.get("selfLink"),
-            )
-            synced_ids.add(gid)
-            new_count += 1
-            logger.info("Synced Google task: %s", gtask.get("title", "(untitled)"))
-        except Exception as e:
-            logger.warning("Failed to ingest Google task %s: %s", gid, e)
+        list_id = gtask.get("_list_id", "@default")
+        dl_dt, dl_date = _parse_iso_dt_and_date(gtask.get("due"))
+        candidates.append(sync_queue_service.QueueCandidate(
+            provider="google",
+            sub_source="google_tasks",
+            external_id=f"{list_id}:{gid}",
+            title=(gtask.get("title") or "").strip(),
+            raw_text=raw,
+            deadline_at=dl_dt,
+            item_date=dl_date,
+            interest_tag=interest_tag_override,
+            external_url=gtask.get("selfLink"),
+        ))
 
-    settings["synced_task_ids"] = list(synced_ids)
-    return {"type": "tasks", "new": new_count, "skipped": skipped, "total": len(tasks)}
+    staged = sync_queue_service.stage_provider_items(
+        db,
+        account_id=user_id,
+        provider="google",
+        candidates=candidates,
+        source_id=source_id,
+        sub_source="google_tasks",
+        reconcile_deleted=True,
+    )
+    logger.info("Staged Google tasks to sync queue: user=%d %s", user_id, staged)
+    return {
+        "type": "tasks",
+        "new": staged["added"],
+        "added": staged["added"],
+        "found": staged["found"],
+        "pruned": staged["pruned"],
+        "skipped": skipped + staged["skipped_dismissed"] + staged["skipped_linked"],
+        "total": len(tasks),
+    }
 
 
-def _sync_events(db: Session, user_id: int, access_token: str, settings: dict) -> dict:
-    synced_ids: set[str] = set(settings.get("synced_event_ids") or [])
-    new_count = 0
+def _sync_events(
+    db: Session,
+    user_id: int,
+    access_token: str,
+    settings: dict,
+    *,
+    source_id: Optional[int] = None,
+) -> dict:
     skipped = 0
-
     cal_settings = settings.get("calendar", {})
     interest_tags = _parse_keywords(cal_settings.get("interest_tag", ""))
     interest_tag_override = ", ".join(interest_tags) if interest_tags else None
 
     events = fetch_calendar_events(access_token)
+    candidates: list[sync_queue_service.QueueCandidate] = []
     for event in events:
         eid = event.get("id")
-        if not eid or eid in synced_ids:
+        if not eid:
+            skipped += 1
             continue
 
         if not _should_sync_event(event, settings):
@@ -351,35 +394,52 @@ def _sync_events(db: Session, user_id: int, access_token: str, settings: dict) -
             skipped += 1
             continue
 
-        try:
-            ingest_from_raw_text(
-                db=db,
-                user_id=user_id,
-                raw_text=raw,
-                source_type="calendar",
-                interest_tag_override=interest_tag_override,
-                external_provider="google_calendar",
-                external_id=eid,
-                external_url=event.get("htmlLink"),
-            )
-            synced_ids.add(eid)
-            new_count += 1
-            logger.info("Synced Calendar event: %s", event.get("summary", "(untitled)"))
-        except Exception as e:
-            logger.warning("Failed to ingest Calendar event %s: %s", eid, e)
+        start_raw = (event.get("start") or {}).get("dateTime") or (event.get("start") or {}).get("date")
+        dl_dt, dl_date = _parse_iso_dt_and_date(start_raw)
+        candidates.append(sync_queue_service.QueueCandidate(
+            provider="google",
+            sub_source="google_calendar",
+            external_id=str(eid),
+            title=(event.get("summary") or "").strip(),
+            raw_text=raw,
+            deadline_at=dl_dt,
+            item_date=dl_date,
+            interest_tag=interest_tag_override,
+            external_url=event.get("htmlLink"),
+        ))
 
-    settings["synced_event_ids"] = list(synced_ids)
-    return {"type": "events", "new": new_count, "skipped": skipped, "total": len(events)}
+    staged = sync_queue_service.stage_provider_items(
+        db,
+        account_id=user_id,
+        provider="google",
+        candidates=candidates,
+        source_id=source_id,
+        sub_source="google_calendar",
+        reconcile_deleted=True,
+    )
+    logger.info("Staged Google Calendar events to sync queue: user=%d %s", user_id, staged)
+    return {
+        "type": "events",
+        "new": staged["added"],
+        "added": staged["added"],
+        "found": staged["found"],
+        "pruned": staged["pruned"],
+        "skipped": skipped + staged["skipped_dismissed"] + staged["skipped_linked"],
+        "total": len(events),
+    }
 
 
 def sync_google(db: Session, user_id: int, sync_settings: dict | None = None) -> dict[str, Any]:
-    logger.info("Starting Google sync for user %d", user_id)
+    logger.info("Starting Google sync (queue-only, FR-SYN-01) for user %d", user_id)
 
     token = get_token_entry(db, user_id)
     if not token:
         return {"success": False, "error": "Google not connected"}
 
-    access_token = get_valid_access_token(db, user_id)
+    try:
+        access_token = get_valid_access_token(db, user_id)
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
 
     settings = dict(token.settings_json or {})
     if sync_settings is None:
@@ -387,17 +447,11 @@ def sync_google(db: Session, user_id: int, sync_settings: dict | None = None) ->
     else:
         sync_settings = dict(sync_settings)
 
-    # Carry persisted deduplication IDs from top-level settings_json
-    for dedup_key in ("synced_task_ids", "synced_event_ids"):
-        combined = set(settings.get(dedup_key) or []) | set(sync_settings.get(dedup_key) or [])
-        if combined:
-            sync_settings[dedup_key] = list(combined)
-
     task_result = None
     event_result = None
 
     try:
-        task_result = _sync_tasks(db, user_id, access_token, sync_settings)
+        task_result = _sync_tasks(db, user_id, access_token, sync_settings, source_id=token.id)
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 403:
             body = e.response.text[:200]
@@ -408,7 +462,7 @@ def sync_google(db: Session, user_id: int, sync_settings: dict | None = None) ->
         task_result = {"error": f"Tasks sync failed: {e}"}
 
     try:
-        event_result = _sync_events(db, user_id, access_token, sync_settings)
+        event_result = _sync_events(db, user_id, access_token, sync_settings, source_id=token.id)
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 403:
             body = e.response.text[:200]
@@ -418,14 +472,25 @@ def sync_google(db: Session, user_id: int, sync_settings: dict | None = None) ->
     except Exception as e:
         event_result = {"error": f"Events sync failed: {e}"}
 
-    if "synced_task_ids" in sync_settings:
-        settings["synced_task_ids"] = list(sync_settings["synced_task_ids"])
-    if "synced_event_ids" in sync_settings:
-        settings["synced_event_ids"] = list(sync_settings["synced_event_ids"])
     settings["last_sync_at"] = datetime.utcnow().isoformat()
     settings["sync_settings"] = sync_settings
     token.settings_json = settings
     db.commit()
+
+    both_failed = (
+        isinstance(task_result, dict) and "error" in task_result
+        and isinstance(event_result, dict) and "error" in event_result
+    )
+    if both_failed:
+        err = f"{task_result['error']}; {event_result['error']}"
+        logger.warning("Google sync failed for user %d: %s", user_id, err)
+        return {
+            "success": False,
+            "tasks": task_result,
+            "events": event_result,
+            "synced_at": settings["last_sync_at"],
+            "error": err,
+        }
 
     logger.info("Google sync complete: tasks=%s events=%s", task_result, event_result)
     return {

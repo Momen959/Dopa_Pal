@@ -17,7 +17,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.models.integration import IntegrationToken
-from app.services import integration_service
+from app.services import integration_service, sync_queue_service
 from app.services.ai.schemas import SourceType
 
 logger = logging.getLogger(__name__)
@@ -220,7 +220,7 @@ def _extract_issue_data(
         logger.info("Skipping Jira issue with empty summary (id=%s)", issue.get("id"))
         return None
 
-    # Deadline
+    # Deadline (Rule #5 / FR-SYN-07: NEVER invent an automatic +7 day deadline)
     deadline_str = fields.get("duedate")
     deadline: datetime | None = None
     if deadline_str:
@@ -231,8 +231,6 @@ def _extract_issue_data(
             deadline = dt
         except (ValueError, TypeError):
             pass
-    if deadline is None:
-        deadline = datetime.now(timezone.utc).replace(tzinfo=timezone.utc) + __import__("datetime").timedelta(days=7)
 
     # Priority → interest tag
     priority = fields.get("priority", {}) or {}
@@ -319,17 +317,9 @@ async def sync_jira(
         jql = f"project = {settings['jira_project_key']} AND {jql}"
 
     sync_filters = settings.get("sync_filters", {})
-    synced_ids: set[str] = set(settings.get("synced_issue_ids", []))
 
-    last_synced_raw = settings.get("last_synced_at")
-    last_synced_at: datetime | None = None
-    if isinstance(last_synced_raw, str):
-        try:
-            last_synced_at = datetime.fromisoformat(last_synced_raw)
-        except (ValueError, TypeError):
-            pass
-
-    # Fetch
+    # Fetch full open JQL snapshot so issues deleted or resolved at source leave the
+    # sync queue on the next run with zero ghosts (FR-SYN-09).
     try:
         issues = await fetch_jira_issues(
             access_token=access_token,
@@ -337,7 +327,7 @@ async def sync_jira(
             instance_url=instance_url,
             email=email if not cloud_id else None,
             cloud_id=cloud_id,
-            last_synced_at=last_synced_at,
+            last_synced_at=None,
         )
     except httpx.HTTPStatusError as e:
         snippet = e.response.text[:300]
@@ -350,21 +340,15 @@ async def sync_jira(
 
     logger.info("Fetched %d Jira issue(s) for user %d", len(issues), user_id)
 
-    # Process
-    new_count = 0
-    skipped_duplicate = 0
+    # Stage open issues into `sync_queue_items` (NEVER write directly to `tasks` — FR-SYN-01)
     skipped_resolved = 0
     skipped_excluded = 0
     skipped_no_title = 0
     failed = 0
+    candidates: list[sync_queue_service.QueueCandidate] = []
 
     for issue in issues:
         issue_id = str(issue.get("id", ""))
-
-        if issue_id in synced_ids:
-            skipped_duplicate += 1
-            continue
-
         data = _extract_issue_data(issue, settings)
         if data is None:
             skipped_no_title += 1
@@ -384,45 +368,55 @@ async def sync_jira(
             skipped_excluded += 1
             continue
 
-        # Build raw text
         raw_text = data["title"]
         if data["interest_tag"]:
             raw_text += f" [{data['interest_tag']}]"
 
-        try:
-            from app.services.task_service import ingest_from_raw_text
+        issue_key = str(data.get("issue_key") or issue_id).strip()
+        if not issue_key:
+            continue
+        browse_url = f"{instance_url.rstrip('/')}/browse/{issue_key}" if instance_url and issue_key else None
+        dl = data.get("deadline")
+        dl_naive = (
+            dl.astimezone(timezone.utc).replace(tzinfo=None)
+            if isinstance(dl, datetime) and dl.tzinfo is not None
+            else dl
+        )
+        candidates.append(sync_queue_service.QueueCandidate(
+            provider="jira",
+            sub_source="jira",
+            external_id=issue_key,
+            title=data["title"],
+            raw_text=raw_text,
+            deadline_at=dl_naive,
+            item_date=dl_naive.date() if isinstance(dl_naive, datetime) else None,
+            interest_tag=data.get("interest_tag") or None,
+            external_url=browse_url,
+        ))
 
-            issue_key = data.get("issue_key") or issue_id
-            browse_url = f"{instance_url.rstrip('/')}/browse/{issue_key}" if instance_url and issue_key else None
-            ingest_from_raw_text(
-                db=db,
-                user_id=user_id,
-                raw_text=raw_text,
-                source_type=SourceType.JIRA.value,
-                interest_tag_override=data["interest_tag"],
-                deadline_override=data.get("deadline"),
-                external_provider="jira",
-                external_id=str(issue_key),
-                external_url=browse_url,
-            )
-            synced_ids.add(issue_id)
-            new_count += 1
-            logger.info("Synced Jira issue: %s (%s)", data["title"], data.get("issue_key"))
-        except Exception as e:
-            logger.warning("Failed to ingest Jira issue %s (%s): %s", issue_id, data["title"], e)
-            failed += 1
+    staged = sync_queue_service.stage_provider_items(
+        db,
+        account_id=user_id,
+        provider="jira",
+        candidates=candidates,
+        source_id=token.id,
+        sub_source="jira",
+        reconcile_deleted=True,
+    )
 
-    # Persist
+    # Persist timestamp
     settings["last_synced_at"] = datetime.now(timezone.utc).isoformat()
-    settings["synced_issue_ids"] = list(synced_ids)
     token.settings_json = settings
     db.commit()
 
     result: dict[str, Any] = {
         "success": True,
         "issues_fetched": len(issues),
-        "new": new_count,
-        "skipped_duplicate": skipped_duplicate,
+        "found": staged["found"],
+        "new": staged["added"],
+        "added": staged["added"],
+        "pruned": staged["pruned"],
+        "skipped_duplicate": staged["skipped_dismissed"] + staged["skipped_linked"],
         "skipped_resolved": skipped_resolved,
         "skipped_excluded": skipped_excluded,
         "skipped_no_title": skipped_no_title,
@@ -430,7 +424,7 @@ async def sync_jira(
         "synced_at": settings["last_synced_at"],
     }
 
-    logger.info("Jira sync complete for user %d: %s", user_id, result)
+    logger.info("Jira sync complete (staged to queue) for user %d: %s", user_id, result)
     return result
 
 

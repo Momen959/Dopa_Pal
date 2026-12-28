@@ -1,11 +1,12 @@
 import logging
-from typing import Any, Dict
-from fastapi import APIRouter, Depends
+from typing import Any, Dict, Literal, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.v1.tasks import get_or_create_default_user
 from app.core.database import get_db
+from app.services import draft_service, sync_queue_service
 from app.services.google_service import sync_google, get_token_entry as google_token_entry
 from app.services.constants import DEFAULT_SYNC_SETTINGS
 from app.services.integration_service import get_integration_status
@@ -19,6 +20,7 @@ from app.services.jira_service import (
     get_token_entry as jira_token_entry,
     DEFAULT_JIRA_SETTINGS,
 )
+from app.services.websocket_manager import manager as ws_manager
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +53,10 @@ class SyncSettingsUpdate(BaseModel):
 class NotionSyncResponse(BaseModel):
     success: bool
     pages_fetched: int = 0
+    found: int = 0
     new: int = 0
+    added: int = 0
+    pruned: int = 0
     skipped_duplicate: int = 0
     skipped_completed: int = 0
     skipped_no_title: int = 0
@@ -60,11 +65,118 @@ class NotionSyncResponse(BaseModel):
     error: str | None = None
 
 
+class QueueOrderUpdate(BaseModel):
+    order: Literal["confidence", "date", "service"]
+
+
+class QueueDismissRequest(BaseModel):
+    reason: Literal["not_work", "not_mine"]
+
+
+# ── Flow 4 Daily Sync Queue endpoints (SRS v1.4 FR-SYN-01..13) ───────────
+
+
+@router.get("/sync/queue")
+def read_sync_queue(
+    order: Optional[Literal["confidence", "date", "service"]] = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """FR-SYN-02, 03, 04, 10, 11: return queued items grouped by service with sort order & failure lines."""
+    user = get_or_create_default_user(db)
+    return sync_queue_service.get_sync_queue(db, user.id, order_override=order)
+
+
+@router.get("/sync/queue/summary")
+def read_sync_queue_summary(db: Session = Depends(get_db)):
+    """FR-SYN-11: lightweight count shown before the person opens the queue."""
+    user = get_or_create_default_user(db)
+    return sync_queue_service.get_sync_queue_summary(db, user.id)
+
+
+@router.patch("/sync/queue/order")
+def update_sync_queue_order(body: QueueOrderUpdate, db: Session = Depends(get_db)):
+    """FR-SYN-04 / AC-SYN-02: persist chosen queue sort order across reopens."""
+    user = get_or_create_default_user(db)
+    chosen = sync_queue_service.set_queue_order_pref(db, user.id, body.order)
+    return sync_queue_service.get_sync_queue(db, user.id, order_override=chosen)
+
+
+@router.post("/sync/queue/run")
+async def run_sync_queue_now(db: Session = Depends(get_db)):
+    """FR-SYN-10, FR-SYN-13 / AC-SYN-01, AC-SYN-06: run daily sync across connected services into the queue."""
+    user = get_or_create_default_user(db)
+    outcome = await sync_queue_service.run_daily_sync(db, user.id, trigger="manual")
+    try:
+        await ws_manager.publish(
+            user.id,
+            "sync_queue_updated",
+            {"total_count": outcome["queue"]["total_count"]},
+        )
+    except Exception:
+        pass
+    return outcome
+
+
+@router.post("/sync/queue/{item_id}/keep")
+async def keep_sync_queue_item(item_id: str, db: Session = Depends(get_db)):
+    """FR-SYN-07 / AC-SYN-04: open a Flow 1 TaskDraft for the kept item; zero tasks created until confirmed."""
+    user = get_or_create_default_user(db)
+    row, draft, err = sync_queue_service.keep_queue_item(db, user.id, item_id)
+    if err or row is None or draft is None:
+        raise HTTPException(status_code=404 if "not found" in (err or "").lower() else 400, detail=err or "Could not keep item.")
+    try:
+        await ws_manager.publish(user.id, "sync_queue_updated", {"item_id": item_id, "state": "kept"})
+    except Exception:
+        pass
+    return {
+        "item": sync_queue_service.serialize_queue_item(row),
+        "draft": draft_service.serialize_draft(draft),
+    }
+
+
+@router.post("/sync/queue/{item_id}/dismiss")
+async def dismiss_sync_queue_item(
+    item_id: str,
+    body: QueueDismissRequest,
+    db: Session = Depends(get_db),
+):
+    """FR-SYN-05, 06, 08 / AC-SYN-03, AC-SYN-05: permanently dismiss item locally; never touches external source."""
+    user = get_or_create_default_user(db)
+    row, rec, err = sync_queue_service.dismiss_queue_item(db, user.id, item_id, reason=body.reason)
+    if err or row is None or rec is None:
+        raise HTTPException(status_code=404 if "not found" in (err or "").lower() else 400, detail=err or "Could not dismiss item.")
+    summary = sync_queue_service.get_sync_queue_summary(db, user.id)
+    try:
+        await ws_manager.publish(
+            user.id,
+            "sync_queue_updated",
+            {"item_id": item_id, "state": "dismissed", "total_count": summary["total_count"]},
+        )
+    except Exception:
+        pass
+    return {
+        "dismissed": True,
+        "item": sync_queue_service.serialize_queue_item(row),
+        "reason": rec.reason,
+        "remaining_count": summary["total_count"],
+    }
+
+
 
 @router.post("/sync/google", response_model=SyncResponse)
-def trigger_google_sync(db: Session = Depends(get_db)):
+async def trigger_google_sync(db: Session = Depends(get_db)):
     user = get_or_create_default_user(db)
     result = sync_google(db, user.id)
+    entry = (
+        {"status": "ok", "provider": "google", "label": "Google"}
+        if result.get("success")
+        else sync_queue_service._build_provider_failure_entry("google", str(result.get("error") or "Google sync failed"))
+    )
+    sync_queue_service.record_single_provider_run(db, user.id, "google", entry, trigger="manual")
+    try:
+        await ws_manager.publish(user.id, "sync_queue_updated", {"provider": "google"})
+    except Exception:
+        pass
     return SyncResponse(**result)
 
 
@@ -191,6 +303,16 @@ async def get_notion_database_schema(
 async def trigger_notion_sync(db: Session = Depends(get_db)):
     user = get_or_create_default_user(db)
     result = await sync_notion(db, user.id)
+    entry = (
+        {"status": "ok", "provider": "notion", "label": "Notion", "found": result.get("found", 0), "added": result.get("added", 0), "pruned": result.get("pruned", 0)}
+        if result.get("success")
+        else sync_queue_service._build_provider_failure_entry("notion", str(result.get("error") or "Notion sync failed"))
+    )
+    sync_queue_service.record_single_provider_run(db, user.id, "notion", entry, trigger="manual")
+    try:
+        await ws_manager.publish(user.id, "sync_queue_updated", {"provider": "notion"})
+    except Exception:
+        pass
     return NotionSyncResponse(**result)
 
 
@@ -246,7 +368,10 @@ def update_notion_sync_settings(body: SyncSettingsUpdate, db: Session = Depends(
 class JiraSyncResponse(BaseModel):
     success: bool
     issues_fetched: int = 0
+    found: int = 0
     new: int = 0
+    added: int = 0
+    pruned: int = 0
     skipped_duplicate: int = 0
     skipped_resolved: int = 0
     skipped_excluded: int = 0
@@ -263,6 +388,16 @@ class JiraSyncResponse(BaseModel):
 async def trigger_jira_sync(db: Session = Depends(get_db)):
     user = get_or_create_default_user(db)
     result = await sync_jira(db, user.id)
+    entry = (
+        {"status": "ok", "provider": "jira", "label": "Jira", "found": result.get("found", 0), "added": result.get("added", 0), "pruned": result.get("pruned", 0)}
+        if result.get("success")
+        else sync_queue_service._build_provider_failure_entry("jira", str(result.get("error") or "Jira sync failed"))
+    )
+    sync_queue_service.record_single_provider_run(db, user.id, "jira", entry, trigger="manual")
+    try:
+        await ws_manager.publish(user.id, "sync_queue_updated", {"provider": "jira"})
+    except Exception:
+        pass
     return JiraSyncResponse(**result)
 
 

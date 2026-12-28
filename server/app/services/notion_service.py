@@ -21,8 +21,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.models.integration import IntegrationToken
-from app.services import integration_service
-from app.services.task_service import ingest_from_raw_text
+from app.services import integration_service, sync_queue_service
 
 logger = logging.getLogger(__name__)
 
@@ -348,11 +347,9 @@ def _extract_task_data(
         logger.info("Skipping Notion page with empty title (id=%s)", page.get("id"))
         return None
 
-    # ── Deadline ──────────────────────────────────────────────────────
+    # ── Deadline (Rule #5 / FR-SYN-07: NEVER invent an automatic +7 day deadline) ──
     deadline_prop = props.get(deadline_col, {})
     deadline = _parse_date_prop(deadline_prop)
-    if deadline is None:
-        deadline = datetime.now(timezone.utc) + timedelta(days=7)
 
     # ── Interest tag ─────────────────────────────────────────────────
     tag_prop = props.get(tag_col, {})
@@ -469,22 +466,14 @@ async def sync_notion(
 
     property_mapping = settings.get("property_mapping", {})
     sync_filters = settings.get("sync_filters", {})
-    synced_page_ids: set[str] = set(settings.get("synced_page_ids", []))
 
-    last_synced_at: datetime | None = None
-    last_synced_raw = settings.get("last_synced_at")
-    if isinstance(last_synced_raw, str):
-        try:
-            last_synced_at = datetime.fromisoformat(last_synced_raw)
-        except (ValueError, TypeError):
-            logger.warning("Invalid last_synced_at value, ignoring: %s", last_synced_raw)
-
-    # 3. Query Notion
+    # 3. Query full active Notion database snapshot so items deleted/archived at source
+    #    leave the sync queue on the next run with zero ghosts (FR-SYN-09).
     try:
         pages = await _query_notion_database(
             access_token=access_token,
             database_id=database_id,
-            last_synced_at=last_synced_at,
+            last_synced_at=None,
         )
     except httpx.HTTPStatusError as e:
         snippet = e.response.text[:300]
@@ -497,19 +486,19 @@ async def sync_notion(
 
     logger.info("Fetched %d Notion page(s) for user %d", len(pages), user_id)
 
-    # 4. Process pages
-    new_count = 0
-    skipped_duplicate = 0
+    # 4. Stage active pages into `sync_queue_items` (NEVER write directly to `tasks` — FR-SYN-01)
     skipped_completed = 0
     skipped_no_title = 0
     failed = 0
+    candidates: list[sync_queue_service.QueueCandidate] = []
 
     for page in pages:
-        page_id = page.get("id", "")
+        page_id = str(page.get("id") or "").strip()
+        if not page_id:
+            continue
 
-        # Deduplicate
-        if page_id in synced_page_ids:
-            skipped_duplicate += 1
+        # Skip archived/trashed pages if returned by API
+        if page.get("archived") or page.get("in_trash"):
             continue
 
         # Completion filter
@@ -523,54 +512,58 @@ async def sync_notion(
             skipped_no_title += 1
             continue
 
-        # Build raw text for the AI pipeline
         raw_text = task_data["title"]
         if task_data["interest_tag"]:
             raw_text += f" [{task_data['interest_tag']}]"
 
-        # Ingest
-        try:
-            ingest_from_raw_text(
-                db=db,
-                user_id=user_id,
-                raw_text=raw_text,
-                source_type="notion",
-                interest_tag_override=task_data["interest_tag"],
-                deadline_override=task_data.get("deadline"),
-                external_provider="notion",
-                external_id=page_id,
-                external_url=page.get("url"),
-            )
-            synced_page_ids.add(page_id)
-            new_count += 1
-            logger.info("Synced Notion page: %s", task_data["title"])
-        except Exception as e:
-            logger.warning(
-                "Failed to ingest Notion page %s (%s): %s",
-                page_id,
-                task_data["title"],
-                e,
-            )
-            failed += 1
+        dl = task_data.get("deadline")
+        dl_naive = (
+            dl.astimezone(timezone.utc).replace(tzinfo=None)
+            if isinstance(dl, datetime) and dl.tzinfo is not None
+            else dl
+        )
+        candidates.append(sync_queue_service.QueueCandidate(
+            provider="notion",
+            sub_source="notion",
+            external_id=page_id,
+            title=task_data["title"],
+            raw_text=raw_text,
+            deadline_at=dl_naive,
+            item_date=dl_naive.date() if isinstance(dl_naive, datetime) else None,
+            interest_tag=task_data.get("interest_tag"),
+            external_url=page.get("url"),
+        ))
 
-    # 5. Persist
+    staged = sync_queue_service.stage_provider_items(
+        db,
+        account_id=user_id,
+        provider="notion",
+        candidates=candidates,
+        source_id=token.id,
+        sub_source="notion",
+        reconcile_deleted=True,
+    )
+
+    # 5. Persist timestamp
     settings["last_synced_at"] = datetime.utcnow().isoformat()
-    settings["synced_page_ids"] = list(synced_page_ids)
     token.settings_json = settings
     db.commit()
 
     result: dict[str, Any] = {
         "success": True,
         "pages_fetched": len(pages),
-        "new": new_count,
-        "skipped_duplicate": skipped_duplicate,
+        "found": staged["found"],
+        "new": staged["added"],
+        "added": staged["added"],
+        "pruned": staged["pruned"],
+        "skipped_duplicate": staged["skipped_dismissed"] + staged["skipped_linked"],
         "skipped_completed": skipped_completed,
         "skipped_no_title": skipped_no_title,
         "failed": failed,
         "synced_at": settings["last_synced_at"],
     }
 
-    logger.info("Notion sync complete for user %d: %s", user_id, result)
+    logger.info("Notion sync complete (staged to queue) for user %d: %s", user_id, result)
     return result
 
 
