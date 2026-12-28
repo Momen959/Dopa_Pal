@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from datetime import datetime, date
 from typing import List, Optional, Dict, Any
+from app.api.deps import get_current_user, resolve_ws_user
 from app.core.database import get_db
 from app.models.user import User
 from app.models.task import Task, SubBlock
@@ -123,26 +124,14 @@ class MoveTomorrowBody(BaseModel):
     reason: str = "moved_to_tomorrow"
 
 
-def get_or_create_default_user(db: Session) -> User:
-    """Mock/session default user for the ambient runner."""
-    user = db.query(User).first()
-    if not user:
-        from datetime import time
-        user = User(
-            email="default_user@dopapal.app",
-            name="Default User",
-            wake_time_pref=time(7, 30)
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-    return user
-
-
 # ---------- Task Endpoints ----------
 
 @router.post("/tasks/ingest", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
-async def api_ingest_task(payload: TaskIngestRequest, db: Session = Depends(get_db)):
+async def api_ingest_task(
+    payload: TaskIngestRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     NLP-powered task ingestion: parses raw text through the AI pipeline.
     If the source_type is voice, it transcribes the base64 audio payload first.
@@ -150,8 +139,6 @@ async def api_ingest_task(payload: TaskIngestRequest, db: Session = Depends(get_
     # FR-CAP-13 / NFR-PRIV-01: log size and source only — never captured user text.
     logger.info("Task ingest request received: length=%d source_type=%s", len(payload.source_text or ""), payload.source_type)
 
-    user = get_or_create_default_user(db)
-    
     text_to_parse = payload.source_text
 
     # If it's a voice note, intercept and run the async multilingual speech-to-text pipeline
@@ -195,14 +182,13 @@ async def api_ingest_task(payload: TaskIngestRequest, db: Session = Depends(get_
 async def api_ingest_voice_task(
     file: UploadFile = File(..., description="Raw binary voice recording file"),
     source_type: str = Form("voice"),
-    db: Session = Depends(get_db)
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     """
     Production-ready voice task ingestion endpoint.
     Streams raw binary media data directly, transcribes it, and routes to the NLP pipeline.
     """
-    user = get_or_create_default_user(db)
-    
     try:
         # Read the binary stream data directly out of the incoming file payload
         audio_bytes = await file.read()
@@ -250,7 +236,10 @@ async def api_ingest_voice_task(
 # ---------- Task Segmentation Endpoint ----------
 
 @router.post("/tasks/segment", response_model=SegmentationOutput)
-async def api_segment_task(payload: SegmentationRequest):
+async def api_segment_task(
+    payload: SegmentationRequest,
+    _user: User = Depends(get_current_user),
+):
     """
     Task Segmentation Agent endpoint.
 
@@ -271,13 +260,15 @@ async def api_segment_task(payload: SegmentationRequest):
 
 
 @router.post("/tasks/create", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
-async def api_create_task(payload: TaskCreateRequest, db: Session = Depends(get_db)):
+async def api_create_task(
+    payload: TaskCreateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     Structured task creation: accepts pre-filled fields (no NLP parsing),
     but still uses the AI module for chunking and PINCH scoring.
     """
-    user = get_or_create_default_user(db)
-
     task = task_service.create_manual_task(
         db=db,
         user_id=user.id,
@@ -301,10 +292,10 @@ async def api_create_task(payload: TaskCreateRequest, db: Session = Depends(get_
 @router.get("/tasks", response_model=List[TaskResponse])
 def api_get_tasks(
     status: Optional[str] = None,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Returns non-deleted tasks for the current user (backward-compatible list endpoint; FR-TSK-01)."""
-    user = get_or_create_default_user(db)
     q = db.query(Task).filter(Task.user_id == user.id, Task.deleted_at.is_(None))
     if status == "open":
         q = q.filter(Task.status != "completed", Task.status != "deleted")
@@ -322,10 +313,10 @@ def api_get_tasks_paged(
     provider: Optional[str] = None,
     hard_deadline: Optional[bool] = None,
     interest_tag: Optional[str] = None,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-TSK-01, FR-TSK-15, FR-TSK-16, AC-TSK-01: filtered, paginated task list with deadline, price, progress."""
-    user = get_or_create_default_user(db)
     return work_service.list_tasks_paged(
         db,
         user.id,
@@ -344,10 +335,10 @@ def api_get_tasks_history(
     page: int = 1,
     page_size: int = 25,
     search: Optional[str] = None,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-TSK-16 / AC-TSK-01: completed tasks history with actual cost, PP awarded, and finished timestamp."""
-    user = get_or_create_default_user(db)
     return work_service.list_tasks_paged(
         db,
         user.id,
@@ -358,10 +349,26 @@ def api_get_tasks_history(
     )
 
 
+@router.get("/tasks/{task_id}", response_model=TaskResponse)
+def api_get_task(
+    task_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return a single task strictly scoped to the signed-in account (FR-ACC-01)."""
+    task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id, Task.deleted_at.is_(None)).first()
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return task
+
+
 @router.get("/tasks/{task_id}/detail")
-def api_get_task_detail(task_id: int, db: Session = Depends(get_db)):
+def api_get_task_detail(
+    task_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Flow 8 full task detail (blocks, move history, open spread proposals, linked services & propagation status)."""
-    user = get_or_create_default_user(db)
     try:
         return work_service.get_task_detail(db, user.id, task_id)
     except work_service.WorkNotFoundError as exc:
@@ -372,10 +379,10 @@ def api_get_task_detail(task_id: int, db: Session = Depends(get_db)):
 def api_propose_deadline_change(
     task_id: int,
     payload: DeadlineProposalRequest,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-TSK-02 & FR-TSK-03 / AC-TSK-02: compute new block spread for deadline change without applying yet."""
-    user = get_or_create_default_user(db)
     try:
         return work_service.propose_deadline_change(db, user.id, task_id, payload.deadline)
     except work_service.WorkNotFoundError as exc:
@@ -389,10 +396,10 @@ def api_propose_block_change(
     task_id: int,
     block_id: int,
     payload: BlockProposalRequest,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-TSK-06 & FR-TSK-07 / AC-TSK-05: validate block edit strictly (422 if past deadline or out of order) and preview re-spread."""
-    user = get_or_create_default_user(db)
     try:
         return work_service.propose_block_change(
             db,
@@ -410,9 +417,12 @@ def api_propose_block_change(
 
 
 @router.post("/spread-proposals/{proposal_id}/confirm")
-async def api_confirm_spread_proposal(proposal_id: str, db: Session = Depends(get_db)):
+async def api_confirm_spread_proposal(
+    proposal_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """FR-TSK-03 & FR-TSK-06: confirm and apply a pending deadline/block spread proposal."""
-    user = get_or_create_default_user(db)
     try:
         res = work_service.confirm_spread_proposal(db, user.id, proposal_id)
     except work_service.WorkNotFoundError as exc:
@@ -424,9 +434,12 @@ async def api_confirm_spread_proposal(proposal_id: str, db: Session = Depends(ge
 
 
 @router.post("/spread-proposals/{proposal_id}/cancel")
-def api_cancel_spread_proposal(proposal_id: str, db: Session = Depends(get_db)):
+def api_cancel_spread_proposal(
+    proposal_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """FR-TSK-03 / AC-TSK-02: cancel a pending spread proposal, keeping old deadline and spread intact."""
-    user = get_or_create_default_user(db)
     try:
         return work_service.cancel_spread_proposal(db, user.id, proposal_id)
     except work_service.WorkNotFoundError as exc:
@@ -439,10 +452,10 @@ def api_cancel_spread_proposal(proposal_id: str, db: Session = Depends(get_db)):
 async def api_move_task_to_tomorrow(
     task_id: int,
     payload: MoveTomorrowBody = MoveTomorrowBody(),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-TSK-14: move a task to tomorrow keeping its blocks & history and recording origin date."""
-    user = get_or_create_default_user(db)
     try:
         res = work_service.move_task_to_tomorrow(db, user.id, task_id, reason=payload.reason)
     except work_service.WorkNotFoundError as exc:
@@ -454,9 +467,15 @@ async def api_move_task_to_tomorrow(
 
 
 @router.post("/tasks/{task_id}/retry-propagation")
-async def api_retry_task_propagation(task_id: int, db: Session = Depends(get_db)):
+async def api_retry_task_propagation(
+    task_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """FR-TSK-11 / AC-TSK-08: retry failed external state propagations for a task."""
-    user = get_or_create_default_user(db)
+    owned = db.query(Task.id).filter(Task.id == task_id, Task.user_id == user.id, Task.deleted_at.is_(None)).first()
+    if not owned:
+        raise HTTPException(status_code=404, detail="Task not found")
     res = await work_service.retry_failed_propagations(db, user, task_id=task_id, force=True)
     return res
 
@@ -465,11 +484,11 @@ async def api_retry_task_propagation(task_id: int, db: Session = Depends(get_db)
 async def api_complete_task(
     task_id: int,
     payload: Optional[TaskCompleteBody] = None,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-TSK-05, FR-TSK-10, FR-TSK-12, AC-TSK-04, AC-TSK-08:
     One definition of done — prompts when unmarked blocks remain unless `mark_remaining_blocks` is answered."""
-    user = get_or_create_default_user(db)
     body = payload or TaskCompleteBody()
     try:
         res = await work_service.complete_task_unified(
@@ -488,10 +507,13 @@ async def api_complete_task(
 
 
 @router.delete("/tasks/{task_id}")
-async def api_delete_task(task_id: int, db: Session = Depends(get_db)):
+async def api_delete_task(
+    task_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """FR-TSK-09 & AC-TSK-07 (IN-APP DELETE):
     Removes ONLY the local DopaPal copy, leaves external sources untouched, and records DismissalRecord."""
-    user = get_or_create_default_user(db)
     try:
         res = work_service.delete_task_in_app(db, user.id, task_id)
     except work_service.WorkNotFoundError as exc:
@@ -501,10 +523,14 @@ async def api_delete_task(task_id: int, db: Session = Depends(get_db)):
     return {"message": "Task deleted locally", **res}
 
 @router.patch("/tasks/{task_id}", response_model=TaskResponse)
-async def api_update_task(task_id: int, payload: TaskUpdateRequest, db: Session = Depends(get_db)):
+async def api_update_task(
+    task_id: int,
+    payload: TaskUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Updates a task."""
-    user = get_or_create_default_user(db)
-    task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id).first()
+    task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id, Task.deleted_at.is_(None)).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
 
@@ -539,10 +565,10 @@ async def api_update_task(task_id: int, payload: TaskUpdateRequest, db: Session 
 async def api_complete_sub_block(
     sub_block_id: int,
     payload: Optional[BlockCompleteBody] = None,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-TSK-04, FR-TSK-10, FR-TSK-12, AC-TSK-03: completes block, completes parent task on last block, awards PP once, propagates."""
-    user = get_or_create_default_user(db)
     body = payload or BlockCompleteBody()
     try:
         result = await work_service.complete_block_unified(
@@ -565,10 +591,32 @@ class SubBlockUpdateRequest(BaseModel):
     scheduled_date: Optional[date] = None
 
 
+@router.get("/sub-blocks/{sub_block_id}", response_model=SubBlockResponse)
+def api_get_sub_block(
+    sub_block_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return a single sub-block strictly scoped to the signed-in account (FR-ACC-01)."""
+    sub_block = (
+        db.query(SubBlock)
+        .join(Task)
+        .filter(SubBlock.id == sub_block_id, Task.user_id == user.id, Task.deleted_at.is_(None))
+        .first()
+    )
+    if not sub_block:
+        raise HTTPException(status_code=404, detail="Sub-block not found")
+    return sub_block
+
+
 @router.patch("/sub-blocks/{sub_block_id}", response_model=SubBlockResponse)
-async def api_update_sub_block(sub_block_id: int, payload: SubBlockUpdateRequest, db: Session = Depends(get_db)):
+async def api_update_sub_block(
+    sub_block_id: int,
+    payload: SubBlockUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """FR-TSK-07: direct block edit refuses past-deadline or out-of-order dates with 422 (never silently corrects)."""
-    user = get_or_create_default_user(db)
     sub_block = (
         db.query(SubBlock)
         .join(Task)
@@ -612,13 +660,16 @@ async def api_update_sub_block(sub_block_id: int, payload: SubBlockUpdateRequest
 
 
 @router.post("/sub-blocks/{sub_block_id}/undo")
-async def api_undo_sub_block(sub_block_id: int, db: Session = Depends(get_db)):
+async def api_undo_sub_block(
+    sub_block_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Undo a completed sub-block, reverting it to pending."""
-    user = get_or_create_default_user(db)
     sub_block = (
         db.query(SubBlock)
         .join(Task)
-        .filter(SubBlock.id == sub_block_id, Task.user_id == user.id)
+        .filter(SubBlock.id == sub_block_id, Task.user_id == user.id, Task.deleted_at.is_(None))
         .first()
     )
     if not sub_block:
@@ -649,7 +700,10 @@ async def api_undo_sub_block(sub_block_id: int, db: Session = Depends(get_db)):
 # ---------- Bubble Endpoint ----------
 
 @router.get("/bubble/next")
-def api_get_next_bubble(db: Session = Depends(get_db)):
+def api_get_next_bubble(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     Returns the next task bubble for the user, ranked by the PINCH engine
     using today's cognitive state score for energy-aware prioritisation.
@@ -657,8 +711,6 @@ def api_get_next_bubble(db: Session = Depends(get_db)):
     Response includes a primary block and optional bonus blocks (only shown
     when state_score >= 50, per Design Rule #1).
     """
-    user = get_or_create_default_user(db)
-
     last_log = db.query(StateLog).filter(
         StateLog.user_id == user.id
     ).order_by(StateLog.id.desc()).first()
@@ -729,12 +781,14 @@ _LANG_NAMES = {
 
 
 @router.get("/bubble/summary")
-def api_get_ai_summary(db: Session = Depends(get_db)):
+def api_get_ai_summary(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     Returns an AI-generated motivational summary of remaining tasks,
     localized to the user's configured language with failure-neutral calibration notes.
     """
-    user = get_or_create_default_user(db)
     raw_lang = (user.language or "en").lower()
     base_lang = raw_lang.split("-")[0].split("_")[0]
     is_ar = base_lang == "ar"
@@ -858,10 +912,13 @@ class FocusModeStateResponse(BaseModel):
     priority_boost: float = Field(..., description="Priority boost multiplier during focus mode")
 
 @router.post("/focus-mode/toggle", response_model=FocusModeStateResponse)
-async def toggle_focus_mode_endpoint(request: FocusModeToggleRequest, db: Session = Depends(get_db)):
+async def toggle_focus_mode_endpoint(
+    request: FocusModeToggleRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Toggle focus mode on or off — server-persisted in `focus_modes` (FR-INT-06, AC-INT-04)."""
     from app.services import interrupt_service
-    user = get_or_create_default_user(db)
 
     row, _released = interrupt_service.set_focus_mode(
         db,
@@ -886,10 +943,12 @@ async def toggle_focus_mode_endpoint(request: FocusModeToggleRequest, db: Sessio
     )
 
 @router.get("/focus-mode/state", response_model=FocusModeStateResponse)
-def get_focus_mode_state_endpoint(db: Session = Depends(get_db)):
+def get_focus_mode_state_endpoint(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Get server-persisted focus mode state (FR-INT-06, AC-INT-04)."""
     from app.services import interrupt_service
-    user = get_or_create_default_user(db)
     row, _released = interrupt_service.get_focus_mode(db, account_id=user.id)
 
     return FocusModeStateResponse(
@@ -912,10 +971,13 @@ class EnhancedNotificationRequest(BaseModel):
     metadata: Optional[Dict[str, Any]] = Field(None, description="Notification metadata")
 
 @router.post("/notifications/enhanced", response_model=dict)
-async def create_enhanced_notification_endpoint(request: EnhancedNotificationRequest, db: Session = Depends(get_db)):
+async def create_enhanced_notification_endpoint(
+    request: EnhancedNotificationRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """FR-INT-01/02/09: route all non-interrupt notifications quietly into the Bubble queue."""
     from app.services import interrupt_service
-    user = get_or_create_default_user(db)
     routed = interrupt_service.route_event(
         db,
         account_id=user.id,
@@ -938,6 +1000,25 @@ async def create_enhanced_notification_endpoint(request: EnhancedNotificationReq
 
 @router.websocket("/ws/{user_id}")
 async def websocket_endpoint(websocket: WebSocket, user_id: int):
+    """FR-ACC-01, FR-ACC-02: require an active session token matching `user_id` before accepting."""
+    provider = websocket.app.dependency_overrides.get(get_db, get_db)
+    gen = provider()
+    db = next(gen)
+    try:
+        ws_user = resolve_ws_user(websocket, db)
+    finally:
+        try:
+            gen.close()
+        except Exception:
+            try:
+                db.close()
+            except Exception:
+                pass
+
+    if ws_user is None or ws_user.id != user_id:
+        await websocket.close(code=4001, reason="Authentication required or account mismatch")
+        return
+
     await ws_manager.connect(websocket, user_id)
     try:
         while True:

@@ -108,6 +108,10 @@ export default function SettingsView({
   const [deletePhrase, setDeletePhrase] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
 
+  // Flow 7a: Active sessions & revocation (FR-ACC-04, FR-ACC-10)
+  const [sessions, setSessions] = useState([]);
+  const [sessionBusy, setSessionBusy] = useState(false);
+
   const flashStatus = useCallback((text, isErr = false) => {
     setStatusMsg(text);
     setStatusError(isErr);
@@ -132,6 +136,12 @@ export default function SettingsView({
         setFocusMode(data.focus_mode);
       }
       hydrateAppearance(data?.appearance, data?.theme);
+      try {
+        const sessRes = await api.authListSessions();
+        setSessions(Array.isArray(sessRes?.sessions) ? sessRes.sessions : []);
+      } catch {
+        setSessions([]);
+      }
     } catch (err) {
       flashStatus('Could not load settings from server.', true);
     } finally {
@@ -284,6 +294,39 @@ export default function SettingsView({
     }
   };
 
+  // Flow 7a: Session revocation & sign-out (FR-ACC-10)
+  const handleSignOut = async () => {
+    setSessionBusy(true);
+    try {
+      await api.authLogout();
+    } finally {
+      setSessionBusy(false);
+    }
+  };
+
+  const handleSignOutAll = async () => {
+    setSessionBusy(true);
+    try {
+      await api.authLogoutAll();
+    } finally {
+      setSessionBusy(false);
+    }
+  };
+
+  const handleRevokeSession = async (sessionId) => {
+    setSessionBusy(true);
+    try {
+      await api.authRevokeSession(sessionId);
+      const sessRes = await api.authListSessions();
+      setSessions(Array.isArray(sessRes?.sessions) ? sessRes.sessions : []);
+      flashStatus('Session revoked.');
+    } catch {
+      flashStatus('Could not revoke session.', true);
+    } finally {
+      setSessionBusy(false);
+    }
+  };
+
   const getProviderStatus = (providerId) => (
     integrationStatuses.find(s => s.provider === providerId) || { provider: providerId, connected: false }
   );
@@ -371,6 +414,68 @@ export default function SettingsView({
                   </button>
                 </div>
               </form>
+
+              <div className="dp-set-card">
+                <div className="dp-set-card-head">
+                  <h2 className="dp-set-card-title">Sessions & Sign Out</h2>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="dp-set-btn"
+                      disabled={sessionBusy}
+                      onClick={handleSignOut}
+                    >
+                      Sign out
+                    </button>
+                    <button
+                      type="button"
+                      className="dp-set-btn"
+                      disabled={sessionBusy}
+                      onClick={handleSignOutAll}
+                    >
+                      Sign out all sessions
+                    </button>
+                  </div>
+                </div>
+                <p className="dp-set-help">
+                  Signing out revokes your session token immediately on the server so it can no longer be used.
+                </p>
+                {sessions.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+                    {sessions.slice(0, 6).map((s) => (
+                      <div
+                        key={s.session_id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          border: '1px solid var(--dp-border, rgba(29,27,24,0.12))',
+                          fontSize: '0.84rem',
+                        }}
+                      >
+                        <div>
+                          <strong>{s.label || 'desktop'}</strong>{' '}
+                          <span style={{ opacity: 0.7 }}>
+                            · {s.active ? 'Active' : 'Revoked / Expired'}
+                          </span>
+                        </div>
+                        {s.active && (
+                          <button
+                            type="button"
+                            className="dp-set-btn"
+                            disabled={sessionBusy}
+                            onClick={() => handleRevokeSession(s.session_id)}
+                          >
+                            Revoke
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <div className="dp-set-card">
                 <div className="dp-set-card-head">

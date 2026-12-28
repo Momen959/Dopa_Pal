@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.main import app
+from app.tests.auth_helpers import make_authenticated_client
 from app.models.interrupt import (
     BubbleQueueItem,
     FocusModeRecord,
@@ -149,13 +150,13 @@ def test_ac_int_03_notification_preferences_stored_on_server_visible_across_devi
         p1, p2, p3, p4, p5, p6 = _patch_lifespan()
         with p1, p2, p3, p4, p5, p6:
             # Device 1 changes preference
-            with TestClient(app) as device1:
+            with make_authenticated_client(app, SessionLocal) as device1:
                 r_patch = device1.patch("/api/v1/interrupts/preferences", json={"hard_deadline": False})
                 assert r_patch.status_code == 200
                 assert r_patch.json()["preferences"]["hard_deadline"] is False
 
             # Device 2 (brand new client session) sees the exact same server-stored preference
-            with TestClient(app) as device2:
+            with make_authenticated_client(app, SessionLocal) as device2:
                 r_get = device2.get("/api/v1/interrupts/preferences")
                 assert r_get.status_code == 200
                 assert r_get.json()["preferences"]["hard_deadline"] is False
@@ -170,7 +171,7 @@ def test_ac_int_04_focus_mode_survives_restart_holds_hard_deadline_and_delivers_
     try:
         p1, p2, p3, p4, p5, p6 = _patch_lifespan()
         with p1, p2, p3, p4, p5, p6:
-            with TestClient(app) as client_before_restart:
+            with make_authenticated_client(app, SessionLocal) as client_before_restart:
                 # Enable server-persisted focus mode for 45 minutes
                 r_on = client_before_restart.post("/api/v1/interrupts/focus-mode", json={"on": True, "duration_minutes": 45})
                 assert r_on.status_code == 200
@@ -181,7 +182,7 @@ def test_ac_int_04_focus_mode_survives_restart_holds_hard_deadline_and_delivers_
             assert focus_mode.is_focus_mode_active() is False
 
             # Fresh client after restart still sees Focus Mode ON from DB
-            with TestClient(app) as client_after_restart:
+            with make_authenticated_client(app, SessionLocal) as client_after_restart:
                 st = client_after_restart.get("/api/v1/interrupts/state").json()
                 assert st["focus_mode"]["on"] is True
 
@@ -250,7 +251,7 @@ def test_ac_int_05_fourteen_queue_items_quiet_count_no_orb_speech_no_os_notifica
     try:
         p1, p2, p3, p4, p5, p6 = _patch_lifespan()
         with p1, p2, p3, p4, p5, p6:
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 for i in range(1, 15):
                     r = client.post("/api/v1/interrupts/route", json={
                         "kind": "sync_findings",

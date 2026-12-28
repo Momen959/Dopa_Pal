@@ -20,9 +20,10 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.v1.tasks import get_or_create_default_user
+from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
+from app.models.user import User
 from app.services import integration_service
 from app.services.notion_service import DEFAULT_NOTION_SETTINGS
 
@@ -41,11 +42,10 @@ class OAuthUrlResponse(BaseModel):
 
 
 @router.get("/auth/notion/url", response_model=OAuthUrlResponse)
-def get_notion_auth_url(db: Session = Depends(get_db)):
+def get_notion_auth_url(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if not settings.NOTION_CLIENT_ID:
         return OAuthUrlResponse(url="")
 
-    user = get_or_create_default_user(db)
     state = secrets.token_urlsafe(32)
     _oauth_states[state] = user.id
 

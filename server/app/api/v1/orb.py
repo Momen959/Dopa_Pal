@@ -11,11 +11,12 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Respo
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.tasks import get_or_create_default_user
+from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.orb import ChecklistItem, OrbDevice
+from app.models.task import SubBlock, Task
 from app.models.user import User
-from app.services import orb_service
+from app.services import auth_service, orb_service
 from app.services.tts_service import get_audio_clip, synthesize_speech_wav, wav_to_pcm16
 from app.services.websocket_manager import manager as ws_manager
 
@@ -107,29 +108,75 @@ class SyncOrbStateRequest(BaseModel):
     device_id: Optional[int] = None
 
 
+def _assert_owned_sub_block(db: Session, user_id: int, sub_block_id: Optional[int]) -> None:
+    """FR-ACC-01: refuse any explicit sub_block_id not owned by this account with 404 (never 403)."""
+    if sub_block_id is None:
+        return
+    owned = (
+        db.query(SubBlock.id)
+        .join(Task, SubBlock.task_id == Task.id)
+        .filter(
+            SubBlock.id == sub_block_id,
+            Task.user_id == user_id,
+            Task.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not owned:
+        raise HTTPException(status_code=404, detail="Sub-block not found")
+
+
 def _resolve_device_or_user(
     db: Session,
     x_orb_token: Optional[str] = None,
     authorization: Optional[str] = None,
     device_id: Optional[int] = None,
 ) -> tuple[User, Optional[OrbDevice]]:
-    raw_tok = x_orb_token or authorization
-    if raw_tok:
-        device = orb_service.authenticate_device_token(db, raw_tok)
+    """Authenticate either a paired Focus Orb device token OR a signed-in user session Bearer token.
+
+    FR-ACC-01, FR-ACC-02: never falls back to a default user; missing/invalid/revoked tokens return 401;
+    explicit device_id belonging to another account returns 404 (never 403).
+    """
+    if x_orb_token:
+        device = orb_service.authenticate_device_token(db, x_orb_token)
         if not device:
             raise HTTPException(status_code=401, detail="Invalid Focus Orb / Door Node token")
-        user = db.query(User).filter(User.id == device.user_id).first()
+        user = db.query(User).filter(User.id == device.user_id, User.state == "active").first()
         if not user:
-            raise HTTPException(status_code=404, detail="Device owner not found")
+            raise HTTPException(status_code=401, detail="Device owner account is not active")
+        if device_id is not None and device.id != device_id:
+            raise HTTPException(status_code=404, detail="Device not found")
         return user, device
 
-    user = get_or_create_default_user(db)
-    device = None
-    if device_id:
-        device = db.query(OrbDevice).filter(OrbDevice.id == device_id, OrbDevice.user_id == user.id).first()
-    if device is None:
-        device = orb_service.get_or_create_primary_orb(db, user.id)
-    return user, device
+    if authorization:
+        session_ctx = auth_service.resolve_session_user(db, authorization)
+        if session_ctx is not None:
+            user = session_ctx[0]
+            if device_id is not None:
+                device = (
+                    db.query(OrbDevice)
+                    .filter(OrbDevice.id == device_id, OrbDevice.user_id == user.id)
+                    .first()
+                )
+                if not device:
+                    raise HTTPException(status_code=404, detail="Device not found")
+                return user, device
+            return user, orb_service.get_or_create_primary_orb(db, user.id)
+
+        device = orb_service.authenticate_device_token(db, authorization)
+        if device is not None:
+            user = db.query(User).filter(User.id == device.user_id, User.state == "active").first()
+            if not user:
+                raise HTTPException(status_code=401, detail="Device owner account is not active")
+            if device_id is not None and device.id != device_id:
+                raise HTTPException(status_code=404, detail="Device not found")
+            return user, device
+
+    raise HTTPException(
+        status_code=401,
+        detail="Authentication required or token expired/revoked.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 
 async def _publish_events(user_id: int, events: list[tuple[str, dict[str, Any]]]) -> None:
@@ -161,9 +208,12 @@ def _ws_db_session(websocket: WebSocket) -> Iterator[Session]:
 # ---------- Pairing & Device Management ----------
 
 @router.post("/orb/devices/pair")
-def api_pair_orb_device(payload: PairDeviceRequest, db: Session = Depends(get_db)):
+def api_pair_orb_device(
+    payload: PairDeviceRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Provision a Focus Orb or Wireless Door Node with a one-time device bearer token."""
-    user = get_or_create_default_user(db)
     device, raw_token = orb_service.pair_device(db, user.id, name=payload.name, device_type=payload.device_type)
     return {
         "device": orb_service.serialize_device(device),
@@ -174,16 +224,22 @@ def api_pair_orb_device(payload: PairDeviceRequest, db: Session = Depends(get_db
 
 
 @router.get("/orb/devices")
-def api_list_orb_devices(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_list_orb_devices(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     orb_service.get_or_create_primary_orb(db, user.id)
     devices = db.query(OrbDevice).filter(OrbDevice.user_id == user.id).order_by(OrbDevice.id.asc()).all()
     return {"devices": [orb_service.serialize_device(d) for d in devices]}
 
 
 @router.patch("/orb/devices/{device_id}")
-async def api_update_orb_device(device_id: int, payload: DeviceSettingsUpdate, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def api_update_orb_device(
+    device_id: int,
+    payload: DeviceSettingsUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     device = db.query(OrbDevice).filter(OrbDevice.id == device_id, OrbDevice.user_id == user.id).first()
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
@@ -211,8 +267,11 @@ async def api_update_orb_device(device_id: int, payload: DeviceSettingsUpdate, d
 
 
 @router.delete("/orb/devices/{device_id}")
-def api_delete_orb_device(device_id: int, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_delete_orb_device(
+    device_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     device = db.query(OrbDevice).filter(OrbDevice.id == device_id, OrbDevice.user_id == user.id).first()
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
@@ -243,6 +302,7 @@ async def api_orb_start_session(
     db: Session = Depends(get_db),
 ):
     user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    _assert_owned_sub_block(db, user.id, payload.sub_block_id)
     res = orb_service.start_focus_session(
         db, user.id, device=device, sub_block_id=payload.sub_block_id, duration_minutes=payload.duration_minutes
     )
@@ -258,6 +318,7 @@ async def api_orb_complete_step(
     db: Session = Depends(get_db),
 ):
     user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    _assert_owned_sub_block(db, user.id, payload.sub_block_id)
     res = await orb_service.complete_current_step(db, user, device=device, sub_block_id=payload.sub_block_id)
     if "error" in res:
         raise HTTPException(status_code=400, detail=res["error"])
@@ -299,6 +360,7 @@ async def api_orb_im_stuck(
 ):
     """Double-tap 'I'm Stuck' re-router: split stalled step into 3 gentle steps + TTS coaching."""
     user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    _assert_owned_sub_block(db, user.id, payload.sub_block_id)
     res = await orb_service.trigger_im_stuck_rerouter(db, user, device=device, sub_block_id=payload.sub_block_id)
     if "error" in res:
         raise HTTPException(status_code=400, detail=res["error"])
@@ -392,6 +454,7 @@ async def api_orb_sync_state(
 ):
     """Synchronize hardware state snapshot without duplicate task/reward mutations."""
     user, device = _resolve_device_or_user(db, x_orb_token, authorization, device_id=payload.device_id)
+    _assert_owned_sub_block(db, user.id, payload.active_sub_block_id)
     res = orb_service.sync_orb_state(
         db,
         user.id,
@@ -509,8 +572,11 @@ def api_get_checklist(
 
 
 @router.post("/orb/checklist")
-async def api_create_checklist_item(payload: ChecklistItemCreate, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def api_create_checklist_item(
+    payload: ChecklistItemCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     norm_uid = orb_service.normalize_rfid_uid(payload.rfid_uid) if payload.rfid_uid else None
     item = ChecklistItem(
         user_id=user.id,
@@ -528,8 +594,12 @@ async def api_create_checklist_item(payload: ChecklistItemCreate, db: Session = 
 
 
 @router.patch("/orb/checklist/{item_id}")
-async def api_update_checklist_item(item_id: int, payload: ChecklistItemUpdate, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def api_update_checklist_item(
+    item_id: int,
+    payload: ChecklistItemUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     item = db.query(ChecklistItem).filter(ChecklistItem.id == item_id, ChecklistItem.user_id == user.id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Checklist item not found")
@@ -549,8 +619,11 @@ async def api_update_checklist_item(item_id: int, payload: ChecklistItemUpdate, 
 
 
 @router.delete("/orb/checklist/{item_id}")
-async def api_delete_checklist_item(item_id: int, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def api_delete_checklist_item(
+    item_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     item = db.query(ChecklistItem).filter(ChecklistItem.id == item_id, ChecklistItem.user_id == user.id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Checklist item not found")
@@ -562,8 +635,10 @@ async def api_delete_checklist_item(item_id: int, db: Session = Depends(get_db))
 
 
 @router.post("/orb/checklist/reset")
-async def api_reset_checklist(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def api_reset_checklist(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     items = db.query(ChecklistItem).filter(ChecklistItem.user_id == user.id).all()
     for it in items:
         it.is_scanned = False
@@ -628,26 +703,40 @@ async def orb_websocket_endpoint(websocket: WebSocket):
         or websocket.headers.get("x-orb-token")
         or websocket.headers.get("authorization")
     )
-    user_id_param = websocket.query_params.get("user_id")
+    device_id_param = websocket.query_params.get("device_id")
+
+    if not token:
+        await websocket.close(code=4001, reason="Authentication required")
+        return
 
     device: Optional[OrbDevice] = None
     user: Optional[User] = None
     with _ws_db_session(websocket) as db:
-        if token:
-            device = orb_service.authenticate_device_token(db, token)
-            if not device:
-                await websocket.close(code=4001, reason="Invalid Orb token")
-                return
-            user = db.query(User).filter(User.id == device.user_id).first()
+        device = orb_service.authenticate_device_token(db, token)
+        if device is not None:
+            user = db.query(User).filter(User.id == device.user_id, User.state == "active").first()
         else:
-            if user_id_param and user_id_param.isdigit():
-                user = db.query(User).filter(User.id == int(user_id_param)).first()
-            if user is None:
-                user = get_or_create_default_user(db)
-            device = orb_service.get_or_create_primary_orb(db, user.id)
-            device.is_online = True
-            device.last_seen_at = orb_service._utcnow_naive()
-            db.commit()
+            session_ctx = auth_service.resolve_session_user(db, token)
+            if session_ctx is not None:
+                user = session_ctx[0]
+                if device_id_param and device_id_param.isdigit():
+                    device = (
+                        db.query(OrbDevice)
+                        .filter(OrbDevice.id == int(device_id_param), OrbDevice.user_id == user.id)
+                        .first()
+                    )
+                    if not device:
+                        await websocket.close(code=4004, reason="Device not found")
+                        return
+                else:
+                    device = orb_service.get_or_create_primary_orb(db, user.id)
+                device.is_online = True
+                device.last_seen_at = orb_service._utcnow_naive()
+                db.commit()
+
+        if user is None or device is None:
+            await websocket.close(code=4001, reason="Invalid or expired token")
+            return
 
         user_id = user.id
         device_id = device.id

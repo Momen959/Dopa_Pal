@@ -15,6 +15,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.main import app
+from app.tests.auth_helpers import make_authenticated_client
 from app.models.memory import PendingAgentAction, TaskDraft
 from app.models.task import SubBlock, Task
 from app.models.user import User
@@ -178,7 +179,7 @@ def test_ac_cap_02_03_08_draft_gates_no_deadline_idempotent_confirm_and_discard(
     try:
         p1, p2, p3, p4, p5, p6 = _patch_app_lifespan()
         with p1, p2, p3, p4, p5, p6:
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 # AC-CAP-03: no-date & no-effort draft has NO +7d default and NO guessed effort
                 r1 = client.post("/api/v1/drafts", json={"raw_text": "Email the landlord about the deposit"})
                 assert r1.status_code == 200
@@ -293,7 +294,7 @@ def test_ac_cap_06_parse_confidence_persisted_and_orders_drafts():
     try:
         p1, p2, p3, p4, p5, p6 = _patch_app_lifespan()
         with p1, p2, p3, p4, p5, p6:
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 high = client.post("/api/v1/drafts", json={"raw_text": "Submit report 2027-01-05 takes 2 hours"}).json()["draft"]
                 low = client.post("/api/v1/drafts", json={"raw_text": "Check notes later"}).json()["draft"]
                 assert high["parse_confidence"] > low["parse_confidence"]
@@ -316,7 +317,7 @@ def test_ac_cap_07_and_fr_cap_16_zero_text_leaks_and_voice_draft_door(caplog, ca
         with p1, p2, p3, p4, p5, p6, \
              patch("app.api.v1.drafts.speech_to_text_service.audio_bytes_to_text_async", new_callable=AsyncMock, return_value=f"Call doctor {canary} tomorrow takes 30 minutes"), \
              caplog.at_level(logging.DEBUG):
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 # 1. Text draft capture
                 r_txt = client.post("/api/v1/drafts", json={"raw_text": f"Write memo {canary} tomorrow takes 1 hour"})
                 assert r_txt.status_code == 200
@@ -365,24 +366,26 @@ def test_all_structural_tools_require_confirmation_and_expired_proposals_block()
     try:
         p1, p2, p3, p4, p5, p6 = _patch_app_lifespan()
         with p1, p2, p3, p4, p5, p6:
-            with TestClient(app) as client:
-                db = SessionLocal()
-                user = User(email="exp@d.app", name="E", language="en", wake_time_pref=datetime.time(8, 0))
-                db.add(user)
-                db.commit()
-                db.refresh(user)
-                expired_act = PendingAgentAction(
-                    id="expired-1",
-                    user_id=user.id,
-                    tool_name="reschedule_day",
-                    summary="Old reflow",
-                    arguments_json={},
-                    status="pending",
-                    expires_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(hours=1),
-                )
-                db.add(expired_act)
-                db.commit()
-                db.close()
+            db = SessionLocal()
+            user = User(email="exp@d.app", name="E", language="en", wake_time_pref=datetime.time(8, 0))
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+            exp_user_id = user.id
+            expired_act = PendingAgentAction(
+                id="expired-1",
+                user_id=exp_user_id,
+                tool_name="reschedule_day",
+                summary="Old reflow",
+                arguments_json={},
+                status="pending",
+                expires_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(hours=1),
+            )
+            db.add(expired_act)
+            db.commit()
+            db.close()
+
+            with make_authenticated_client(app, SessionLocal, user_id=exp_user_id) as client:
 
                 pending = client.get("/api/v1/chat/actions/pending").json()["actions"]
                 assert pending == []

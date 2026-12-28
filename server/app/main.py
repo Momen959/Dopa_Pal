@@ -23,8 +23,10 @@ from app.models.sync import SyncRun, SyncQueueItem, DismissalRecord, SourceLink
 from app.models.assistant import AssistantConversation, AssistantProposal
 from app.models.settings import AccountSetting, AccountAppearance
 from app.models.work import SpreadProposal, TaskMoveRecord, PropagationJob, PPLedgerEntry
+from app.models.auth import AccountCredential, AccountSession
 
 # Import routers
+from app.api.v1.auth import router as auth_router
 from app.api.v1.tasks import router as tasks_router
 from app.api.v1.state import router as state_router
 from app.api.v1.users import router as users_router
@@ -101,7 +103,7 @@ async def _periodic_interrupt_evaluation():
             from app.services import work_service
             db_prop = SessionLocal()
             try:
-                for u in db_prop.query(User).all():
+                for u in db_prop.query(User).filter(User.state == "active").all():
                     await work_service.retry_failed_propagations(db_prop, u, force=False)
             finally:
                 db_prop.close()
@@ -292,7 +294,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include API Routers (orb_router before tasks_router so /ws/orb matches before /ws/{user_id})
+# Include API Routers (auth_router first; orb_router before tasks_router so /ws/orb matches before /ws/{user_id})
+app.include_router(auth_router, prefix=settings.API_V1_STR)
 app.include_router(orb_router, prefix=settings.API_V1_STR)
 app.include_router(tasks_router, prefix=settings.API_V1_STR)
 app.include_router(state_router, prefix=settings.API_V1_STR)

@@ -15,6 +15,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.main import app
+from app.tests.auth_helpers import make_authenticated_client
 from app.models.integration import IntegrationToken
 from app.models.interrupt import BubbleQueueItem, InterruptEvent
 from app.models.sync import DismissalRecord, SourceLink, SyncQueueItem, SyncRun
@@ -147,16 +148,18 @@ def test_ac_syn_01_all_three_services_stage_into_queue_zero_tasks_created_and_pr
     try:
         p1, p2, p3, p4, p5, p6, p7 = _patch_lifespan()
         with p1, p2, p3, p4, p5, p6, p7:
-            with TestClient(app) as client:
-                # Ensure default user exists and connect all three services
-                db = SessionLocal()
-                user = User(email="syn1@d.app", name="S1", language="en", wake_time_pref=datetime.time(7, 30))
-                db.add(user)
-                db.commit()
-                db.refresh(user)
-                _connect_all_three(db, user.id)
-                before_tasks = db.query(Task).count()
-                db.close()
+            # Seed user and connect all three services before issuing real session
+            db = SessionLocal()
+            user = User(email="syn1@d.app", name="S1", language="en", wake_time_pref=datetime.time(7, 30))
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+            syn1_uid = user.id
+            _connect_all_three(db, syn1_uid)
+            before_tasks = db.query(Task).count()
+            db.close()
+
+            with make_authenticated_client(app, SessionLocal, user_id=syn1_uid) as client:
 
                 with patch("app.services.google_service.fetch_tasks", return_value=_sample_google_tasks()), \
                      patch("app.services.google_service.fetch_calendar_events", return_value=_sample_google_events()), \
@@ -210,7 +213,7 @@ def test_ac_syn_02_fields_confidence_ordering_no_llm_and_reopen_order_persistenc
             uid = user.id
             db.close()
 
-            with TestClient(app) as client1:
+            with make_authenticated_client(app, SessionLocal, user_id=uid) as client1:
                 with patch("app.services.google_service.fetch_tasks", return_value=_sample_google_tasks()), \
                      patch("app.services.google_service.fetch_calendar_events", return_value=_sample_google_events()), \
                      patch("app.services.notion_service._query_notion_database", new_callable=AsyncMock, return_value=_sample_notion_pages()), \
@@ -239,7 +242,7 @@ def test_ac_syn_02_fields_confidence_ordering_no_llm_and_reopen_order_persistenc
                 assert r_ord.json()["order"] == "date"
 
             # Reopen queue in a fresh client session -> order stays 'date'
-            with TestClient(app) as client2:
+            with make_authenticated_client(app, SessionLocal, user_id=uid) as client2:
                 q_reopened = client2.get("/api/v1/sync/queue").json()
                 assert q_reopened["order"] == "date"
                 dated = [it["item_date"] for it in q_reopened["items"] if it["item_date"] is not None]
@@ -271,7 +274,7 @@ def test_ac_syn_03_and_05_dismiss_permanent_records_reason_downranks_similar_and
             _connect_all_three(db, user.id)
             db.close()
 
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 with patch("app.services.google_service.fetch_tasks", return_value=[]), \
                      patch("app.services.google_service.fetch_calendar_events", return_value=[]), \
                      patch("app.services.notion_service._query_notion_database", new_callable=AsyncMock, return_value=[]), \
@@ -351,7 +354,7 @@ def test_fr_syn_09_item_deleted_at_source_leaves_queue_on_next_run_with_zero_gho
             _connect_all_three(db, user.id)
             db.close()
 
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 # Run 1: all 4 items arrive from Google Tasks, Google Calendar, Notion, Jira
                 with patch("app.services.google_service.fetch_tasks", return_value=_sample_google_tasks()), \
                      patch("app.services.google_service.fetch_calendar_events", return_value=_sample_google_events()), \
@@ -397,7 +400,7 @@ def test_ac_syn_04_keep_opens_draft_no_task_until_confirm_then_creates_task_and_
             _connect_all_three(db, user.id)
             db.close()
 
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 with patch("app.services.google_service.fetch_tasks", return_value=_sample_google_tasks()), \
                      patch("app.services.google_service.fetch_calendar_events", return_value=[]), \
                      patch("app.services.notion_service._query_notion_database", new_callable=AsyncMock, return_value=_sample_notion_pages()), \
@@ -471,7 +474,7 @@ def test_ac_syn_06_revoked_provider_token_logs_one_failure_line_and_keeps_other_
             resp_401 = httpx.Response(401, request=req, text='{"code":"unauthorized","message":"API token is invalid."}')
             revoked_err = httpx.HTTPStatusError("401 Unauthorized", request=req, response=resp_401)
 
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 with patch("app.services.google_service.fetch_tasks", return_value=_sample_google_tasks()), \
                      patch("app.services.google_service.fetch_calendar_events", return_value=[]), \
                      patch("app.services.notion_service._query_notion_database", new_callable=AsyncMock, side_effect=revoked_err), \

@@ -5,7 +5,8 @@ from datetime import datetime
 from typing import List, Optional, Any, Dict
 from app.core.database import get_db
 from app.models.reward import Reward
-from app.api.v1.tasks import get_or_create_default_user
+from app.models.user import User
+from app.api.deps import get_current_user
 
 router = APIRouter(tags=["Rewards"])
 
@@ -24,8 +25,7 @@ class PurchaseRequest(BaseModel):
     metadata: Optional[Dict[str, Any]] = None
 
 @router.get("/rewards/unlocked", response_model=List[RewardResponse])
-def get_unlocked_rewards(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_unlocked_rewards(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     # Fetch theme configurations
     rewards = db.query(Reward).filter(
         Reward.user_id == user.id
@@ -39,8 +39,7 @@ _INITIAL_VAULT_FACTS = [
 ]
 
 @router.get("/rewards/vault", response_model=List[RewardResponse])
-def get_interest_vault_drops(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_interest_vault_drops(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     drops = db.query(Reward).filter(
         Reward.user_id == user.id,
         Reward.type == "interest_drop"
@@ -66,13 +65,12 @@ _ALLOWED_SHOP_ITEMS = {"music-brown-noise", "music-lofi", "music-rain", "visual-
 
 
 @router.post("/rewards/purchase", response_model=RewardResponse, status_code=status.HTTP_201_CREATED)
-def purchase_reward(payload: PurchaseRequest, db: Session = Depends(get_db)):
+def purchase_reward(payload: PurchaseRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if payload.type == "theme" and payload.item_id not in _ALLOWED_THEMES:
         raise HTTPException(status_code=400, detail=f"Unknown theme item_id: {payload.item_id}")
     if payload.type == "shop_item" and payload.item_id not in _ALLOWED_SHOP_ITEMS:
         raise HTTPException(status_code=400, detail=f"Unknown shop item_id: {payload.item_id}")
 
-    user = get_or_create_default_user(db)
     existing = db.query(Reward).filter(
         Reward.user_id == user.id,
         Reward.type == payload.type,

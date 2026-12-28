@@ -2,6 +2,50 @@ import axios from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
 
+const AUTH_TOKEN_STORAGE_KEY = 'dopapal_auth_token_v1';
+const AUTH_ACCOUNT_STORAGE_KEY = 'dopapal_auth_account_v1';
+
+export function getAuthToken() {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function getStoredAccount() {
+  try {
+    const raw = localStorage.getItem(AUTH_ACCOUNT_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token, account = null) {
+  try {
+    if (token) {
+      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    }
+    if (account) {
+      localStorage.setItem(AUTH_ACCOUNT_STORAGE_KEY, JSON.stringify(account));
+    } else if (!token) {
+      localStorage.removeItem(AUTH_ACCOUNT_STORAGE_KEY);
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('dopapal-auth-changed', { detail: { authenticated: !!token, account } }));
+    }
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+export function clearAuthToken() {
+  setAuthToken('', null);
+}
+
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   headers: {
@@ -9,7 +53,115 @@ const apiClient = axios.create({
   },
 });
 
+apiClient.interceptors.request.use((config) => {
+  const token = getAuthToken();
+  if (token) {
+    config.headers = config.headers || {};
+    if (!config.headers.Authorization && !config.headers.authorization) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  }
+  return config;
+});
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const reqUrl = String(error?.config?.url || '');
+    const isPublicAuthCall =
+      reqUrl.includes('/auth/login') ||
+      reqUrl.includes('/auth/register') ||
+      reqUrl.includes('/auth/claim-migrated') ||
+      reqUrl.includes('/auth/migration-status');
+
+    if (status === 401 && !isPublicAuthCall && getAuthToken()) {
+      clearAuthToken();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('dopapal-auth-expired'));
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 export const api = {
+  // Flow 7a: Accounts & Sessions (SRS v1.4 FR-ACC-01, 02, 04, 10, 14; locked TBD-07)
+  authMigrationStatus: async () => {
+    const response = await apiClient.get('/auth/migration-status');
+    return response.data;
+  },
+  authRegister: async ({ email, password, name, language = 'en', wakeTimePref = null, sessionLabel = 'desktop' }) => {
+    const response = await apiClient.post('/auth/register', {
+      email,
+      password,
+      name,
+      language,
+      wake_time_pref: wakeTimePref,
+      session_label: sessionLabel,
+    });
+    if (response.data?.access_token) {
+      setAuthToken(response.data.access_token, response.data.account || null);
+    }
+    return response.data;
+  },
+  authLogin: async ({ email, password, sessionLabel = 'desktop' }) => {
+    const response = await apiClient.post('/auth/login', {
+      email,
+      password,
+      session_label: sessionLabel,
+    });
+    if (response.data?.access_token) {
+      setAuthToken(response.data.access_token, response.data.account || null);
+    }
+    return response.data;
+  },
+  authClaimMigrated: async ({ email, password, newEmail = null, name = null, sessionLabel = 'desktop' }) => {
+    const response = await apiClient.post('/auth/claim-migrated', {
+      email,
+      password,
+      new_email: newEmail || null,
+      name: name || null,
+      session_label: sessionLabel,
+    });
+    if (response.data?.access_token) {
+      setAuthToken(response.data.access_token, response.data.account || null);
+    }
+    return response.data;
+  },
+  authMe: async () => {
+    const response = await apiClient.get('/auth/me');
+    if (response.data?.account) {
+      const tok = getAuthToken();
+      if (tok) setAuthToken(tok, response.data.account);
+    }
+    return response.data;
+  },
+  authLogout: async () => {
+    try {
+      const response = await apiClient.post('/auth/logout');
+      return response.data;
+    } finally {
+      clearAuthToken();
+    }
+  },
+  authLogoutAll: async () => {
+    try {
+      const response = await apiClient.post('/auth/logout-all');
+      return response.data;
+    } finally {
+      clearAuthToken();
+    }
+  },
+  authListSessions: async () => {
+    const response = await apiClient.get('/auth/sessions');
+    return response.data;
+  },
+  authRevokeSession: async (sessionId) => {
+    const response = await apiClient.post(`/auth/sessions/${encodeURIComponent(sessionId)}/revoke`);
+    return response.data;
+  },
+
   // Tasks
   ingestTask: async (sourceText, sourceType = 'manual') => {
     const response = await apiClient.post('/tasks/ingest', {

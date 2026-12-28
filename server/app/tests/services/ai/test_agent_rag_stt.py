@@ -13,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.main import app
+from app.tests.auth_helpers import make_authenticated_client
 from app.models.task import SubBlock, Task
 from app.models.user import User
 from app.services import focus_mode
@@ -147,7 +148,7 @@ def test_chat_agent_ask_history_ambient_and_summary_endpoints():
              patch("app.main._periodic_google_sync", new_callable=AsyncMock), \
              patch("app.main._periodic_notion_sync", new_callable=AsyncMock), \
              patch("app.main._periodic_jira_sync", new_callable=AsyncMock):
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 # 1. Mock tool-calling LLM response on /chat agent turn
                 fake_ai = AIService(IngestOptions(use_llm=True))
                 mock_llm = MagicMock()

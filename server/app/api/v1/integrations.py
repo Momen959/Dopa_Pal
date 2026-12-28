@@ -3,8 +3,9 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any, List
 from app.core.database import get_db
+from app.models.user import User
 from app.services import integration_service
-from app.api.v1.tasks import get_or_create_default_user
+from app.api.deps import get_current_user
 
 router = APIRouter(tags=["Integrations"])
 
@@ -24,8 +25,7 @@ class IntegrationStatusResponse(BaseModel):
     settings: Optional[Dict[str, Any]] = None
 
 @router.post("/integrations/config", response_model=IntegrationStatusResponse)
-def configure_integration(payload: IntegrationConfigRequest, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def configure_integration(payload: IntegrationConfigRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     
     # Save/update configuration
     token_entry = integration_service.save_integration_config(
@@ -43,22 +43,19 @@ def configure_integration(payload: IntegrationConfigRequest, db: Session = Depen
     return status
 
 @router.delete("/integrations/config/{provider}")
-def delete_integration(provider: str, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def delete_integration(provider: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     deleted = integration_service.delete_integration_config(db, user.id, provider.lower())
     if not deleted:
         raise HTTPException(status_code=404, detail=f"{provider} not connected")
     return {"success": True, "provider": provider}
 
 @router.get("/integrations/status/{provider}", response_model=IntegrationStatusResponse)
-def get_single_integration_status(provider: str, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_single_integration_status(provider: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     status = integration_service.get_integration_status(db, user.id, provider.lower())
     return status
 
 @router.get("/integrations/status", response_model=List[IntegrationStatusResponse])
-def get_all_integrations_status(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_all_integrations_status(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     providers = ["google", "notion", "jira", "canvas"]
     statuses = []
     for p in providers:

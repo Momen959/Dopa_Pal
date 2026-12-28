@@ -5,9 +5,10 @@ from datetime import datetime, date, timezone
 from typing import Optional, List
 from app.core.database import get_db
 from app.models.state import StateLog
+from app.models.user import User
 from app.services import state_service, task_service
 from app.services.websocket_manager import manager as ws_manager
-from app.api.v1.tasks import get_or_create_default_user
+from app.api.deps import get_current_user
 
 router = APIRouter(tags=["State"])
 
@@ -32,8 +33,7 @@ class StateLogResponse(BaseModel):
 
 
 @router.post("/state/log", response_model=StateLogResponse)
-async def log_user_state(payload: StateLogCreate, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def log_user_state(payload: StateLogCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
 
     today = date.today()
     existing = db.query(StateLog).filter(
@@ -83,8 +83,7 @@ async def log_user_state(payload: StateLogCreate, db: Session = Depends(get_db))
 
 
 @router.get("/state/logs", response_model=List[StateLogResponse])
-def get_user_state_logs(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_user_state_logs(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     logs = db.query(StateLog).filter(
         StateLog.user_id == user.id
     ).order_by(StateLog.date.desc()).all()

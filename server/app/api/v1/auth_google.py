@@ -11,8 +11,9 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.v1.tasks import get_or_create_default_user
+from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.models.user import User
 from app.services import integration_service
 from app.services.constants import DEFAULT_SYNC_SETTINGS
 
@@ -66,11 +67,10 @@ class OAuthUrlResponse(BaseModel):
 # ── Step 1: Generate the OAuth URL ───────────────────────────────────────
 
 @router.get("/auth/google/url", response_model=OAuthUrlResponse)
-def get_google_auth_url(db: Session = Depends(get_db)):
+def get_google_auth_url(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if not GOOGLE_CLIENT_ID:
         return OAuthUrlResponse(url="about:blank")  # Google not configured
 
-    user = get_or_create_default_user(db)
     state = secrets.token_urlsafe(32)
     _oauth_states[state] = user.id
 

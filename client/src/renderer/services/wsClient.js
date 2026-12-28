@@ -3,6 +3,8 @@
  * and binary PCM16 voice streaming over `/api/v1/ws/orb`.
  */
 
+import { getAuthToken, getStoredAccount } from './api';
+
 export function getApiBaseUrl() {
   if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) {
     return import.meta.env.VITE_API_BASE_URL.replace(/\/$/, '');
@@ -43,7 +45,19 @@ export function connectDopaPalSocket({
 
   const connect = () => {
     if (closedByUser) return;
-    const url = `${getWsBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
+    const token = getAuthToken();
+    const account = getStoredAccount();
+    let effectivePath = path.startsWith('/') ? path : `/${path}`;
+    if (effectivePath === '/ws/1' && account?.account_id) {
+      effectivePath = `/ws/${account.account_id}`;
+    }
+    const hasInlineToken = /[?&]token=/.test(effectivePath);
+    if (!hasInlineToken && !token) {
+      return;
+    }
+    const sep = effectivePath.includes('?') ? '&' : '?';
+    const authSuffix = hasInlineToken ? '' : `${sep}token=${encodeURIComponent(token)}`;
+    const url = `${getWsBaseUrl()}${effectivePath}${authSuffix}`;
     try {
       ws = new WebSocket(url);
       ws.binaryType = 'arraybuffer';
@@ -70,8 +84,11 @@ export function connectDopaPalSocket({
       }
     };
 
-    ws.onclose = () => {
+    ws.onclose = (evt) => {
       onClose?.();
+      if (evt?.code === 4001 || evt?.code === 4004) {
+        return;
+      }
       if (!closedByUser) {
         reconnectTimer = setTimeout(connect, reconnectMs);
       }

@@ -11,8 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.tasks import get_or_create_default_user
+from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.models.user import User
 from app.services import interrupt_service
 from app.services.websocket_manager import manager as ws_manager
 
@@ -44,21 +45,28 @@ class InterruptActRequest(BaseModel):
 
 
 @router.get("/state")
-def api_get_interrupt_state(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_get_interrupt_state(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     return interrupt_service.get_interrupt_state(db, account_id=user.id)
 
 
 @router.post("/evaluate")
-def api_evaluate_interrupts(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_evaluate_interrupts(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     return interrupt_service.evaluate_interrupts(db, account_id=user.id, user=user)
 
 
 @router.post("/route")
-def api_route_event(payload: RouteEventRequest, db: Session = Depends(get_db)):
+def api_route_event(
+    payload: RouteEventRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Route any candidate event through the single InterruptPolicy gate (FR-INT-01..09)."""
-    user = get_or_create_default_user(db)
     return interrupt_service.route_event(
         db,
         account_id=user.id,
@@ -72,8 +80,10 @@ def api_route_event(payload: RouteEventRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/preferences")
-def api_get_notification_preferences(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_get_notification_preferences(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     return {
         "account_id": user.id,
         "preferences": interrupt_service.get_notification_preferences(db, account_id=user.id),
@@ -83,17 +93,19 @@ def api_get_notification_preferences(db: Session = Depends(get_db)):
 @router.patch("/preferences")
 def api_update_notification_preferences(
     payload: NotificationPreferencesPatch,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user = get_or_create_default_user(db)
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
     prefs = interrupt_service.set_notification_preferences(db, account_id=user.id, updates=updates)
     return {"account_id": user.id, "preferences": prefs}
 
 
 @router.get("/focus-mode")
-def api_get_focus_mode(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_get_focus_mode(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     row, released = interrupt_service.get_focus_mode(db, account_id=user.id)
     return {
         "focus_mode": interrupt_service.serialize_focus_mode(row),
@@ -104,9 +116,9 @@ def api_get_focus_mode(db: Session = Depends(get_db)):
 @router.post("/focus-mode")
 async def api_set_focus_mode(
     payload: FocusModeUpdateRequest,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user = get_or_create_default_user(db)
     row, released = interrupt_service.set_focus_mode(
         db,
         account_id=user.id,
@@ -128,8 +140,11 @@ async def api_set_focus_mode(
 
 
 @router.get("/queue")
-def api_get_bubble_queue(status: str = "waiting", db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_get_bubble_queue(
+    status: str = "waiting",
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     items = interrupt_service.list_bubble_queue(db, account_id=user.id, status=status)
     return {
         "account_id": user.id,
@@ -139,8 +154,11 @@ def api_get_bubble_queue(status: str = "waiting", db: Session = Depends(get_db))
 
 
 @router.post("/queue/{item_id}/dismiss")
-def api_dismiss_bubble_queue_item(item_id: str, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_dismiss_bubble_queue_item(
+    item_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     item = interrupt_service.dismiss_bubble_queue_item(db, account_id=user.id, item_id=item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Queue item not found")
@@ -148,8 +166,10 @@ def api_dismiss_bubble_queue_item(item_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/queue/clear")
-def api_clear_bubble_queue(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_clear_bubble_queue(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     cleared = interrupt_service.clear_bubble_queue(db, account_id=user.id)
     return {"cleared": cleared}
 
@@ -158,9 +178,9 @@ def api_clear_bubble_queue(db: Session = Depends(get_db)):
 async def api_act_on_interrupt(
     event_id: str,
     payload: InterruptActRequest = InterruptActRequest(),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user = get_or_create_default_user(db)
     ev, err = interrupt_service.act_on_interrupt(
         db, account_id=user.id, event_id=event_id, action=payload.action
     )

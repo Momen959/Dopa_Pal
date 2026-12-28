@@ -13,9 +13,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.tasks import get_or_create_default_user
+from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.task import SubBlock, Task
+from app.models.user import User
 from app.services import day_service, reward_service, task_service
 from app.services.websocket_manager import manager as ws_manager
 
@@ -49,16 +50,21 @@ class CloseoutContinueRequest(BaseModel):
 
 
 @router.get("/today")
-def api_get_today(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_get_today(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     return day_service.rank_tasks_for_day(
         db, account_id=user.id, language=user.language or "en"
     )
 
 
 @router.patch("/weights")
-def api_update_ranking_weights(payload: RankingWeightsPatch, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_update_ranking_weights(
+    payload: RankingWeightsPatch,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     updates = {
         k: v
         for k, v in payload.model_dump().items()
@@ -72,22 +78,30 @@ def api_update_ranking_weights(payload: RankingWeightsPatch, db: Session = Depen
 
 
 @router.patch("/interests")
-def api_update_profile_interests(payload: ProfileInterestsPatch, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_update_profile_interests(
+    payload: ProfileInterestsPatch,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     cleaned = [s.strip().lower() for s in payload.interests if s and s.strip()]
     day_service.set_profile_facet(db, account_id=user.id, facet="interests", value=cleaned, source="edit")
     return {"interests": cleaned}
 
 
 @router.get("/checkup")
-def api_get_checkup(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_get_checkup(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     return day_service.get_checkup_prompt(db, account_id=user.id, user=user)
 
 
 @router.post("/checkup")
-async def api_submit_checkup(payload: CheckupSubmitRequest, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def api_submit_checkup(
+    payload: CheckupSubmitRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     llm_client = None
     if payload.use_llm:
         ai = task_service.get_ai_service()
@@ -116,8 +130,11 @@ async def api_submit_checkup(payload: CheckupSubmitRequest, db: Session = Depend
 
 
 @router.post("/checkup/proposals/{proposal_id}/confirm")
-async def api_confirm_resize_proposal(proposal_id: str, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def api_confirm_resize_proposal(
+    proposal_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     prop, err = day_service.confirm_resize_proposal(db, account_id=user.id, proposal_id=proposal_id)
     if err:
         raise HTTPException(status_code=404, detail=err)
@@ -129,8 +146,11 @@ async def api_confirm_resize_proposal(proposal_id: str, db: Session = Depends(ge
 
 
 @router.post("/checkup/proposals/{proposal_id}/cancel")
-def api_cancel_resize_proposal(proposal_id: str, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_cancel_resize_proposal(
+    proposal_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     prop, err = day_service.cancel_resize_proposal(db, account_id=user.id, proposal_id=proposal_id)
     if err:
         raise HTTPException(status_code=404, detail=err)
@@ -141,11 +161,11 @@ def api_cancel_resize_proposal(proposal_id: str, db: Session = Depends(get_db)):
 async def api_complete_task_with_cost(
     task_id: int,
     payload: CompleteWithCostRequest = CompleteWithCostRequest(),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-DAY-05, 07, 16 / AC-DAY-03: complete a task, record actual energy cost, and calibrate comparable work."""
-    user = get_or_create_default_user(db)
-    task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id).first()
+    task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id, Task.deleted_at.is_(None)).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
 
@@ -192,14 +212,14 @@ async def api_complete_task_with_cost(
 async def api_complete_block_with_cost(
     sub_block_id: int,
     payload: CompleteWithCostRequest = CompleteWithCostRequest(),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-DAY-05, 07 / AC-DAY-03: complete a sub-block with actual energy cost & calibration."""
-    user = get_or_create_default_user(db)
     sb = (
         db.query(SubBlock)
         .join(Task)
-        .filter(SubBlock.id == sub_block_id, Task.user_id == user.id)
+        .filter(SubBlock.id == sub_block_id, Task.user_id == user.id, Task.deleted_at.is_(None))
         .first()
     )
     if not sb:
@@ -255,17 +275,19 @@ async def api_complete_block_with_cost(
 
 
 @router.get("/closeout")
-def api_get_closeout(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_get_closeout(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     return day_service.get_closeout_state(db, account_id=user.id, user=user)
 
 
 @router.post("/closeout/continue")
 async def api_continue_from_closeout(
     payload: CloseoutContinueRequest = CloseoutContinueRequest(),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user = get_or_create_default_user(db)
     res = day_service.continue_day_from_closeout(
         db, account_id=user.id, user=user, extra_energy=payload.extra_energy
     )
@@ -280,8 +302,10 @@ async def api_continue_from_closeout(
 
 
 @router.post("/closeout/accept")
-async def api_accept_closeout(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def api_accept_closeout(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     res = day_service.accept_closeout(db, account_id=user.id, user=user)
     try:
         await ws_manager.publish(user.id, "schedule_recalculated", {"closeout": "accepted"})

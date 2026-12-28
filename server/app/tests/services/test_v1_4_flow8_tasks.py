@@ -15,6 +15,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.main import app
+from app.tests.auth_helpers import make_authenticated_client
 from app.models.sync import DismissalRecord, SourceLink, SyncQueueItem
 from app.models.task import SubBlock, Task
 from app.models.user import User
@@ -163,7 +164,7 @@ def test_ac_tsk_01_600_tasks_pagination_open_excludes_done_and_history_shows_cos
         finally:
             db.close()
 
-        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+        with p1, p2, p3, p4, p5, p6, p7, make_authenticated_client(app, SessionLocal) as client:
             r1 = client.get("/api/v1/tasks/paged?status=open&page=1&page_size=25")
             assert r1.status_code == 200
             d1 = r1.json()
@@ -220,7 +221,7 @@ def test_ac_tsk_02_deadline_move_previews_spread_cancel_restores_and_confirm_app
         finally:
             db.close()
 
-        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+        with p1, p2, p3, p4, p5, p6, p7, make_authenticated_client(app, SessionLocal) as client:
             # 1) Propose +3 days -> returns block-by-block preview, DB UNCHANGED
             p_res = client.post(f"/api/v1/tasks/{tid}/deadline-proposal", json={"deadline": new_dl})
             assert p_res.status_code == 200
@@ -273,7 +274,7 @@ def test_ac_tsk_03_and_04_one_definition_of_done_pp_awarded_once_and_unmarked_bl
         finally:
             db.close()
 
-        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+        with p1, p2, p3, p4, p5, p6, p7, make_authenticated_client(app, SessionLocal) as client:
             # AC-TSK-03: Block 1 done -> task still open
             b1 = client.post(f"/api/v1/sub-blocks/{t1_blocks[0]}/complete").json()
             assert b1["task_completed"] is False
@@ -341,7 +342,7 @@ def test_ac_tsk_05_block_shorten_respreads_and_refuses_past_deadline_or_out_of_o
         finally:
             db.close()
 
-        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+        with p1, p2, p3, p4, p5, p6, p7, make_authenticated_client(app, SessionLocal) as client:
             # 1) Shorten block 1 by 1 hour (120 -> 60) -> preview re-spread within deadline, DB unchanged until confirm
             prop_r = client.post(
                 f"/api/v1/tasks/{tid}/blocks/{b1_id}/proposal",
@@ -414,7 +415,7 @@ def test_ac_tsk_06_vs_07_chat_delete_removes_source_and_local_while_in_app_delet
         finally:
             db.close()
 
-        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+        with p1, p2, p3, p4, p5, p6, p7, make_authenticated_client(app, SessionLocal) as client:
             # ── PATH A: CHAT DELETE (AC-TSK-06 / FR-TSK-08, 13) ──
             # 1. Stage chat deletion proposal via assistant proposals endpoint
             p_res = client.post(
@@ -525,7 +526,7 @@ def test_ac_tsk_08_automatic_propagation_to_all_three_services_and_failure_retry
         finally:
             db.close()
 
-        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+        with p1, p2, p3, p4, p5, p6, p7, make_authenticated_client(app, SessionLocal) as client:
             # 1) All three succeed automatically without asking
             with patch("app.services.google_service.update_google_task", return_value={"success": True}) as m_g, \
                  patch("app.services.notion_service.update_notion_page", new_callable=AsyncMock, return_value={"success": True}) as m_n, \
@@ -593,7 +594,7 @@ def test_fr_tsk_14_move_tomorrow_and_non_null_account_id_with_check_constraints(
         finally:
             db.close()
 
-        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+        with p1, p2, p3, p4, p5, p6, p7, make_authenticated_client(app, SessionLocal) as client:
             today_str = datetime.date.today().isoformat()
             tom_str = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
 

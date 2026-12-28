@@ -12,8 +12,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from app.api.v1.tasks import get_or_create_default_user
+from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.models.user import User
 from app.services import settings_service
 from app.services.websocket_manager import manager as ws_manager
 
@@ -71,8 +72,7 @@ class AccountDeleteRequest(BaseModel):
     confirmation_phrase: str = ""
 
 
-async def _apply_settings_patch(payload: SettingsUpdateRequest, db: Session) -> dict:
-    user = get_or_create_default_user(db)
+async def _apply_settings_patch(payload: SettingsUpdateRequest, user: User, db: Session) -> dict:
     raw = payload.model_dump(exclude_unset=True)
     if "notifications" in raw and isinstance(raw["notifications"], dict):
         raw["notifications"] = {k: v for k, v in raw["notifications"].items() if v is not None}
@@ -93,25 +93,30 @@ async def _apply_settings_patch(payload: SettingsUpdateRequest, db: Session) -> 
 
 
 @router.get("/settings")
-def get_settings(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_settings(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return settings_service.get_full_settings(db, user)
 
 
 @router.patch("/settings")
-async def patch_settings(payload: SettingsUpdateRequest, db: Session = Depends(get_db)):
-    return await _apply_settings_patch(payload, db)
+async def patch_settings(
+    payload: SettingsUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return await _apply_settings_patch(payload, user, db)
 
 
 @router.get("/settings/storage")
-def get_storage_info(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_storage_info(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return settings_service.get_storage_transparency(db, user)
 
 
 @router.post("/settings/storage/move")
-def post_storage_move(payload: StorageMoveRequest, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def post_storage_move(
+    payload: StorageMoveRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     try:
         return settings_service.handle_storage_move(
             db, user, target=payload.target, confirm=payload.confirm
@@ -123,20 +128,21 @@ def post_storage_move(payload: StorageMoveRequest, db: Session = Depends(get_db)
 
 
 @router.get("/settings/export")
-def get_account_export(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_account_export(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return settings_service.export_account_data(db, user)
 
 
 @router.get("/settings/deletion-preview")
-def get_account_deletion_preview(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_account_deletion_preview(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return settings_service.get_deletion_preview(db, user)
 
 
 @router.post("/settings/delete-account")
-def post_delete_account(payload: AccountDeleteRequest, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def post_delete_account(
+    payload: AccountDeleteRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     try:
         return settings_service.delete_account_permanently(
             db,
@@ -152,12 +158,15 @@ def post_delete_account(payload: AccountDeleteRequest, db: Session = Depends(get
 
 
 @router.get("/user/settings")
-def get_user_settings(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_user_settings(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return settings_service.get_full_settings(db, user)
 
 
 @router.patch("/user/settings")
-async def update_user_settings(payload: SettingsUpdateRequest, db: Session = Depends(get_db)):
-    full = await _apply_settings_patch(payload, db)
+async def update_user_settings(
+    payload: SettingsUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    full = await _apply_settings_patch(payload, user, db)
     return {"message": "Settings updated", **full}

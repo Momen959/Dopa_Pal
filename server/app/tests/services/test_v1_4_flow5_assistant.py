@@ -14,6 +14,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.main import app
+from app.tests.auth_helpers import make_authenticated_client
 from app.models.assistant import AssistantConversation, AssistantProposal
 from app.models.memory import TaskDraft
 from app.models.task import SubBlock, Task
@@ -125,7 +126,7 @@ def test_fr_ast_05_and_ac_ast_03_every_read_tool_answers_without_permission_and_
             db.close()
 
             offline_ai = AIService(IngestOptions(use_llm=False))
-            with TestClient(app) as client, patch("app.api.v1.chat.get_ai_service", return_value=offline_ai):
+            with make_authenticated_client(app, SessionLocal) as client, patch("app.api.v1.chat.get_ai_service", return_value=offline_ai):
                 # 1. Read question: "what's left today?" -> answers immediately, 0 proposals, 0 writes
                 r_read = client.post("/api/v1/chat", json={"messages": [{"role": "user", "content": "what's left today?"}]})
                 assert r_read.status_code == 200
@@ -172,7 +173,7 @@ def test_ac_ast_01_split_proposal_lists_blocks_unchanged_until_accept_then_appli
             db.close()
 
             offline_ai = AIService(IngestOptions(use_llm=False))
-            with TestClient(app) as client, patch("app.api.v1.chat.get_ai_service", return_value=offline_ai):
+            with make_authenticated_client(app, SessionLocal) as client, patch("app.api.v1.chat.get_ai_service", return_value=offline_ai):
                 r_split = client.post(
                     "/api/v1/chat",
                     json={"messages": [{"role": "user", "content": "this is too big"}]},
@@ -228,7 +229,7 @@ def test_ac_ast_02_three_task_atomic_proposal_rolls_back_zero_of_three_when_one_
             id1, id2, id3 = t1.id, t2.id, t3.id
             db.close()
 
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 # Build ONE atomic proposal covering all 3 tasks (edit #1, complete #2, edit #3)
                 r_create = client.post("/api/v1/assistant/proposals", json={
                     "summary": "Update Alpha, complete Beta, and rename Gamma",
@@ -287,7 +288,7 @@ def test_ac_ast_04_expired_proposal_refused_server_side_at_accept_and_excluded_f
             tid = t.id
             db.close()
 
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 r_p = client.post("/api/v1/assistant/proposals", json={
                     "items": [{"kind": "edit_task", "arguments": {"task_id": tid, "title": "Should Never Apply"}}],
                 })
@@ -368,7 +369,7 @@ def test_ac_ast_05_split_rationale_grounded_in_data_and_edit_re_presents_before_
             orig_block_count = len(t.sub_blocks)
             db.close()
 
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 r_p = client.post("/api/v1/assistant/proposals", json={
                     "items": [{"kind": "split", "arguments": {"task_id": tid, "block_length_minutes": 60}}],
                 })
@@ -442,7 +443,7 @@ def test_fr_ast_01_merge_tasks_proposal_and_atomic_apply():
             id1, id2 = t1.id, t2.id
             db.close()
 
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 r_m = client.post("/api/v1/assistant/proposals", json={
                     "items": [{
                         "kind": "merge",

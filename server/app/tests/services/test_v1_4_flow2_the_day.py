@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.main import app
+from app.tests.auth_helpers import make_authenticated_client
 from app.models.day import (
     DayRecord,
     DayResizeProposal,
@@ -73,7 +74,7 @@ def test_ac_day_01_ranking_feasibility_vs_urgency_reason_and_weight_change():
     try:
         p1, p2, p3, p4, p5, p6 = _patch_lifespan()
         with p1, p2, p3, p4, p5, p6:
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 today_eod = datetime.datetime.combine(datetime.date.today(), datetime.time(22, 0)).isoformat()
                 next_week = (datetime.datetime.now() + datetime.timedelta(days=7)).replace(microsecond=0).isoformat()
 
@@ -120,7 +121,7 @@ def test_ac_day_02_two_three_hour_tasks_different_intensity_prices_no_placeholde
     try:
         p1, p2, p3, p4, p5, p6 = _patch_lifespan()
         with p1, p2, p3, p4, p5, p6:
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 tomorrow = (datetime.datetime.now() + datetime.timedelta(days=1)).replace(microsecond=0).isoformat()
                 t_deep = _create_confirmed_task(
                     client, "Write thesis methodology", intensity_class="deep_work", deadline=tomorrow, estimated_hours=3.0
@@ -149,7 +150,7 @@ def test_ac_day_03_actual_cost_calibration_updates_record_and_raises_next_compar
     try:
         p1, p2, p3, p4, p5, p6 = _patch_lifespan()
         with p1, p2, p3, p4, p5, p6:
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 tomorrow = (datetime.datetime.now() + datetime.timedelta(days=1)).replace(microsecond=0).isoformat()
                 # 1h routine default rate is 4.0 -> energy_price == 4
                 t1 = _create_confirmed_task(
@@ -181,7 +182,7 @@ def test_ac_day_04_and_05_checkup_model_on_off_correction_and_low_energy_resize_
     try:
         p1, p2, p3, p4, p5, p6 = _patch_lifespan()
         with p1, p2, p3, p4, p5, p6:
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 today_iso = datetime.datetime.combine(datetime.date.today(), datetime.time(21, 0)).isoformat()
                 t1 = _create_confirmed_task(client, "Big design doc", intensity_class="deep_work", deadline=today_iso, estimated_hours=4.0)
                 t2 = _create_confirmed_task(client, "Deep refactor", intensity_class="deep_work", deadline=today_iso, estimated_hours=3.0)
@@ -240,7 +241,7 @@ def test_ac_day_06_07_08_09_single_day_record_closeout_continue_and_accept():
     try:
         p1, p2, p3, p4, p5, p6 = _patch_lifespan()
         with p1, p2, p3, p4, p5, p6:
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 today_iso = datetime.datetime.combine(datetime.date.today(), datetime.time(21, 0)).isoformat()
                 # Create 5 tasks (1 we will complete to spend balance, leaving 4 still open for AC-DAY-07!)
                 t_done = _create_confirmed_task(client, "Finish lecture slides", intensity_class="deep_work", deadline=today_iso, estimated_hours=2.0)

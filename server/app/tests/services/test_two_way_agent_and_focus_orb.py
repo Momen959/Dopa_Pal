@@ -17,6 +17,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, ensure_schema_migrations, get_db
 from app.main import app
+from app.tests.auth_helpers import make_authenticated_client
 from app.models.integration import IntegrationToken
 from app.models.task import SubBlock, Task
 from app.models.user import User
@@ -72,7 +73,13 @@ def test_tts_16khz_pcm_and_wav_roundtrip():
 
 def test_oauth_scopes_include_write_permissions():
     SessionLocal, _ = _isolated_session_factory()
-    app.dependency_overrides[get_db] = lambda: SessionLocal()
+    def override_get_db():
+        db = SessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+    app.dependency_overrides[get_db] = override_get_db
     try:
         with patch("app.main.Base.metadata.create_all"), \
              patch("app.main.ws_manager.startup", new_callable=AsyncMock), \
@@ -80,7 +87,7 @@ def test_oauth_scopes_include_write_permissions():
              patch("app.main._periodic_google_sync", new_callable=AsyncMock), \
              patch("app.main._periodic_notion_sync", new_callable=AsyncMock), \
              patch("app.main._periodic_jira_sync", new_callable=AsyncMock):
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 with patch("app.api.v1.auth_google.GOOGLE_CLIENT_ID", "gid"):
                     g_url = client.get("/api/v1/auth/google/url").json()["url"]
                     assert "calendar.events" in g_url
@@ -110,26 +117,28 @@ def test_agent_local_crud_and_confirmation_gated_delete_and_external_writes():
              patch("app.main._periodic_google_sync", new_callable=AsyncMock), \
              patch("app.main._periodic_notion_sync", new_callable=AsyncMock), \
              patch("app.main._periodic_jira_sync", new_callable=AsyncMock):
-            with TestClient(app) as client:
-                # Seed user & Notion/Jira/Google tokens in isolated DB
-                db = SessionLocal()
-                user = User(email="test@dopapal.app", name="Tester", language="en", wake_time_pref=datetime.time(7, 30))
-                db.add(user)
-                db.commit()
-                db.refresh(user)
-                integration_service.save_integration_config(
-                    db, user.id, "notion", "secret_notion",
-                    settings={"notion_database_id": "db_123", "property_mapping": {"title": "Name", "deadline": "Due Date", "interest_tag": "Tags"}, "status_field": "Status"},
-                )
-                integration_service.save_integration_config(
-                    db, user.id, "jira", "secret_jira",
-                    settings={"jira_instance_url": "https://team.atlassian.net", "jira_email": "me@team.com", "jira_project_key": "DOP"},
-                )
-                integration_service.save_integration_config(
-                    db, user.id, "google", "secret_google",
-                    expires_in_seconds=7200,
-                )
-                db.close()
+            # Seed user & Notion/Jira/Google tokens in isolated DB before issuing real session
+            db = SessionLocal()
+            user = User(email="test@dopapal.app", name="Tester", language="en", wake_time_pref=datetime.time(7, 30))
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+            seeded_uid = user.id
+            integration_service.save_integration_config(
+                db, seeded_uid, "notion", "secret_notion",
+                settings={"notion_database_id": "db_123", "property_mapping": {"title": "Name", "deadline": "Due Date", "interest_tag": "Tags"}, "status_field": "Status"},
+            )
+            integration_service.save_integration_config(
+                db, seeded_uid, "jira", "secret_jira",
+                settings={"jira_instance_url": "https://team.atlassian.net", "jira_email": "me@team.com", "jira_project_key": "DOP"},
+            )
+            integration_service.save_integration_config(
+                db, seeded_uid, "google", "secret_google",
+                expires_in_seconds=7200,
+            )
+            db.close()
+
+            with make_authenticated_client(app, SessionLocal, user_id=seeded_uid) as client:
 
                 fake_ai = AIService(IngestOptions(use_llm=True))
                 mock_llm = MagicMock()
@@ -250,7 +259,7 @@ def test_focus_orb_phase1_phase2_and_binary_ws():
              patch("app.main._periodic_google_sync", new_callable=AsyncMock), \
              patch("app.main._periodic_notion_sync", new_callable=AsyncMock), \
              patch("app.main._periodic_jira_sync", new_callable=AsyncMock):
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 # Seed an active task
                 created = client.post("/api/v1/tasks/create", json={
                     "title": "Prepare Demo Slides",

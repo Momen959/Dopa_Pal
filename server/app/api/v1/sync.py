@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.v1.tasks import get_or_create_default_user
+from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.models.sync import SyncQueueItem
+from app.models.user import User
 from app.services import draft_service, sync_queue_service
 from app.services.google_service import sync_google, get_token_entry as google_token_entry
 from app.services.constants import DEFAULT_SYNC_SETTINGS
@@ -79,32 +81,56 @@ class QueueDismissRequest(BaseModel):
 @router.get("/sync/queue")
 def read_sync_queue(
     order: Optional[Literal["confidence", "date", "service"]] = Query(default=None),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-SYN-02, 03, 04, 10, 11: return queued items grouped by service with sort order & failure lines."""
-    user = get_or_create_default_user(db)
     return sync_queue_service.get_sync_queue(db, user.id, order_override=order)
 
 
 @router.get("/sync/queue/summary")
-def read_sync_queue_summary(db: Session = Depends(get_db)):
+def read_sync_queue_summary(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """FR-SYN-11: lightweight count shown before the person opens the queue."""
-    user = get_or_create_default_user(db)
     return sync_queue_service.get_sync_queue_summary(db, user.id)
 
 
+@router.get("/sync/queue/{item_id}")
+def read_sync_queue_item(
+    item_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return a single sync queue item strictly scoped to the signed-in account (FR-ACC-01)."""
+    row = (
+        db.query(SyncQueueItem)
+        .filter(SyncQueueItem.item_id == item_id, SyncQueueItem.account_id == user.id)
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Sync queue item not found.")
+    return {"item": sync_queue_service.serialize_queue_item(row)}
+
+
 @router.patch("/sync/queue/order")
-def update_sync_queue_order(body: QueueOrderUpdate, db: Session = Depends(get_db)):
+def update_sync_queue_order(
+    body: QueueOrderUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """FR-SYN-04 / AC-SYN-02: persist chosen queue sort order across reopens."""
-    user = get_or_create_default_user(db)
     chosen = sync_queue_service.set_queue_order_pref(db, user.id, body.order)
     return sync_queue_service.get_sync_queue(db, user.id, order_override=chosen)
 
 
 @router.post("/sync/queue/run")
-async def run_sync_queue_now(db: Session = Depends(get_db)):
+async def run_sync_queue_now(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """FR-SYN-10, FR-SYN-13 / AC-SYN-01, AC-SYN-06: run daily sync across connected services into the queue."""
-    user = get_or_create_default_user(db)
     outcome = await sync_queue_service.run_daily_sync(db, user.id, trigger="manual")
     try:
         await ws_manager.publish(
@@ -118,9 +144,12 @@ async def run_sync_queue_now(db: Session = Depends(get_db)):
 
 
 @router.post("/sync/queue/{item_id}/keep")
-async def keep_sync_queue_item(item_id: str, db: Session = Depends(get_db)):
+async def keep_sync_queue_item(
+    item_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """FR-SYN-07 / AC-SYN-04: open a Flow 1 TaskDraft for the kept item; zero tasks created until confirmed."""
-    user = get_or_create_default_user(db)
     row, draft, err = sync_queue_service.keep_queue_item(db, user.id, item_id)
     if err or row is None or draft is None:
         raise HTTPException(status_code=404 if "not found" in (err or "").lower() else 400, detail=err or "Could not keep item.")
@@ -138,10 +167,10 @@ async def keep_sync_queue_item(item_id: str, db: Session = Depends(get_db)):
 async def dismiss_sync_queue_item(
     item_id: str,
     body: QueueDismissRequest,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-SYN-05, 06, 08 / AC-SYN-03, AC-SYN-05: permanently dismiss item locally; never touches external source."""
-    user = get_or_create_default_user(db)
     row, rec, err = sync_queue_service.dismiss_queue_item(db, user.id, item_id, reason=body.reason)
     if err or row is None or rec is None:
         raise HTTPException(status_code=404 if "not found" in (err or "").lower() else 400, detail=err or "Could not dismiss item.")
@@ -164,8 +193,10 @@ async def dismiss_sync_queue_item(
 
 
 @router.post("/sync/google", response_model=SyncResponse)
-async def trigger_google_sync(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def trigger_google_sync(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     result = sync_google(db, user.id)
     entry = (
         {"status": "ok", "provider": "google", "label": "Google"}
@@ -181,8 +212,10 @@ async def trigger_google_sync(db: Session = Depends(get_db)):
 
 
 @router.get("/sync/google/status", response_model=SyncStatusResponse)
-def google_sync_status(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def google_sync_status(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     status = get_integration_status(db, user.id, "google")
     last_synced = None
     if status.get("connected"):
@@ -198,8 +231,10 @@ def google_sync_status(db: Session = Depends(get_db)):
 
 
 @router.get("/sync/google/settings", response_model=SyncSettingsResponse)
-def get_google_sync_settings(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_google_sync_settings(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     token = google_token_entry(db, user.id)
     if not token:
         return SyncSettingsResponse(settings=DEFAULT_SYNC_SETTINGS)
@@ -209,8 +244,11 @@ def get_google_sync_settings(db: Session = Depends(get_db)):
 
 
 @router.put("/sync/google/settings", response_model=SyncSettingsResponse)
-def update_google_sync_settings(body: SyncSettingsUpdate, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def update_google_sync_settings(
+    body: SyncSettingsUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     token = google_token_entry(db, user.id)
     if not token:
         return SyncSettingsResponse(settings=DEFAULT_SYNC_SETTINGS)
@@ -239,9 +277,11 @@ class NotionDatabaseSchemaResponse(BaseModel):
 
 
 @router.get("/sync/notion/databases", response_model=NotionDatabasesResponse)
-async def list_notion_databases(db: Session = Depends(get_db)):
+async def list_notion_databases(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Return all databases the connected Notion integration can access."""
-    user = get_or_create_default_user(db)
     try:
         from app.services.notion_service import (
             validate_notion_token,
@@ -265,6 +305,7 @@ async def list_notion_databases(db: Session = Depends(get_db)):
 @router.get("/sync/notion/database-schema", response_model=NotionDatabaseSchemaResponse)
 async def get_notion_database_schema(
     database_id: str,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Return the property schema for a given Notion database.
@@ -272,7 +313,6 @@ async def get_notion_database_schema(
     Each property includes ``name``, ``type``, and type-specific ``options``
     (e.g. ``select.options``, ``status.options``).
     """
-    user = get_or_create_default_user(db)
     try:
         from app.services.notion_service import (
             validate_notion_token,
@@ -300,8 +340,10 @@ async def get_notion_database_schema(
 
 
 @router.post("/sync/notion", response_model=NotionSyncResponse)
-async def trigger_notion_sync(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def trigger_notion_sync(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     result = await sync_notion(db, user.id)
     entry = (
         {"status": "ok", "provider": "notion", "label": "Notion", "found": result.get("found", 0), "added": result.get("added", 0), "pruned": result.get("pruned", 0)}
@@ -317,8 +359,10 @@ async def trigger_notion_sync(db: Session = Depends(get_db)):
 
 
 @router.get("/sync/notion/status", response_model=SyncStatusResponse)
-def notion_sync_status(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def notion_sync_status(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     status = get_integration_status(db, user.id, "notion")
     last_synced = None
     if status.get("connected"):
@@ -334,8 +378,10 @@ def notion_sync_status(db: Session = Depends(get_db)):
 
 
 @router.get("/sync/notion/settings", response_model=SyncSettingsResponse)
-def get_notion_sync_settings(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_notion_sync_settings(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     token = notion_token_entry(db, user.id)
     if not token:
         return SyncSettingsResponse(settings=DEFAULT_NOTION_SETTINGS)
@@ -349,8 +395,11 @@ def get_notion_sync_settings(db: Session = Depends(get_db)):
 
 
 @router.put("/sync/notion/settings", response_model=SyncSettingsResponse)
-def update_notion_sync_settings(body: SyncSettingsUpdate, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def update_notion_sync_settings(
+    body: SyncSettingsUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     token = notion_token_entry(db, user.id)
     if not token:
         return SyncSettingsResponse(settings=DEFAULT_NOTION_SETTINGS)
@@ -385,8 +434,10 @@ class JiraSyncResponse(BaseModel):
 
 
 @router.post("/sync/jira", response_model=JiraSyncResponse)
-async def trigger_jira_sync(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def trigger_jira_sync(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     result = await sync_jira(db, user.id)
     entry = (
         {"status": "ok", "provider": "jira", "label": "Jira", "found": result.get("found", 0), "added": result.get("added", 0), "pruned": result.get("pruned", 0)}
@@ -402,8 +453,10 @@ async def trigger_jira_sync(db: Session = Depends(get_db)):
 
 
 @router.get("/sync/jira/status", response_model=SyncStatusResponse)
-def jira_sync_status(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def jira_sync_status(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     status = get_integration_status(db, user.id, "jira")
     last_synced = None
     if status.get("connected"):
@@ -419,8 +472,10 @@ def jira_sync_status(db: Session = Depends(get_db)):
 
 
 @router.get("/sync/jira/settings", response_model=SyncSettingsResponse)
-def get_jira_sync_settings(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_jira_sync_settings(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     token = jira_token_entry(db, user.id)
     if not token:
         return SyncSettingsResponse(settings=DEFAULT_JIRA_SETTINGS)
@@ -429,8 +484,11 @@ def get_jira_sync_settings(db: Session = Depends(get_db)):
 
 
 @router.put("/sync/jira/settings", response_model=SyncSettingsResponse)
-def update_jira_sync_settings(body: SyncSettingsUpdate, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def update_jira_sync_settings(
+    body: SyncSettingsUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     token = jira_token_entry(db, user.id)
     if not token:
         return SyncSettingsResponse(settings=DEFAULT_JIRA_SETTINGS)

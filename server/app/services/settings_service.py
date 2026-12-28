@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings as app_config
 from app.models.assistant import AssistantConversation, AssistantProposal
+from app.models.auth import AccountCredential, AccountSession
 from app.models.day import DayRecord, DayResizeProposal, EnergyCalibrationLog, ProfileField
 from app.models.integration import IntegrationToken
 from app.models.interrupt import (
@@ -604,6 +605,8 @@ def delete_account_permanently(
 
     # Delete account-scoped rows explicitly inside one transaction so both PostgreSQL and SQLite
     # clean every table deterministically regardless of foreign-key pragma settings.
+    db.query(AccountSession).filter(AccountSession.account_id == aid).delete(synchronize_session=False)
+    db.query(AccountCredential).filter(AccountCredential.account_id == aid).delete(synchronize_session=False)
     db.query(AccountSetting).filter(AccountSetting.account_id == aid).delete(synchronize_session=False)
     db.query(AccountAppearance).filter(AccountAppearance.account_id == aid).delete(synchronize_session=False)
     db.query(PPLedgerEntry).filter(PPLedgerEntry.account_id == aid).delete(synchronize_session=False)

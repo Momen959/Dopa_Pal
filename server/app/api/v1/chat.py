@@ -10,10 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.tasks import get_or_create_default_user
+from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.assistant import AssistantProposal
 from app.models.memory import PendingAgentAction
+from app.models.user import User
 from app.services import assistant_proposal_service
 from app.services.ai.agent import AgentRunner
 from app.services.ai.agent_tools import (
@@ -79,8 +80,11 @@ def _resolve_chat_mode(requested_mode: str, last_msg: str) -> str:
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def api_chat(payload: ChatRequest, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def api_chat(
+    payload: ChatRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     ai = get_ai_service()
 
     formatted_messages = [{"role": m.role, "content": m.content} for m in payload.messages]
@@ -173,22 +177,39 @@ class ProposalEditRequest(BaseModel):
 @router.get("/assistant/proposals")
 def api_list_assistant_proposals(
     include_history: bool = False,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-AST-06 / AC-AST-04 / UC-AST-04: ProposalInbox — live waiting proposals (plus optional history)."""
-    user = get_or_create_default_user(db)
     return assistant_proposal_service.list_pending_proposals(
         db, user.id, include_history=include_history
     )
 
 
+@router.get("/assistant/proposals/{proposal_id}")
+def api_get_assistant_proposal(
+    proposal_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return a single assistant proposal strictly scoped to the signed-in account (FR-ACC-01)."""
+    prop = (
+        db.query(AssistantProposal)
+        .filter(AssistantProposal.proposal_id == proposal_id, AssistantProposal.account_id == user.id)
+        .first()
+    )
+    if not prop:
+        raise HTTPException(status_code=404, detail="Proposal not found.")
+    return {"proposal": assistant_proposal_service.serialize_proposal(prop)}
+
+
 @router.post("/assistant/proposals")
 def api_create_assistant_proposal(
     body: ProposalCreateRequest,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-AST-01, FR-AST-02, FR-AST-07, FR-AST-09: stage a 1..N item atomic structural proposal."""
-    user = get_or_create_default_user(db)
     ai = get_ai_service()
     tool_name = body.items[0].kind if len(body.items) == 1 else "change_set"
     try:
@@ -211,10 +232,10 @@ def api_create_assistant_proposal(
 @router.post("/assistant/proposals/{proposal_id}/accept")
 async def api_accept_assistant_proposal(
     proposal_id: str,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-AST-03, FR-AST-06, AC-AST-02, AC-AST-04: atomic accept with in-transaction staleness & expiry check."""
-    user = get_or_create_default_user(db)
     try:
         res = await assistant_proposal_service.accept_proposal(db, user, proposal_id)
     except assistant_proposal_service.ProposalScopeError as exc:
@@ -254,10 +275,10 @@ async def api_accept_assistant_proposal(
 def api_edit_assistant_proposal(
     proposal_id: str,
     body: ProposalEditRequest,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-AST-08 / AC-AST-05 / UC-AST-03: edit a pending proposal -> re-presents a NEW pending proposal without applying."""
-    user = get_or_create_default_user(db)
     ai = get_ai_service()
     new_prop, err, status_code = assistant_proposal_service.edit_proposal(
         db,
@@ -281,10 +302,10 @@ def api_edit_assistant_proposal(
 @router.post("/assistant/proposals/{proposal_id}/cancel")
 def api_cancel_assistant_proposal(
     proposal_id: str,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-AST-03 / UC-AST-03: cancel proposal, leave tasks unchanged, record refusal."""
-    user = get_or_create_default_user(db)
     prop, err, status_code = assistant_proposal_service.cancel_proposal(db, user.id, proposal_id)
     if prop is None:
         raise HTTPException(status_code=status_code, detail=err or "Proposal not found.")
@@ -302,15 +323,20 @@ def api_cancel_assistant_proposal(
 
 
 @router.get("/chat/actions/pending")
-def api_get_pending_actions(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_get_pending_actions(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     inbox = assistant_proposal_service.list_pending_proposals(db, user.id, include_history=False)
     return {"actions": inbox["proposals"]}
 
 
 @router.post("/chat/actions/{action_id}/confirm")
-async def api_confirm_pending_action(action_id: str, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+async def api_confirm_pending_action(
+    action_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     prop = (
         db.query(AssistantProposal)
         .filter(AssistantProposal.proposal_id == action_id, AssistantProposal.account_id == user.id)
@@ -384,8 +410,11 @@ async def api_confirm_pending_action(action_id: str, db: Session = Depends(get_d
 
 
 @router.post("/chat/actions/{action_id}/cancel")
-def api_cancel_pending_action(action_id: str, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_cancel_pending_action(
+    action_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     prop = (
         db.query(AssistantProposal)
         .filter(AssistantProposal.proposal_id == action_id, AssistantProposal.account_id == user.id)
@@ -416,8 +445,11 @@ def api_cancel_pending_action(action_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/chat/history")
-def api_get_chat_history(limit: int = 30, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_get_chat_history(
+    limit: int = 30,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     rows = load_chat_history(db, user.id, limit=min(100, max(1, limit)))
     return {
         "messages": [
@@ -435,15 +467,19 @@ def api_get_chat_history(limit: int = 30, db: Session = Depends(get_db)):
 
 
 @router.delete("/chat/history")
-def api_clear_chat_history(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_clear_chat_history(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     deleted = clear_chat_history(db, user.id)
     return {"deleted": deleted}
 
 
 @router.get("/memory")
-def api_get_user_memory(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_get_user_memory(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     rows = _memory_engine.list_memories(db, user.id, limit=20)
     return {
         "memories": [
@@ -460,7 +496,10 @@ def api_get_user_memory(db: Session = Depends(get_db)):
 
 
 @router.post("/ambient/extract")
-def api_extract_ambient_candidate(payload: AmbientExtractRequest):
+def api_extract_ambient_candidate(
+    payload: AmbientExtractRequest,
+    _user: User = Depends(get_current_user),
+):
     ai = get_ai_service()
     extractor = AmbientExtractor(ai_service=ai)
     draft = extractor.extract(

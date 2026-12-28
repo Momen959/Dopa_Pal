@@ -8,9 +8,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.tasks import get_or_create_default_user
+from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.memory import TaskDraft
+from app.models.user import User
 from app.services import task_service
 from app.services.draft_service import (
     confirm_draft,
@@ -51,8 +52,11 @@ class DraftConfirmRequest(BaseModel):
 
 
 @router.get("")
-def api_list_drafts(status: str = "draft", db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_list_drafts(
+    status: str = "draft",
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     q = db.query(TaskDraft).filter(TaskDraft.user_id == user.id)
     if status != "all":
         q = q.filter(TaskDraft.status == status)
@@ -60,9 +64,25 @@ def api_list_drafts(status: str = "draft", db: Session = Depends(get_db)):
     return {"drafts": [serialize_draft(d) for d in rows]}
 
 
+@router.get("/{draft_id}")
+def api_get_draft(
+    draft_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return a single capture draft strictly scoped to the signed-in account (FR-ACC-01)."""
+    draft = db.query(TaskDraft).filter(TaskDraft.id == draft_id, TaskDraft.user_id == user.id).first()
+    if not draft:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    return {"draft": serialize_draft(draft)}
+
+
 @router.post("")
-def api_create_draft(payload: DraftCreateRequest, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_create_draft(
+    payload: DraftCreateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     ai = task_service.get_ai_service()
     llm_client = ai._llm_client if (ai._options.use_llm and ai._llm_client) else None
     draft = create_draft(
@@ -85,10 +105,10 @@ def api_create_draft(payload: DraftCreateRequest, db: Session = Depends(get_db))
 async def api_create_voice_draft(
     file: UploadFile = File(..., description="Raw binary voice recording file"),
     source_type: str = Form("voice"),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """FR-CAP-16: Voice capture door enters the exact same draft flow (never writes tasks directly)."""
-    user = get_or_create_default_user(db)
     audio_bytes = await file.read()
     if not audio_bytes:
         raise HTTPException(status_code=422, detail="Uploaded audio file is empty.")
@@ -114,8 +134,12 @@ async def api_create_voice_draft(
 
 
 @router.patch("/{draft_id}")
-def api_update_draft(draft_id: str, payload: DraftUpdateRequest, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_update_draft(
+    draft_id: str,
+    payload: DraftUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     draft = db.query(TaskDraft).filter(TaskDraft.id == draft_id, TaskDraft.user_id == user.id).first()
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found")
@@ -140,9 +164,9 @@ def api_update_draft(draft_id: str, payload: DraftUpdateRequest, db: Session = D
 async def api_confirm_draft(
     draft_id: str,
     payload: DraftConfirmRequest = DraftConfirmRequest(),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user = get_or_create_default_user(db)
     draft = db.query(TaskDraft).filter(TaskDraft.id == draft_id, TaskDraft.user_id == user.id).first()
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found")
@@ -170,8 +194,11 @@ async def api_confirm_draft(
 
 
 @router.post("/{draft_id}/discard")
-def api_discard_draft(draft_id: str, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def api_discard_draft(
+    draft_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     draft = db.query(TaskDraft).filter(TaskDraft.id == draft_id, TaskDraft.user_id == user.id).first()
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found")

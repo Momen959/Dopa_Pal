@@ -14,6 +14,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.main import app
+from app.tests.auth_helpers import make_authenticated_client
 from app.models.day import ProfileField
 from app.models.integration import IntegrationToken
 from app.models.interrupt import FocusModeRecord, NotificationPreference
@@ -59,7 +60,7 @@ def test_ac_set_01_no_fake_or_encryption_controls_and_strict_422():
     SessionLocal = _isolated_client()
     p1, p2, p3, p4, p5, p6, p7 = _patch_lifespan()
     try:
-        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+        with p1, p2, p3, p4, p5, p6, p7, make_authenticated_client(app, SessionLocal) as client:
             res = client.get("/api/v1/settings")
             assert res.status_code == 200
             body = res.json()
@@ -98,7 +99,7 @@ def test_ac_set_02_notifications_and_theme_persist_across_sessions():
     SessionLocal = _isolated_client()
     p1, p2, p3, p4, p5, p6, p7 = _patch_lifespan()
     try:
-        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+        with p1, p2, p3, p4, p5, p6, p7, make_authenticated_client(app, SessionLocal) as client:
             patch_payload = {
                 "name": "Momen",
                 "wake_time_pref": "08:15",
@@ -173,7 +174,7 @@ def test_ac_set_03_storage_transparency_and_honest_planned_storage_move():
     SessionLocal = _isolated_client()
     p1, p2, p3, p4, p5, p6, p7 = _patch_lifespan()
     try:
-        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+        with p1, p2, p3, p4, p5, p6, p7, make_authenticated_client(app, SessionLocal) as client:
             st = client.get("/api/v1/settings/storage")
             assert st.status_code == 200
             info = st.json()
@@ -213,7 +214,7 @@ def test_ac_set_04_focus_mode_orb_reflection_profile_tone_export_and_deletion():
     SessionLocal = _isolated_client()
     p1, p2, p3, p4, p5, p6, p7 = _patch_lifespan()
     try:
-        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+        with p1, p2, p3, p4, p5, p6, p7, make_authenticated_client(app, SessionLocal) as client:
             # Ensure default user exists and seed a task + OAuth token row
             init = client.get("/api/v1/settings")
             assert init.status_code == 200

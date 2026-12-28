@@ -17,6 +17,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.main import app
+from app.tests.auth_helpers import make_authenticated_client
 from app.models.task import SubBlock, Task
 from app.models.user import User
 from app.services import focus_mode, orb_serial_service
@@ -74,7 +75,7 @@ def test_seven_buttons_pause_resume_end_and_eight_voice_commands():
              patch("app.main._periodic_google_sync", new_callable=AsyncMock), \
              patch("app.main._periodic_notion_sync", new_callable=AsyncMock), \
              patch("app.main._periodic_jira_sync", new_callable=AsyncMock):
-            with TestClient(app) as client:
+            with make_authenticated_client(app, SessionLocal) as client:
                 # 1. Start via OK button
                 r_start = client.post("/api/v1/orb/button", json={"button": "ok"})
                 assert r_start.status_code == 200
@@ -129,7 +130,7 @@ def test_seven_buttons_pause_resume_end_and_eight_voice_commands():
                 r_v_more = client.post("/api/v1/orb/voice-command", json={"transcript": "more time"})
                 assert r_v_more.status_code == 200
 
-                with client.websocket_connect("/api/v1/ws/orb?user_id=1") as ws:
+                with client.websocket_connect(f"/api/v1/ws/orb?token={client.auth_token}") as ws:
                     _ = json.loads(ws.receive_text())  # orb_sync
                     ws.send_text(json.dumps({"type": "voice_command", "transcript": "end session"}))
                     packets = [json.loads(ws.receive_text()) for _ in range(2)]
