@@ -3,8 +3,10 @@ import './Bubble.css';
 import api from '../../services/api';
 import { connectDopaPalSocket } from '../../services/wsClient';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { applyTheme, getActiveThemeId } from '../../themes';
+import { useTheme } from '../../contexts/ThemeContext';
 import { createAudioPlayer } from '../AudioLab/audioEngine';
+import DopaPalOrb from '../Orb/DopaPalOrb';
+import DraftCard from '../DraftCard/DraftCard';
 
 
 /* ─── Detect Electron ───────────────────────────────────── */
@@ -52,7 +54,6 @@ const Svg = ({ size = 22, children }) => (
   </svg>
 );
 
-const BrainIcon = () => <span style={{ fontSize: '36px', filter: 'drop-shadow(0 0 10px rgba(var(--accent-rgb),.6))', transform: 'translateY(-2px)' }}>🧠</span>;
 const HomeIcon = () => <Svg><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></Svg>;
 const PlusIcon = () => <Svg><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" /></Svg>;
 const SparkleIcon = () => <Svg><path d="M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z" /></Svg>;
@@ -68,17 +69,25 @@ const PlayIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="cur
 /* ─── Main Bubble ───────────────────────────────────────── */
 export default function Bubble() {
   const { t } = useLanguage();
-  const [view, setView] = useState('icon'); // icon|panel|addMenu|voice|aiSummary|manual|play|task|mood|reward|empty
+  const { orbMaterial, orbPalette, reducedMotion } = useTheme();
+  const [view, setView] = useState('icon'); // icon|panel|addMenu|voice|aiSummary|manual|draft|play|task|mood|reward|empty
   const [panelAnim, setPanelAnim] = useState('');
   const [panelSide, setPanelSide] = useState('left');
   const [recording, setRecording] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [aiText, setAiText] = useState('');
+  const [aiText, setAiText] = useState(() => {
+    try { return localStorage.getItem('dopapal_bubble_ai_text_v1') || ''; } catch { return ''; }
+  });
+  const [activeDraft, setActiveDraft] = useState(null);
+  const [pendingDrafts, setPendingDrafts] = useState([]);
   const [summaryData, setSummaryData] = useState(null);
   const [userXp, setUserXp] = useState(0);
   const [bubbleTask, setBubbleTask] = useState(null);
   const [stateScore, setStateScore] = useState(75);
-  const [focusMode, setFocusMode] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
+  const [bubbleQueueCount, setBubbleQueueCount] = useState(0);
+  const [bubbleQueueItems, setBubbleQueueItems] = useState([]);
+  const [activeInterrupt, setActiveInterrupt] = useState(null);
   const [audioMuted, setAudioMuted] = useState(false);
   const [activeMusic, setActiveMusic] = useState('none');
   const [audioVolume, setAudioVolume] = useState(0.55);
@@ -90,7 +99,13 @@ export default function Bubble() {
   const [playSession, setPlaySession] = useState(null);
   const [playSummary, setPlaySummary] = useState(null);
   const [playDraftDurations, setPlayDraftDurations] = useState({});
-  const [task, setTask] = useState({ title: '', duration: '', due: '', notes: '' });
+  const [task, setTask] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('dopapal_bubble_manual_v1') || 'null');
+      if (saved && typeof saved === 'object') return { title: '', duration: '', due: '', notes: '', ...saved };
+    } catch { }
+    return { title: '', duration: '', due: '', notes: '' };
+  });
   const [doorAlertBanner, setDoorAlertBanner] = useState(null);
 
   const mediaRecorder = useRef(null);
@@ -126,16 +141,24 @@ export default function Bubble() {
   const taskCategory = stateTier === 'low' ? 'coral' : stateTier === 'mid' ? 'blue' : 'amber';
   const taskCategoryLabel = stateTier === 'low' ? 'Needs a nudge' : stateTier === 'mid' ? 'Focus task' : 'Momentum task';
 
-  const saveMood = async (score) => {
+  const saveMood = async (level) => {
     const today = new Date().toISOString().slice(0, 10);
+    const levelMap = { low: 2, medium: 3, high: 5 };
+    const score = typeof level === 'string' ? (levelMap[level] || 3) : level;
     setMoodScore(score);
     localStorage.setItem('dopapal_mood_date_v1', today);
     localStorage.setItem('dopapal_last_mood_v1', String(score));
     setMoodCheckedToday(true);
     try {
-      await api.submitMood(score);
+      const res = await api.submitDayCheckup({
+        level: typeof level === 'string' ? level : (score <= 2 ? 'low' : score >= 4 ? 'high' : 'medium'),
+        useLlm: false,
+      });
+      if (res?.day_record?.balance_set != null) {
+        setStateScore(res.day_record.balance_set);
+      }
     } catch { }
-    setTimeout(() => goTo(currentBlock ? 'task' : 'empty'), 380);
+    setTimeout(() => goTo(currentBlock ? 'task' : 'empty'), 320);
   };
 
   const completeCurrentBlock = async () => {
@@ -195,10 +218,21 @@ export default function Bubble() {
 
     const today = new Date().toISOString().slice(0, 10);
     const moodDate = localStorage.getItem('dopapal_mood_date_v1');
-    setFocusMode(localStorage.getItem('dopapal_focus_mode_v1') !== '0');
     setAudioMuted(localStorage.getItem('dopapal_audio_muted_v1') === '1');
     setMoodScore(Number(localStorage.getItem('dopapal_last_mood_v1') || 0) || null);
     setMoodCheckedToday(moodDate === today);
+
+    // FR-INT-06/08: hydrate Focus Mode, active interrupts, and quiet queue count from server (survives restart)
+    const syncInterruptState = () => {
+      api.getInterruptState().then(st => {
+        if (!st) return;
+        setFocusMode(Boolean(st.focus_mode?.on));
+        setBubbleQueueCount(Number(st.bubble_queue_count || 0));
+        const hd = (st.active_interrupts || []).find(ev => ev.cls === 'hard_deadline');
+        setActiveInterrupt(hd || null);
+      }).catch(() => {});
+    };
+    syncInterruptState();
 
     api.getNextBubbleTask().then(next => {
       setBubbleTask(next);
@@ -218,11 +252,28 @@ export default function Bubble() {
       });
     }
 
+    // FR-CAP-16: global highlight shortcut opens the created Draft Card in Bubble
+    if (IS_ELECTRON && window.electronAPI.onOpenDraft) {
+      window.electronAPI.onOpenDraft((draft) => {
+        if (draft) {
+          setActiveDraft(draft);
+          setPendingDrafts(prev => [draft, ...prev.filter(d => d.id !== draft.id)]);
+          goTo('draft');
+        }
+      });
+    }
+
+    // NFR-AVAIL-04: recover open drafts after restart
+    api.getDrafts('draft').then(res => {
+      if (Array.isArray(res?.drafts)) setPendingDrafts(res.drafts);
+    }).catch(() => {});
+
     const syncBubble = () => {
       api.getNextBubbleTask().then(next => {
         setBubbleTask(next);
         setStateScore(Number(next?.state_score ?? 75));
       }).catch(() => {});
+      syncInterruptState();
     };
 
     const socket = connectDopaPalSocket({
@@ -247,6 +298,17 @@ export default function Bubble() {
             localStorage.setItem('dopapal_focus_mode_v1', data.is_active ? '1' : '0');
           }
           syncBubble();
+        } else if (eventName === 'interrupt_delivered' && data?.cls) {
+          syncInterruptState();
+          if (data.cls === 'hard_deadline') {
+            setActiveInterrupt(data);
+            goTo('interrupt');
+          } else if (data.cls === 'checkup') {
+            goTo('mood');
+          }
+        } else if (eventName === 'sync_queue_updated') {
+          // FR-INT-02, FR-INT-08, FR-SYN-11: quiet count update only; never open window or play sound
+          syncInterruptState();
         } else if (eventName === 'door_alert' && data?.missing_items?.length) {
           setDoorAlertBanner(data.message || `Missing items: ${data.missing_items.map(m => m.name).join(', ')}`);
           setTimeout(() => setDoorAlertBanner(null), 9000);
@@ -263,14 +325,7 @@ export default function Bubble() {
     };
   }, [goTo]);
 
-  /* ── Apply active theme on mount & listen for changes ── */
-  useEffect(() => {
-    applyTheme(getActiveThemeId());
-    const handler = () => applyTheme(getActiveThemeId());
-    window.addEventListener('storage', handler);
-    const interval = setInterval(handler, 3000);
-    return () => { window.removeEventListener('storage', handler); clearInterval(interval); };
-  }, []);
+  /* Theme/material/palette cross-window sync is handled by ThemeContext.jsx. */
 
   useEffect(() => {
     if (audioMuted || !activeMusic || activeMusic === 'none') {
@@ -624,70 +679,119 @@ export default function Bubble() {
     });
   }, [view, goTo, playSession]);
 
-  /* ── Task submit ─────────────────────────────────────── */
-  const submitTask = useCallback(async (source, extraData = null) => {
+  /* ── NFR-AVAIL-04: persist typed capture text across restarts ── */
+  useEffect(() => {
+    try {
+      if (aiText) localStorage.setItem('dopapal_bubble_ai_text_v1', aiText);
+      else localStorage.removeItem('dopapal_bubble_ai_text_v1');
+    } catch { }
+  }, [aiText]);
+
+  useEffect(() => {
+    try {
+      if (task.title || task.duration || task.due || task.notes) {
+        localStorage.setItem('dopapal_bubble_manual_v1', JSON.stringify(task));
+      } else {
+        localStorage.removeItem('dopapal_bubble_manual_v1');
+      }
+    } catch { }
+  }, [task]);
+
+  /* ── Single-gate capture submit → always creates a TaskDraft (FR-CAP-03..16) ── */
+  const parseOptionalDurationHours = (raw) => {
+    const dStr = String(raw || '').trim().toLowerCase();
+    if (!dStr) return null; // Rule #5: never invent effort when omitted
+    if (dStr === '15m' || dStr === '15 minutes') return 0.25;
+    if (dStr === '30m' || dStr === '30 minutes') return 0.5;
+    if (dStr === '45m' || dStr === '45 minutes') return 0.75;
+    if (dStr === '1h' || dStr === '1 hour') return 1.0;
+    if (dStr === '2h' || dStr === '2 hours') return 2.0;
+    if (dStr === 'half-day') return 4.0;
+    if (dStr === 'full-day') return 8.0;
+    const match = dStr.match(/^([\d.]+)\s*(h|m|hour|min)?/);
+    if (match) {
+      const val = parseFloat(match[1]);
+      if (!Number.isFinite(val) || val <= 0) return null;
+      const unit = match[2];
+      if (unit && unit.startsWith('m')) return Math.max(0.25, val / 60.0);
+      if (unit && unit.startsWith('h')) return val;
+      return val > 10 ? Math.max(0.25, val / 60.0) : val;
+    }
+    return null;
+  };
+
+  const submitTask = useCallback(async (source) => {
     setIsLoading(true);
     try {
+      let res = null;
       if (source === 'manual') {
-        let hours = 2.0;
-        const dStr = task.duration.trim().toLowerCase();
-        if (dStr === '15m' || dStr === '15 minutes') hours = 0.25;
-        else if (dStr === '30m' || dStr === '30 minutes') hours = 0.5;
-        else if (dStr === '45m' || dStr === '45 minutes') hours = 0.75;
-        else if (dStr === '1h' || dStr === '1 hour') hours = 1.0;
-        else if (dStr === '2h' || dStr === '2 hours') hours = 2.0;
-        else if (dStr === 'half-day') hours = 4.0;
-        else if (dStr === 'full-day') hours = 8.0;
-        else if (dStr) {
-          const match = dStr.match(/^([\d.]+)\s*(h|m|hour|min)?/);
-          if (match) {
-            const val = parseFloat(match[1]);
-            const unit = match[2];
-            if (unit && unit.startsWith('m')) {
-              hours = val / 60.0;
-            } else if (unit && unit.startsWith('h')) {
-              hours = val;
-            } else {
-              // no unit: assume minutes if > 10, else hours
-              hours = val > 10 ? val / 60.0 : val;
-            }
-          }
-        }
-
-        const manualPayload = {
-          title: task.title,
-          deadline: task.due ? new Date(task.due).toISOString() : new Date(Date.now() + 86400000 * 7).toISOString(),
+        const hours = parseOptionalDurationHours(task.duration);
+        const rawText = task.notes?.trim()
+          ? `${task.title.trim()}. ${task.notes.trim()}`
+          : task.title.trim();
+        res = await api.createDraft({
+          rawText,
+          title: task.title.trim(),
+          deadline: task.due ? task.due : null,
           estimatedHours: hours,
           sourceType: 'manual',
-          interestTag: null
-        };
-        if (IS_ELECTRON && window.electronAPI.createTask) {
-          await window.electronAPI.createTask(manualPayload);
-        } else {
-          await api.createTask(manualPayload);
-        }
+        });
       } else if (source === 'ai') {
-        if (IS_ELECTRON && window.electronAPI.ingestTask) {
-          await window.electronAPI.ingestTask({
-            source_text: aiText,
-            source_type: 'highlight'
-          });
-        } else {
-          await api.ingestTask(aiText, 'highlight');
-        }
+        res = await api.createDraft({
+          rawText: aiText.trim(),
+          sourceType: 'highlight',
+        });
       }
 
-      // Reset forms
-      setTask({ title: '', duration: '', due: '', notes: '' });
-      setAiText('');
-      goTo('icon');
+      if (res?.draft) {
+        setActiveDraft(res.draft);
+        setPendingDrafts(prev => [res.draft, ...prev.filter(d => d.id !== res.draft.id)]);
+        setTask({ title: '', duration: '', due: '', notes: '' });
+        setAiText('');
+        goTo('draft');
+      }
     } catch (e) {
-      console.error("Failed to submit task:", e);
-      alert("Error saving task: " + e.message);
+      console.error("Failed to create draft:", e);
+      alert("Could not prepare draft: " + (e?.response?.data?.detail || e.message));
     } finally {
       setIsLoading(false);
     }
   }, [task, aiText, goTo]);
+
+  const handleBubbleSyncDraft = useCallback(async (draftId, patch) => {
+    const res = await api.updateDraft(draftId, patch);
+    if (res?.draft) {
+      setActiveDraft(res.draft);
+      setPendingDrafts(prev => prev.map(d => (d.id === draftId ? res.draft : d)));
+    }
+    return res?.draft || null;
+  }, []);
+
+  const handleBubbleConfirmDraft = useCallback(async (draft, patch, allowNoDeadline) => {
+    const upd = await api.updateDraft(draft.id, patch);
+    const latest = upd?.draft || draft;
+    const res = await api.confirmDraft(latest.id, Boolean(allowNoDeadline || latest.no_deadline_confirmed));
+    setActiveDraft(res?.draft || { ...latest, status: 'confirmed' });
+    setPendingDrafts(prev => prev.filter(d => d.id !== draft.id));
+    api.getNextBubbleTask().then(next => {
+      setBubbleTask(next);
+      setStateScore(Number(next?.state_score ?? stateScore));
+    }).catch(() => {});
+    setTimeout(() => {
+      setActiveDraft(null);
+      goTo('icon');
+    }, 650);
+  }, [goTo, stateScore]);
+
+  const handleBubbleDiscardDraft = useCallback(async (draftId) => {
+    const res = await api.discardDraft(draftId);
+    setActiveDraft(res?.draft || null);
+    setPendingDrafts(prev => prev.filter(d => d.id !== draftId));
+    setTimeout(() => {
+      setActiveDraft(null);
+      goTo('icon');
+    }, 650);
+  }, [goTo]);
 
   const handleAISummaryClick = async () => {
     goTo('aiSummaryDisplay');
@@ -764,30 +868,18 @@ export default function Bubble() {
   const submitVoiceTask = async (audioBlob) => {
     setIsLoading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', audioBlob, 'voice_recording.webm');
-      formData.append('source_type', 'voice');
-
-      const response = await fetch(`${API_BASE_URL}/tasks/ingest-voice`, {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.detail || `Upload failed: ${response.status}`);
+      // FR-CAP-16: Voice capture always creates a TaskDraft, never writes directly to tasks.
+      const result = await api.createVoiceDraft(audioBlob, 'voice');
+      if (result?.draft) {
+        setActiveDraft(result.draft);
+        setPendingDrafts(prev => [result.draft, ...prev.filter(d => d.id !== result.draft.id)]);
+        setTask({ title: '', duration: '', due: '', notes: '' });
+        setAiText('');
+        goTo('draft');
       }
-
-      const result = await response.json();
-      console.log('[Voice] Ingestion successful:', result);
-
-      // Reset forms and navigate back
-      setTask({ title: '', duration: '', due: '', notes: '' });
-      setAiText('');
-      goTo('icon');
     } catch (e) {
-      console.error("Failed to submit voice task:", e);
-      alert("Error saving voice task: " + e.message);
+      console.error("Failed to create voice draft:", e);
+      alert("Could not transcribe voice draft: " + (e?.response?.data?.detail || e.message));
     } finally {
       setIsLoading(false);
     }
@@ -797,10 +889,31 @@ export default function Bubble() {
   const priority = calcPriority(task.due);
   const priorityMeta = PRIORITY_META[priority];
 
-  /* ── Compact alarm orb (minimized while a sprint runs) ── */
+  /* ── Live DopaPal Orb state (UI/UX v1.2 §3: 9 states, 1 physics profile) ── */
   const sessionRunning = playSession?.stage === 'running' && !!playSession?.current;
   const orbOvertime = sessionRunning && playSession.current.remaining_seconds < 0;
   const showOrbTimer = view === 'icon' && sessionRunning;
+  const liveOrbState = recording
+    ? 'listening'
+    : isLoading
+      ? 'thinking'
+      : orbOvertime
+        ? 'error'
+        : showOrbTimer
+          ? 'timer'
+          : sessionRunning
+            ? 'working'
+            : view === 'reward'
+              ? 'done'
+              : stateScore <= 15
+                ? 'low-energy'
+                : 'idle';
+  const liveTimerMinutes = sessionRunning
+    ? Math.max(0, Math.ceil((playSession.current.remaining_seconds || 0) / 60))
+    : null;
+  const liveTimerProgress = sessionRunning && playSession.current.original_minutes
+    ? Math.max(0, Math.min(1, (playSession.current.remaining_seconds || 0) / (playSession.current.original_minutes * 60)))
+    : 0.65;
 
   /* ── Render ──────────────────────────────────────────── */
   return (
@@ -809,13 +922,22 @@ export default function Bubble() {
         <div className="b-panel b-panel--tall b-panel--mood" data-no-drag>
           <div className="b-status-row">
             <span className={stateDotClass} />
-            <span>Morning check-in</span>
+            <span>Morning check-up</span>
             <button className="b-close" onClick={() => goTo(currentBlock ? 'task' : 'empty')}><CloseIcon /></button>
           </div>
-          <div className="b-menu-title">How are you feeling?</div>
-          <div className="b-mood-pips">
-            {[1, 2, 3, 4, 5].map(score => (
-              <button key={score} className="b-mood-pip" onClick={() => saveMood(score)}>{score}</button>
+          <div className="b-menu-title">How much do you have today, honestly?</div>
+          <div className="b-menu-options">
+            {[
+              { id: 'low', label: 'Not much today', desc: 'Light day · 35 energy' },
+              { id: 'medium', label: 'A few good hours', desc: 'Steady day · 70 energy' },
+              { id: 'high', label: 'Pretty full tank', desc: 'Full day · 100 energy' },
+            ].map(opt => (
+              <button key={opt.id} className="b-menu-btn" onClick={() => saveMood(opt.id)}>
+                <div className="b-menu-text">
+                  <span className="b-menu-label">{opt.label}</span>
+                  <span className="b-menu-desc">{opt.desc}</span>
+                </div>
+              </button>
             ))}
           </div>
           <button className="b-text-link" onClick={() => goTo(currentBlock ? 'task' : 'empty')}>Skip for now</button>
@@ -863,8 +985,23 @@ export default function Bubble() {
             </div>
           )}
           <div className="b-card-footer">
-            <button className="b-mini-toggle" onClick={() => { const next = !focusMode; setFocusMode(next); localStorage.setItem('dopapal_focus_mode_v1', next ? '1' : '0'); }}>
-              Focus Mode
+            <button
+              className="b-mini-toggle"
+              onClick={async () => {
+                const next = !focusMode;
+                setFocusMode(next);
+                try {
+                  const res = await api.setFocusMode(next, next ? 45 : null);
+                  setFocusMode(Boolean(res?.focus_mode?.on));
+                  const deliveredHd = (res?.delivered_interrupts || []).find(ev => ev.cls === 'hard_deadline');
+                  if (deliveredHd) {
+                    setActiveInterrupt(deliveredHd);
+                    goTo('interrupt');
+                  }
+                } catch { }
+              }}
+            >
+              {focusMode ? 'Focus Mode: On' : 'Focus Mode'}
             </button>
             {/* Bubble mini-player: only visible when audio is playing */}
             {activeMusic && activeMusic !== 'none' && (
@@ -966,6 +1103,41 @@ export default function Bubble() {
                 <span className="b-menu-desc">{t('bubble.manualEntryDesc')}</span>
               </div>
             </button>
+
+            {pendingDrafts.length > 0 && (
+              <button
+                className="b-menu-btn"
+                id="btn-resume-draft"
+                onClick={() => {
+                  setActiveDraft(pendingDrafts[0]);
+                  goTo('draft');
+                }}
+              >
+                <div className="b-menu-icon b-menu-icon--purple"><SparkleIcon /></div>
+                <div className="b-menu-text">
+                  <span className="b-menu-label">Resume open draft ({pendingDrafts.length})</span>
+                  <span className="b-menu-desc">{pendingDrafts[0].title}</span>
+                </div>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ━━━━━━━━ DRAFT REVIEW CARD (FR-CAP-03..16, UI/UX v1.4) ━━━━━━━━ */}
+      {view === 'draft' && activeDraft && (
+        <div className={`b-panel b-panel--tall b-panel--draft b-panel--${panelAnim}`} data-no-drag>
+          <button className="b-back" onClick={() => goTo('addMenu')}><BackIcon /></button>
+          <button className="b-close" onClick={() => goTo('icon')}><CloseIcon /></button>
+          <div className="b-draft-scroll">
+            <DraftCard
+              draft={activeDraft}
+              compact
+              disabled={isLoading}
+              onSyncDraft={handleBubbleSyncDraft}
+              onConfirm={handleBubbleConfirmDraft}
+              onDiscard={handleBubbleDiscardDraft}
+            />
           </div>
         </div>
       )}
@@ -1005,7 +1177,7 @@ export default function Bubble() {
           <div style={{ flex: 1, overflowY: 'auto', padding: '10px 0', color: 'var(--text2)', fontSize: '14px', lineHeight: '1.6' }}>
             {isLoading ? (
               <div style={{ display: 'flex', justifyContent: 'center', padding: '20px' }}>
-                <div style={{ animation: 'pulse 1.5s infinite', color: 'var(--accent)' }}>Generating summary... 🧠</div>
+                <div style={{ color: 'var(--accent)' }}>Generating summary…</div>
               </div>
             ) : (
               <div style={{ background: 'rgba(var(--glass-rgb),0.05)', padding: '15px', borderRadius: '12px', border: '1px solid rgba(var(--glass-rgb),0.1)' }}>
@@ -1022,19 +1194,19 @@ export default function Bubble() {
           <button className="b-back" onClick={() => goTo('addMenu')}><BackIcon /></button>
           <button className="b-close" onClick={() => goTo('icon')}><CloseIcon /></button>
 
-          <div className="b-menu-title">AI Summary</div>
-          <div className="b-menu-sub">Describe your task in plain words</div>
+          <div className="b-menu-title">Capture Thought</div>
+          <div className="b-menu-sub">Describe it in plain words — we’ll draft it first</div>
 
           <textarea
             className="b-textarea"
-            placeholder="e.g. I need to finish the report by Friday, it's really important…"
+            placeholder="e.g. Finish the report by Friday at 5, takes 2 hours…"
             value={aiText}
             onChange={e => setAiText(e.target.value)}
             rows={4}
             autoFocus
           />
-          <button className="b-submit-btn" onClick={() => submitTask('ai')} disabled={isLoading || !aiText}>
-            {isLoading ? "Thinking..." : <><SparkleIcon /> Let AI Create Task</>}
+          <button className="b-submit-btn" onClick={() => submitTask('ai')} disabled={isLoading || !aiText.trim()}>
+            {isLoading ? "Drafting…" : <><SparkleIcon /> Review Draft</>}
           </button>
         </div>
       )}
@@ -1113,8 +1285,8 @@ export default function Bubble() {
             </div>
 
             <button className="b-submit-btn" onClick={() => submitTask('manual')}
-              disabled={isLoading || !task.title}>
-              {isLoading ? "Saving..." : <><PlusIcon /> Add Task</>}
+              disabled={isLoading || !task.title.trim()}>
+              {isLoading ? "Drafting…" : <><PlusIcon /> Review Draft</>}
             </button>
           </div>
         </div>
@@ -1178,29 +1350,27 @@ export default function Bubble() {
             </>
           ) : playSession?.current ? (
             <>
-              <div className="b-play-clock-grid">
-                <div className="b-play-clock-tile">
-                  <span className="b-play-clock-label">This block</span>
-                  <strong className={playSession.current.remaining_seconds < 0 ? 'b-play-clock-negative' : ''}>
-                    {formatClock(playSession.current.remaining_seconds)}
-                  </strong>
-                </div>
-                <div className="b-play-clock-tile">
-                  <span className="b-play-clock-label">Total left</span>
-                  <strong>{formatClock(playSession.overallSeconds)}</strong>
-                </div>
+              <div style={{ display: 'flex', justifyContent: 'center', margin: '6px 0 8px' }}>
+                <DopaPalOrb
+                  state={orbOvertime ? 'error' : 'timer'}
+                  material={orbMaterial}
+                  paletteId={orbPalette}
+                  size={156}
+                  reducedMotion={reducedMotion}
+                  timerMinutes={liveTimerMinutes}
+                  timerProgress={liveTimerProgress}
+                />
               </div>
 
-              <div className="b-play-current">
+              <div className="b-play-current" style={{ textAlign: 'center' }}>
                 <div className="b-play-current-title">{playSession.current.block_title || playSession.current.task_title}</div>
-                <div className="b-play-current-meta">
-                  <span>{playSession.current.block_title ? playSession.current.task_title + " • " : ""}⏱ {playSession.current.original_minutes} min</span>
-                  <span>{playSession.queue.length - playSession.currentIndex} in rotation</span>
+                <div className="b-play-current-meta" style={{ justifyContent: 'center' }}>
+                  <span>{playSession.current.block_title ? playSession.current.task_title + " · " : ""}{playSession.current.original_minutes} min</span>
                 </div>
               </div>
 
               <div className="b-play-actions">
-                <button className="b-submit-btn" onClick={finishPlayBlock}>Complete</button>
+                <button className="b-submit-btn" onClick={finishPlayBlock}>Done</button>
               </div>
             </>
           ) : playSummary ? (
@@ -1240,18 +1410,129 @@ export default function Bubble() {
         </div>
       )}
 
-      {/* ━━━━━━━━ ORB ━━━━━━━━ */}
+      {/* ━━━━━━━━ QUIET BUBBLE QUEUE (FR-INT-02, FR-INT-08, AC-INT-05) ━━━━━━━━ */}
+      {view === 'queue' && (
+        <div className={`b-panel b-panel--tall b-panel--${panelAnim}`} data-no-drag>
+          <button className="b-back" onClick={() => goTo('panel')}><BackIcon /></button>
+          <button className="b-close" onClick={() => goTo('icon')}><CloseIcon /></button>
+          <div className="b-menu-title">Waiting ({bubbleQueueItems.length})</div>
+          <div className="b-menu-sub">Held quietly until you open the bubble.</div>
+          {bubbleQueueItems.length === 0 ? (
+            <div className="b-menu-sub" style={{ padding: '12px 0' }}>Nothing waiting right now.</div>
+          ) : (
+            <div className="b-queue-list">
+              {bubbleQueueItems.map(item => (
+                <div key={item.item_id} className="b-queue-item">
+                  <div className="b-queue-item-body">
+                    <div className="b-queue-item-title">{item.title}</div>
+                    {item.body && <div className="b-queue-item-sub">{item.body}</div>}
+                  </div>
+                  <button
+                    type="button"
+                    className="b-mini-toggle"
+                    onClick={async () => {
+                      await api.dismissBubbleQueueItem(item.item_id).catch(() => {});
+                      setBubbleQueueItems(prev => prev.filter(x => x.item_id !== item.item_id));
+                      setBubbleQueueCount(c => Math.max(0, c - 1));
+                    }}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {bubbleQueueItems.length > 0 && (
+            <button
+              type="button"
+              className="b-text-link"
+              onClick={async () => {
+                await api.clearBubbleQueue().catch(() => {});
+                setBubbleQueueItems([]);
+                setBubbleQueueCount(0);
+              }}
+            >
+              Mark all seen
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* ━━━━━━━━ HARD DEADLINE INTERRUPT (FR-INT-03, FR-INT-04, Table 23) ━━━━━━━━ */}
+      {view === 'interrupt' && activeInterrupt && (
+        <div className={`b-panel b-panel--tall b-panel--${panelAnim}`} data-no-drag>
+          <button className="b-close" onClick={async () => {
+            await api.actOnInterrupt(activeInterrupt.event_id, 'dismiss').catch(() => {});
+            setActiveInterrupt(null);
+            goTo('icon');
+          }}><CloseIcon /></button>
+          <div className="b-status-row">
+            <span>Hard deadline</span>
+          </div>
+          <div className="b-menu-title">{activeInterrupt.title}</div>
+          <div className="b-menu-sub">{activeInterrupt.message}</div>
+          <div className="b-intake-row">
+            <button
+              type="button"
+              className="b-submit-btn"
+              onClick={async () => {
+                await api.actOnInterrupt(activeInterrupt.event_id, 'start_now').catch(() => {});
+                setActiveInterrupt(null);
+                startPlayMode();
+              }}
+            >
+              Start it now
+            </button>
+            <button
+              type="button"
+              className="b-mini-action"
+              onClick={async () => {
+                await api.actOnInterrupt(activeInterrupt.event_id, 'move').catch(() => {});
+                setActiveInterrupt(null);
+                goTo('icon');
+              }}
+            >
+              Move
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ━━━━━━━━ SIDE BUBBLE: DOPAPAL ORB (UI/UX v1.4 §3, FR-THM-07..11, FR-INT-08) ━━━━━━━━ */}
       <div
         id="bubble-icon"
-        className={`b-orb${view !== 'icon' ? ' b-orb--open' : ''}${orbOvertime ? ' b-orb--alarm' : ''}`}
+        className={`b-orb b-orb--character${view !== 'icon' ? ' b-orb--open' : ''}`}
         onMouseDownCapture={beginBubbleDrag}
+        aria-label={`DopaPal (${orbMaterial}, ${orbPalette}, ${liveOrbState})`}
       >
-        <div className="b-ring" />
-        <div className="b-ring" style={{ animationDelay: '.85s' }} />
-        <span className={stateDotClass} aria-hidden="true" />
-        {showOrbTimer
-          ? <span className={`b-orb-timer${orbOvertime ? ' b-orb-timer--over' : ''}`}>{formatClock(playSession.current.remaining_seconds)}</span>
-          : <BrainIcon />}
+        <DopaPalOrb
+          state={liveOrbState}
+          material={orbMaterial}
+          paletteId={orbPalette}
+          size={76}
+          reducedMotion={reducedMotion}
+          timerMinutes={liveTimerMinutes}
+          timerProgress={liveTimerProgress}
+        />
+        {bubbleQueueCount > 0 && (
+          <button
+            type="button"
+            className="b-queue-count"
+            data-no-drag
+            title={`${bubbleQueueCount} waiting quietly in bubble queue`}
+            onClick={async (e) => {
+              e.stopPropagation();
+              try {
+                const res = await api.getBubbleQueue('waiting');
+                setBubbleQueueItems(res?.items || []);
+                setBubbleQueueCount(Number(res?.count ?? (res?.items || []).length));
+              } catch { }
+              goTo('queue');
+            }}
+          >
+            {bubbleQueueCount}
+          </button>
+        )}
       </div>
 
     </div>

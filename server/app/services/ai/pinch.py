@@ -93,6 +93,8 @@ class PinchEngine:
         return LOW_ENERGY_WEIGHTS if state_score < LOW_ENERGY_THRESHOLD else HIGH_ENERGY_WEIGHTS
 
     def _urgency(self, task: PinchInput, now: datetime) -> float:
+        if task.deadline is None:
+            return 0.0
         task_deadline = task.deadline.replace(tzinfo=None)
         now_naive = now.replace(tzinfo=None)
         hours_remaining = max(0.0, (task_deadline - now_naive).total_seconds() / 3600.0)

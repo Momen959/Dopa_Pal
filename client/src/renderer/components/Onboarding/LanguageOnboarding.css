@@ -1,0 +1,122 @@
+/* UI/UX Design v1.2 — Two-column 11-locale onboarding on warm uncoated paper */
+.onb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: #F7F1E4;
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(239, 231, 246, 0.72), transparent 45%),
+    radial-gradient(circle at 80% 85%, rgba(231, 195, 106, 0.14), transparent 42%);
+  overflow-y: auto;
+}
+
+.onb-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 28px 26px;
+  background: #FFFCF4;
+  border: 1px solid #E3D7C3;
+  border-radius: 14px;
+  box-shadow: -3px 10px 28px rgba(42, 37, 33, 0.08);
+  text-align: center;
+  color: #2A2521;
+}
+
+.onb-orb-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.onb-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.onb-title {
+  font-family: "C059", "Century Schoolbook", Georgia, serif;
+  font-size: 24px;
+  line-height: 1.32;
+  font-weight: 700;
+  color: #2A2521;
+  margin: 0;
+}
+
+.onb-title--ar {
+  font-family: "Cairo", "C059", Georgia, serif;
+}
+
+.onb-sub {
+  font-family: "Carlito", "Inter", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #7A6E5F;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.onb-dot {
+  opacity: 0.55;
+}
+
+/* Exactly two columns for all 11 implemented languages — no search field */
+.onb-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.onb-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 12px 10px;
+  background: #FFFCF4;
+  border: 1.5px solid #E3D7C3;
+  border-radius: 12px;
+  color: #2A2521;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.onb-choice:hover,
+.onb-choice:focus-visible {
+  border-color: #6A4C93;
+  background: #EFE7F6;
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.onb-choice-label {
+  font-family: "C059", "Cairo", Georgia, serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: #2A2521;
+}
+
+.onb-choice-meta {
+  font-family: "Carlito", "Inter", system-ui, sans-serif;
+  font-size: 12px;
+  color: #7A6E5F;
+}
+
+.onb-coverage-note {
+  margin: 16px 0 0;
+  font-family: "Carlito", "Inter", system-ui, sans-serif;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #7A6E5F;
+}

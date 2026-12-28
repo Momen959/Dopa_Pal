@@ -222,6 +222,8 @@ def create_manual_task(
     sub_blocks = full_result.sub_blocks
     planned_minutes = sum(b.duration_minutes for b in sub_blocks)
     expected_minutes = max(1, round(estimated_hours * 60))
+    # Implementation guard (not an SRS requirement): ignore LLM sub-task splits
+    # whose total drifts >15m from the caller's stated estimated_hours.
     ai_steps = (
         [{"duration_minutes": b.duration_minutes, "title": b.title} for b in sub_blocks]
         if sub_blocks and abs(planned_minutes - expected_minutes) <= 15

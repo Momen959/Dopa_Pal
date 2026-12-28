@@ -55,6 +55,10 @@ class TaskUpdateRequest(BaseModel):
     estimated_hours: Optional[float] = None
     pinch_score: Optional[float] = None
     interest_tag: Optional[str] = None
+    energy_price: Optional[int] = Field(None, ge=1, le=5000)
+    intensity_class: Optional[str] = None
+    hard_deadline: Optional[bool] = None
+    interest_score: Optional[float] = Field(None, ge=0.0, le=1.0)
     status: Optional[str] = None
 
 
@@ -73,13 +77,17 @@ class SubBlockResponse(BaseModel):
 class TaskResponse(BaseModel):
     id: int
     title: str
-    deadline: datetime
+    deadline: Optional[datetime] = None
     estimated_hours: float
     interest_tag: Optional[str]
     status: str
     source_type: Optional[str] = None
     raw_source_text: Optional[str] = None
     pinch_score: Optional[float] = None
+    energy_price: Optional[int] = None
+    intensity_class: Optional[str] = None
+    hard_deadline: bool = False
+    interest_score: Optional[float] = None
     external_provider: Optional[str] = None
     external_id: Optional[str] = None
     external_url: Optional[str] = None
@@ -113,13 +121,8 @@ async def api_ingest_task(payload: TaskIngestRequest, db: Session = Depends(get_
     NLP-powered task ingestion: parses raw text through the AI pipeline.
     If the source_type is voice, it transcribes the base64 audio payload first.
     """
-    # DEBUG TRACE: Raw payload inspection before any parsing
-    source_text = payload.source_text
-    total_len = len(source_text)
-    first_100 = source_text[:100]
-    last_100 = source_text[-100:] if total_len > 100 else source_text
-    print(f"[INGEST-TRACE] source_text length={total_len} first_100={first_100!r} last_100={last_100!r}", flush=True)
-    logger.info(f"[INGEST-TRACE] source_text length={total_len} first_100={first_100!r} last_100={last_100!r}")
+    # FR-CAP-13 / NFR-PRIV-01: log size and source only — never captured user text.
+    logger.info("Task ingest request received: length=%d source_type=%s", len(payload.source_text or ""), payload.source_type)
 
     user = get_or_create_default_user(db)
     
@@ -323,6 +326,14 @@ async def api_update_task(task_id: int, payload: TaskUpdateRequest, db: Session 
         task.pinch_score = payload.pinch_score
     if payload.interest_tag is not None:
         task.interest_tag = payload.interest_tag
+    if payload.energy_price is not None:
+        task.energy_price = payload.energy_price
+    if payload.intensity_class is not None:
+        task.intensity_class = payload.intensity_class
+    if payload.hard_deadline is not None:
+        task.hard_deadline = payload.hard_deadline
+    if payload.interest_score is not None:
+        task.interest_score = payload.interest_score
     if payload.status is not None and payload.status in {"pending", "completed", "failed"}:
         task.status = payload.status
 
@@ -630,48 +641,44 @@ class FocusModeStateResponse(BaseModel):
 
 @router.post("/focus-mode/toggle", response_model=FocusModeStateResponse)
 async def toggle_focus_mode_endpoint(request: FocusModeToggleRequest, db: Session = Depends(get_db)):
-    """
-    Toggle focus mode on or off.
-    """
+    """Toggle focus mode on or off — server-persisted in `focus_modes` (FR-INT-06, AC-INT-04)."""
+    from app.services import interrupt_service
     user = get_or_create_default_user(db)
 
-    focus_state = focus_mode.toggle_focus_mode(
+    row, _released = interrupt_service.set_focus_mode(
+        db,
+        account_id=user.id,
         is_active=request.is_active,
-        duration_minutes=request.duration_minutes
+        duration_minutes=request.duration_minutes,
+    )
+    focus_mode.toggle_focus_mode(
+        is_active=request.is_active,
+        duration_minutes=request.duration_minutes,
     )
     await ws_manager.publish(user.id, "focus_mode_updated", {
-        "is_active": focus_state.is_active,
-        "priority_boost": focus_state.priority_boost,
+        "is_active": row.on,
+        "priority_boost": row.priority_boost,
     })
 
     return FocusModeStateResponse(
-        is_active=focus_state.is_active,
-        start_time=focus_state.start_time,
-        end_time=focus_state.end_time,
-        priority_boost=focus_state.priority_boost
+        is_active=bool(row.on),
+        start_time=row.started_at.timestamp() if row.started_at else None,
+        end_time=row.ends_at.timestamp() if row.ends_at else None,
+        priority_boost=float(row.priority_boost),
     )
 
 @router.get("/focus-mode/state", response_model=FocusModeStateResponse)
 def get_focus_mode_state_endpoint(db: Session = Depends(get_db)):
-    """
-    Get the current focus mode state.
-    
-    Args:
-        db: Database session
-        
-    Returns:
-        Current focus mode state
-    """
+    """Get server-persisted focus mode state (FR-INT-06, AC-INT-04)."""
+    from app.services import interrupt_service
     user = get_or_create_default_user(db)
-    
-    # Get current focus mode state
-    focus_state = focus_mode.focus_mode_service._focus_state
-    
+    row, _released = interrupt_service.get_focus_mode(db, account_id=user.id)
+
     return FocusModeStateResponse(
-        is_active=focus_state.is_active,
-        start_time=focus_state.start_time,
-        end_time=focus_state.end_time,
-        priority_boost=focus_state.priority_boost
+        is_active=bool(row.on),
+        start_time=row.started_at.timestamp() if row.started_at else None,
+        end_time=row.ends_at.timestamp() if row.ends_at else None,
+        priority_boost=float(row.priority_boost),
     )
 
 # ---------- Enhanced Notification Endpoint ----------
@@ -688,45 +695,25 @@ class EnhancedNotificationRequest(BaseModel):
 
 @router.post("/notifications/enhanced", response_model=dict)
 async def create_enhanced_notification_endpoint(request: EnhancedNotificationRequest, db: Session = Depends(get_db)):
-    """
-    Create an enhanced notification with audio feedback.
-    
-    Args:
-        request: Enhanced notification request
-        db: Database session
-        
-    Returns:
-        Created notification
-    """
+    """FR-INT-01/02/09: route all non-interrupt notifications quietly into the Bubble queue."""
+    from app.services import interrupt_service
     user = get_or_create_default_user(db)
-    
-    # Parse actions
-    parsed_actions = None
-    if request.actions:
-        parsed_actions = [enhanced_notification.NotificationAction(**a) for a in request.actions]
-    
-    # Create enhanced notification
-    notification = await enhanced_notification.create_enhanced_notification(
-        notification_type=request.type,
+    routed = interrupt_service.route_event(
+        db,
+        account_id=user.id,
+        kind=str(request.type.value if hasattr(request.type, "value") else request.type),
         title=request.title,
-        body=request.body,
-        icon=request.icon,
-        actions=parsed_actions,
-        audio_type=request.audio_type,
-        priority=request.priority,
-        metadata=request.metadata,
-        user_id=user.id,
+        message=request.body,
+        payload=request.metadata,
     )
-    
     return {
-        "id": notification.id,
-        "title": notification.title,
-        "body": notification.body,
-        "icon": notification.icon,
-        "audio_file": notification.audio_file,
-        "priority": notification.priority,
-        "timestamp": notification.timestamp,
-        "metadata": notification.metadata
+        "id": (routed.get("item") or {}).get("item_id") or (routed.get("event") or {}).get("event_id") or "routed",
+        "title": request.title,
+        "body": request.body,
+        "audio_file": None,  # FR-INT-01/08/09: never play audio for non-interrupt queue items
+        "decision": routed["decision"],
+        "os_notification": False,
+        "orb_speak": bool(routed.get("orb_speak", False)),
     }
 
 # ---------- WebSocket Endpoint ----------

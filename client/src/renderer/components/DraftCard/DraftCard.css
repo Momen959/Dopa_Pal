@@ -1,0 +1,347 @@
+/* UI/UX Design v1.4 — Warm Uncoated Paper Draft Card (FR-CAP-03..15, Table 16) */
+
+.dp-draft-card {
+  background: #FFFCF4;
+  border: 1px solid #E3D7C3;
+  border-radius: 14px;
+  padding: 14px 16px;
+  color: #2A2521;
+  box-shadow: -2px 6px 18px rgba(42, 37, 33, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: 'Carlito', 'Inter', system-ui, sans-serif;
+}
+
+.dp-draft-card--compact {
+  padding: 12px;
+  gap: 8px;
+}
+
+.dp-draft-card--confirmed {
+  border-color: rgba(124, 139, 107, 0.45);
+  background: #FAFBF7;
+}
+
+.dp-draft-card--discarded {
+  opacity: 0.78;
+  background: #F6F0E6;
+}
+
+.dp-draft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dp-draft-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6A4C93;
+}
+
+.dp-draft-status {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: #EFE7F6;
+  color: #6A4C93;
+}
+
+.dp-draft-status--confirmed {
+  background: rgba(124, 139, 107, 0.18);
+  color: #566445;
+}
+
+.dp-draft-status--discarded {
+  background: rgba(196, 100, 60, 0.14);
+  color: #C4643C;
+}
+
+.dp-draft-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dp-draft-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dp-draft-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dp-draft-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7A6E5F;
+  letter-spacing: 0.03em;
+}
+
+.dp-draft-input {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid #E3D7C3;
+  background: #F7F1E4;
+  color: #2A2521;
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.dp-draft-input:focus {
+  border-color: #6A4C93;
+  background: #FFFCF4;
+}
+
+.dp-draft-input--title {
+  font-family: 'C059', 'Century Schoolbook', Georgia, serif;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dp-draft-inline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.dp-draft-inline .dp-draft-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.dp-draft-mini-btn {
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid #E3D7C3;
+  background: #EFE7F6;
+  color: #6A4C93;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.dp-draft-mini-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dp-draft-nodl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #7A6E5F;
+  cursor: pointer;
+}
+
+.dp-draft-resolved {
+  font-size: 12px;
+  color: #2A2521;
+  line-height: 1.4;
+}
+
+.dp-draft-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dp-draft-clay {
+  font-size: 12px;
+  color: #C4643C;
+  font-weight: 600;
+}
+
+.dp-draft-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dp-draft-chip {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #E3D7C3;
+  background: #F7F1E4;
+  color: #2A2521;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.dp-draft-chip:hover:not(:disabled) {
+  background: #EFE7F6;
+  border-color: #6A4C93;
+  color: #6A4C93;
+}
+
+.dp-draft-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.dp-draft-link-btn {
+  border: none;
+  background: transparent;
+  color: #6A4C93;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.dp-draft-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dp-draft-block-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dp-draft-block-title {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid #E3D7C3;
+  background: #F7F1E4;
+  color: #2A2521;
+  font-size: 12px;
+}
+
+.dp-draft-block-mins {
+  width: 56px;
+  min-height: 32px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid #E3D7C3;
+  background: #F7F1E4;
+  color: #2A2521;
+  font-size: 12px;
+  text-align: center;
+}
+
+.dp-draft-block-unit {
+  font-size: 11px;
+  color: #7A6E5F;
+}
+
+.dp-draft-block-del {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid #E3D7C3;
+  background: transparent;
+  color: #7A6E5F;
+  font-size: 14px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.dp-draft-block-del:hover {
+  color: #C4643C;
+  border-color: #C4643C;
+}
+
+.dp-draft-error {
+  font-size: 12px;
+  color: #C4643C;
+  background: rgba(196, 100, 60, 0.1);
+  border: 1px solid rgba(196, 100, 60, 0.25);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.dp-draft-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.dp-draft-btn {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 140ms ease, background 140ms ease;
+}
+
+.dp-draft-btn--primary {
+  flex: 1;
+  background: #6A4C93;
+  color: #FFFCF4;
+  border: 1px solid #6A4C93;
+}
+
+.dp-draft-btn--primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.dp-draft-btn--quiet {
+  background: transparent;
+  color: #7A6E5F;
+  border: 1px solid #E3D7C3;
+}
+
+.dp-draft-btn--quiet:hover:not(:disabled) {
+  color: #C4643C;
+  border-color: #C4643C;
+}
+
+.dp-draft-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dp-draft-closed {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dp-draft-closed-title {
+  font-family: 'C059', 'Century Schoolbook', Georgia, serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: #2A2521;
+}
+
+.dp-draft-closed-meta,
+.dp-draft-closed-note {
+  font-size: 12px;
+  color: #7A6E5F;
+}
+
+[dir="rtl"] .dp-draft-card,
+[dir="rtl"] .dp-draft-input,
+[dir="rtl"] .dp-draft-block-title {
+  text-align: right;
+}

@@ -71,9 +71,10 @@ class IngestionPipeline:
         )
 
         if combined_confidence < LOW_CONFIDENCE_THRESHOLD:
+            # FR-CAP-13 / NFR-PRIV-01: log metadata only, never captured user text.
             logger.info(
-                "Low-confidence ingestion (score=%.2f) for source_type=%s: %r",
-                combined_confidence, source_type.value, raw_text[:120],
+                "Low-confidence ingestion (score=%.2f, source_type=%s, length=%d)",
+                combined_confidence, source_type.value, len(raw_text),
             )
 
         parsed = ParsedTask(
@@ -130,8 +131,7 @@ class IngestionPipeline:
         difficulty = enrichment.get("difficulty")
         if difficulty:
             updates["difficulty"] = str(difficulty)
-            logger.info("LLM difficulty assessment for %r: %s (deterministic: %s)",
-                         parsed.title[:60], difficulty, challenge_hint)
+            logger.info("LLM difficulty assessment: %s (deterministic: %s)", difficulty, challenge_hint)
 
         # Refine estimated_hours only when deterministic effort parser had no explicit time signal
         estimated_hours = enrichment.get("estimated_hours")
@@ -143,8 +143,7 @@ class IngestionPipeline:
         ):
             updates["estimated_hours"] = round(float(estimated_hours), 2)
             logger.info(
-                "LLM refined estimated_hours for %r: %.2f (deterministic: %.2f)",
-                parsed.title[:60],
+                "LLM refined estimated_hours: %.2f (deterministic: %.2f)",
                 updates["estimated_hours"],
                 parsed.estimated_hours,
             )
@@ -155,14 +154,14 @@ class IngestionPipeline:
             # Validate reasonable length
             if 1 <= len(interest_tag.strip()) <= 100:
                 updates["interest_tag"] = interest_tag.strip()[:100]
-                logger.info("LLM refined interest_tag for %r: %s (deterministic: %s)",
-                           parsed.title[:60], updates["interest_tag"], parsed.interest_tag or "None")
+                logger.info("LLM refined interest_tag: %s (deterministic: %s)",
+                           updates["interest_tag"], parsed.interest_tag or "None")
 
         # Pass along the AI chunked sub tasks
         ai_sub_tasks = enrichment.get("ai_sub_tasks")
         if ai_sub_tasks:
             updates["ai_sub_tasks"] = ai_sub_tasks
-            logger.info("LLM provided %d custom sub tasks for %r", len(ai_sub_tasks), parsed.title[:60])
+            logger.info("LLM provided %d custom sub tasks", len(ai_sub_tasks))
 
         if updates:
             parsed = parsed.model_copy(update=updates)

@@ -304,8 +304,8 @@ class AIService:
                     days_to_deadline=days,
                 )
                 logger.info(
-                    "LLM generated %d micro-steps for segmentation of %r",
-                    len(llm_steps), title[:60],
+                    "LLM generated %d micro-steps for segmentation",
+                    len(llm_steps),
                 )
             except NvidiaUnavailableError as exc:
                 logger.warning("LLM segmentation skipped (unavailable): %s", exc)

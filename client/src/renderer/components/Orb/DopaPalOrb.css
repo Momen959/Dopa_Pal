@@ -1,0 +1,81 @@
+/* UI/UX Design v1.2 §2.5–2.7 & §3 — DopaPal Orb motion rules */
+.dorb-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  cursor: pointer;
+}
+
+.dorb-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.dorb-body {
+  transform-origin: 100px 100px;
+  transition: transform 180ms ease-out, opacity 180ms ease-out;
+}
+
+.dorb-body--low {
+  transform: scale(1, 0.94);
+}
+
+/* 4s calm breathing loop — only loop that runs during idle */
+.dorb-state--idle:not(.dorb-reduced) .dorb-body {
+  animation: dorb-breathe 4s ease-in-out infinite;
+}
+
+@keyframes dorb-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.015); }
+}
+
+/* 1.6s listening concentric ripple */
+.dorb-state--listening:not(.dorb-reduced) .dorb-ripple-1 {
+  transform-origin: 100px 100px;
+  animation: dorb-ripple 1.6s ease-out infinite;
+}
+.dorb-state--listening:not(.dorb-reduced) .dorb-ripple-2 {
+  transform-origin: 100px 100px;
+  animation: dorb-ripple 1.6s ease-out infinite 0.55s;
+}
+
+@keyframes dorb-ripple {
+  0% { transform: scale(0.95); opacity: 0.72; }
+  100% { transform: scale(1.16); opacity: 0; }
+}
+
+/* 1.2s thinking dots — opacity only, zero travel */
+.dorb-state--thinking:not(.dorb-reduced) .dorb-dot-1 { animation: dorb-dot 1.2s ease-in-out infinite 0s; }
+.dorb-state--thinking:not(.dorb-reduced) .dorb-dot-2 { animation: dorb-dot 1.2s ease-in-out infinite 0.25s; }
+.dorb-state--thinking:not(.dorb-reduced) .dorb-dot-3 { animation: dorb-dot 1.2s ease-in-out infinite 0.5s; }
+
+@keyframes dorb-dot {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+
+/* 700ms done sparks — plays once, never loops */
+.dorb-sparks {
+  transform-origin: 100px 100px;
+  animation: dorb-spark-once 700ms ease-out forwards;
+}
+
+@keyframes dorb-spark-once {
+  0% { opacity: 0; transform: scale(0.84); }
+  35% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 0; transform: scale(1.12); }
+}
+
+/* Reduced motion: stop loops, 120ms cross-fade */
+.dorb-reduced .dorb-body,
+.dorb-reduced .dorb-ripple-1,
+.dorb-reduced .dorb-ripple-2,
+.dorb-reduced .dorb-dot-1,
+.dorb-reduced .dorb-dot-2,
+.dorb-reduced .dorb-dot-3 {
+  animation: none !important;
+  transition: opacity 120ms ease-out;
+}

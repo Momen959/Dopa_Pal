@@ -1,6 +1,227 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap');
 
+/* ── UI/UX Design v1.2: Character Orb side bubble & warm paper panels ── */
+.b-orb--character {
+  width: 78px !important;
+  height: 78px !important;
+  border-radius: 50%;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  position: relative;
+  flex-shrink: 0;
+  transition: transform 160ms ease-out;
+}
+
+.b-orb--character::before,
+.b-orb--character::after {
+  display: none !important;
+  content: none !important;
+}
+
+.b-orb--character:hover {
+  border: none !important;
+  box-shadow: none !important;
+  transform: scale(1.03);
+}
+
+.b-orb--character:active,
+.b-orb--character.b-orb--open {
+  cursor: grabbing;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+[data-theme="paper-v12"] .b-panel {
+  background: #FFFCF4 !important;
+  border: 1px solid #E3D7C3 !important;
+  color: #2A2521 !important;
+  box-shadow: -3px 10px 26px rgba(42, 37, 33, 0.14) !important;
+  font-family: 'Carlito', 'Inter', system-ui, sans-serif;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.b-panel--draft {
+  width: 316px;
+  max-height: 430px;
+  padding: 10px !important;
+}
+
+.b-draft-scroll {
+  width: 100%;
+  max-height: 406px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+[data-theme="paper-v12"] .b-menu-title,
+[data-theme="paper-v12"] .b-play-current-title,
+[data-theme="paper-v12"] .b-task-sentence {
+  font-family: 'C059', 'Century Schoolbook', Georgia, serif;
+  color: #2A2521 !important;
+}
+
+[data-theme="paper-v12"] .b-menu-sub,
+[data-theme="paper-v12"] .b-play-current-meta,
+[data-theme="paper-v12"] .b-label,
+[data-theme="paper-v12"] .b-menu-desc {
+  color: #7A6E5F !important;
+}
+
+[data-theme="paper-v12"] .b-menu-btn {
+  background: #F7F1E4 !important;
+  border: 1px solid #E3D7C3 !important;
+  color: #2A2521 !important;
+}
+
+[data-theme="paper-v12"] .b-menu-btn:hover {
+  background: #EFE7F6 !important;
+  border-color: #6A4C93 !important;
+}
+
+[data-theme="paper-v12"] .b-menu-label {
+  color: #2A2521 !important;
+}
+
+[data-theme="paper-v12"] .b-input,
+[data-theme="paper-v12"] .b-textarea {
+  background: #F7F1E4 !important;
+  border: 1px solid #E3D7C3 !important;
+  color: #2A2521 !important;
+}
+
+[data-theme="paper-v12"] .b-input:focus,
+[data-theme="paper-v12"] .b-textarea:focus {
+  border-color: #6A4C93 !important;
+  background: #FFFCF4 !important;
+}
+
+[data-theme="paper-v12"] .b-voice-btn {
+  background: #EFE7F6 !important;
+  border: 1px solid #6A4C93 !important;
+  color: #6A4C93 !important;
+}
+
+[data-theme="paper-v12"] .b-voice-btn--active {
+  background: #C4643C !important;
+  border-color: #C4643C !important;
+  color: #FFFCF4 !important;
+}
+
+[data-theme="paper-v12"] .b-close,
+[data-theme="paper-v12"] .b-back {
+  background: #FFFCF4 !important;
+  border: 1px solid #E3D7C3 !important;
+  color: #7A6E5F !important;
+}
+
+[data-theme="paper-v12"] .b-close:hover,
+[data-theme="paper-v12"] .b-back:hover {
+  background: #EFE7F6 !important;
+  border-color: #6A4C93 !important;
+  color: #6A4C93 !important;
+}
+
+[data-theme="paper-v12"] .b-ob {
+  background: #FFFCF4 !important;
+  border: 1.5px solid #E3D7C3 !important;
+  color: #6A4C93 !important;
+  box-shadow: -2px 6px 16px rgba(42, 37, 33, 0.14) !important;
+  backdrop-filter: none !important;
+}
+
+[data-theme="paper-v12"] .b-ob:hover {
+  background: #EFE7F6 !important;
+  border-color: #6A4C93 !important;
+  color: #6A4C93 !important;
+  box-shadow: -2px 8px 20px rgba(42, 37, 33, 0.18) !important;
+}
+
+[data-theme="paper-v12"] .b-ob::after {
+  background: #FFFCF4 !important;
+  border: 1px solid #E3D7C3 !important;
+  color: #2A2521 !important;
+  box-shadow: -2px 4px 12px rgba(42, 37, 33, 0.12) !important;
+}
+
+[data-theme="paper-v12"] .b-ow::after {
+  border-color: rgba(106, 76, 147, 0.18) !important;
+}
+
+[data-theme="paper-v12"] .b-submit-btn {
+  background: #6A4C93 !important;
+  color: #FFFCF4 !important;
+  border: none !important;
+}
+
+/* Remove pulsing alarm/attention rings on bubble (FR-INT-08: calm, silent queue) */
+.b-ring {
+  display: none !important;
+}
+
+/* FR-INT-08 / AC-INT-05: static, non-animating, non-pulsing, silent queue count */
+.b-queue-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #FFFCF4;
+  border: 1.5px solid #6A4C93;
+  color: #6A4C93;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 19px;
+  text-align: center;
+  cursor: pointer;
+  animation: none !important;
+  transition: none !important;
+}
+
+.b-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  width: 100%;
+}
+
+.b-queue-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #F7F1E4;
+  border: 1px solid #E3D7C3;
+}
+
+.b-queue-item-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.b-queue-item-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #2A2521;
+}
+
+.b-queue-item-sub {
+  font-size: 11px;
+  color: #7A6E5F;
+}
+
 /* ── Theme CSS variable defaults (overridden by active theme) ── */
 :root {
   /* ── UI chrome accent ──────────────────────────────────────────────── */

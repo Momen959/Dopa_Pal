@@ -7,8 +7,8 @@ from app.services.ai.schemas import SubBlockPlan
 
 import math
 
-# The maximum allowed minutes for any single sub-block to maintain focus.
-MAX_BLOCK_MINUTES = 45
+# FR-CAP-07: unified 120-minute cap across every path that creates blocks.
+MAX_BLOCK_MINUTES = 120
 # The minimum target duration for highly complex tasks (e.g. Pomodoro style).
 MIN_TARGET_MINUTES = 25
 
@@ -44,15 +44,35 @@ class ChunkingEngine:
         reference_time = reference_time or datetime.now()
         total_minutes = round(estimated_hours * 60)
 
-        # Use AI-provided sub-tasks if available, else intelligently split
+        # FR-CAP-06 & FR-CAP-07: every block has a non-empty title and <= self._block_minutes (<= 120)
+        cap = min(MAX_BLOCK_MINUTES, max(5, int(self._block_minutes)))
+        base_label = (title or "").strip() or "Task"
+        durations: list[int] = []
+        titles: list[str] = []
+
         if ai_sub_tasks:
-            durations = [st["duration_minutes"] for st in ai_sub_tasks]
-            titles = [st.get("title") for st in ai_sub_tasks]
+            seq_idx = 1
+            for st in ai_sub_tasks:
+                raw_dur = max(1, int(st.get("duration_minutes") or 30))
+                raw_title = str(st.get("title") or "").strip() or f"{base_label} — Step {seq_idx}"
+                part = 1
+                remaining = raw_dur
+                while remaining > 0:
+                    chunk = min(cap, remaining)
+                    step_title = raw_title if (remaining == chunk and part == 1) else f"{raw_title} (part {part})"
+                    durations.append(chunk)
+                    titles.append(step_title[:255])
+                    remaining -= chunk
+                    part += 1
+                    seq_idx += 1
         else:
             durations = self._intelligent_split_durations(
                 total_minutes, title, interest_tag, raw_source_text
             )
-            titles = [None] * len(durations)
+            titles = [
+                (base_label if len(durations) == 1 else f"{base_label} — Step {i + 1}")[:255]
+                for i in range(len(durations))
+            ]
 
         window_start = reference_time.date()
         window_end = deadline.date()

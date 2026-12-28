@@ -76,7 +76,7 @@ class IngestResult(BaseModel):
 class PinchInput(BaseModel):
     """Inputs the scoring engine needs to compute a Selection Priority Score."""
 
-    deadline: datetime
+    deadline: Optional[datetime] = None
     created_at: datetime
     interest_tag: Optional[str]
     user_interest_tags: list[str] = Field(default_factory=list)
