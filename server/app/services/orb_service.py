@@ -402,9 +402,15 @@ def get_orb_snapshot(
     }
 
 
-def _cue_response(cue_name: str, text: str = "") -> dict[str, Any]:
+def _cue_response(
+    cue_name: str,
+    text: str = "",
+    *,
+    account_id: Optional[int] = None,
+    device_id: Optional[int] = None,
+) -> dict[str, Any]:
     wav = synthesize_cue_wav(cue_name)
-    clip_id = store_audio_clip(wav)
+    clip_id = store_audio_clip(wav, account_id=account_id, device_id=device_id)
     return {
         "clip_id": clip_id,
         "audio_url": f"/orb/audio/{clip_id}",
@@ -447,7 +453,7 @@ def start_focus_session(
     db.refresh(orb)
     return {
         "snapshot": get_orb_snapshot(db, user_id, orb),
-        "tts": _cue_response("wake_blip"),
+        "tts": _cue_response("wake_blip", account_id=user_id, device_id=orb.id),
     }
 
 
@@ -467,7 +473,7 @@ def extend_overtime_time(
     db.commit()
     return {
         "snapshot": get_orb_snapshot(db, user_id, orb),
-        "tts": _cue_response("wake_blip"),
+        "tts": _cue_response("wake_blip", account_id=user_id, device_id=orb.id),
     }
 
 
@@ -485,7 +491,7 @@ def trigger_overtime_alarm(
     db.commit()
     return {
         "snapshot": get_orb_snapshot(db, user_id, orb),
-        "tts": None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("overtime_chime"),
+        "tts": None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("overtime_chime", account_id=user_id, device_id=orb.id),
     }
 
 
@@ -505,7 +511,7 @@ def pause_focus_session(
     db.refresh(orb)
     return {
         "snapshot": get_orb_snapshot(db, user_id, orb),
-        "tts": None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("wake_blip", "Session paused"),
+        "tts": None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("wake_blip", "Session paused", account_id=user_id, device_id=orb.id),
     }
 
 
@@ -531,7 +537,7 @@ def resume_focus_session(
     db.refresh(orb)
     return {
         "snapshot": get_orb_snapshot(db, user_id, orb),
-        "tts": None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("wake_blip", "Session resumed"),
+        "tts": None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("wake_blip", "Session resumed", account_id=user_id, device_id=orb.id),
     }
 
 
@@ -552,7 +558,7 @@ def end_focus_session(
     db.refresh(orb)
     return {
         "snapshot": get_orb_snapshot(db, user_id, orb),
-        "tts": None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("arcade_fanfare", "Session ended"),
+        "tts": None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("arcade_fanfare", "Session ended", account_id=user_id, device_id=orb.id),
     }
 
 
@@ -591,9 +597,9 @@ async def complete_current_step(
     tts_payload = (
         None
         if (orb.alerts_muted or _is_quiet_hours_now(orb))
-        else await synthesize_speech_wav(spoken, language=user.language or "en", fallback_cue="arcade_fanfare")
+        else await synthesize_speech_wav(spoken, language=user.language or "en", fallback_cue="arcade_fanfare", account_id=user.id, device_id=orb.id)
     )
-    fanfare_cue = None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("arcade_fanfare")
+    fanfare_cue = None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("arcade_fanfare", account_id=user.id, device_id=orb.id)
 
     return {
         "reward": reward,
@@ -712,6 +718,8 @@ async def trigger_im_stuck_rerouter(
         calm_tip,
         language=user.language or "en",
         fallback_cue="stuck_calm",
+        account_id=user.id,
+        device_id=orb.id,
     )
 
     return {
@@ -940,6 +948,8 @@ async def process_voice_ingestion(
         confirm_text,
         language=user.language or "en",
         fallback_cue="wake_blip",
+        account_id=user.id,
+        device_id=orb.id,
     )
 
     orb.current_state = "surplus_focus" if orb.session_end_at else "idle"
@@ -973,13 +983,14 @@ async def scan_rfid_tag(
     matched = next((it for it in items if normalize_rfid_uid(it.rfid_uid) == norm and norm), None)
 
     summary_after: dict[str, Any]
+    dev_id = device.id if device is not None else None
     if matched:
         matched.is_scanned = True
         matched.last_scanned_at = _utcnow_naive()
         db.commit()
         db.refresh(matched)
         summary_after = get_checklist_summary(db, user.id)
-        cue = _cue_response("rfid_scan", f"Scanned {matched.name}")
+        cue = _cue_response("rfid_scan", f"Scanned {matched.name}", account_id=user.id, device_id=dev_id)
         return {
             "matched": True,
             "rfid_uid": norm,
@@ -994,7 +1005,7 @@ async def scan_rfid_tag(
         "rfid_uid": norm or rfid_uid,
         "item": None,
         "checklist": summary_after,
-        "tts": _cue_response("wake_blip", "Unknown RFID tag"),
+        "tts": _cue_response("wake_blip", "Unknown RFID tag", account_id=user.id, device_id=dev_id),
     }
 
 
@@ -1085,21 +1096,21 @@ async def handle_door_event(
 
     is_ar = (user.language or "en").lower().startswith("ar")
     names = ", ".join(m["name"] for m in missing[:4])
-    orb = get_or_create_primary_orb(db, user.id)
+    orb = device or get_or_create_primary_orb(db, user.id)
     if should_alert:
         spoken = (
             f"انتبه قبل المغادرة: لم تقم بمسح {names}."
             if is_ar
             else f"Wait! You haven't scanned: {names}."
         )
-        tts_payload = await synthesize_speech_wav(spoken, language=user.language or "en", fallback_cue="door_alert")
+        tts_payload = await synthesize_speech_wav(spoken, language=user.language or "en", fallback_cue="door_alert", account_id=user.id, device_id=orb.id)
     else:
         spoken = (
             "كل الأغراض الأساسية جاهزة. يوم سعيد!"
             if is_ar
             else "All essentials verified — have a great day!"
         )
-        tts_payload = _cue_response("rfid_scan", spoken)
+        tts_payload = _cue_response("rfid_scan", spoken, account_id=user.id, device_id=orb.id)
 
     orb.last_spoken_tip = spoken
     db.commit()

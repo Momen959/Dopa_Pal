@@ -116,12 +116,13 @@ export const api = {
     }
     return response.data;
   },
-  authClaimMigrated: async ({ email, password, newEmail = null, name = null, sessionLabel = 'desktop' }) => {
+  authClaimMigrated: async ({ email, password, newEmail = null, name = null, claimToken = null, sessionLabel = 'desktop' }) => {
     const response = await apiClient.post('/auth/claim-migrated', {
       email,
       password,
       new_email: newEmail || null,
       name: name || null,
+      claim_token: claimToken || null,
       session_label: sessionLabel,
     });
     if (response.data?.access_token) {

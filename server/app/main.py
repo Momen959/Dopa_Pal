@@ -260,6 +260,12 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     if get_db not in app.dependency_overrides:
         ensure_schema_migrations(engine)
+        from app.services import auth_service
+        db_init = SessionLocal()
+        try:
+            auth_service.initialize_migration_claim_token(db_init)
+        finally:
+            db_init.close()
     await ws_manager.startup()
 
     _background_tasks.append(asyncio.create_task(_periodic_interrupt_evaluation()))

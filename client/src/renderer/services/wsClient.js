@@ -137,19 +137,38 @@ export function connectDopaPalSocket({
 
 /**
  * Play Focus Orb TTS/cue WAV payloads globally in Desktop/Browser or fall back to SpeechSynthesis.
+ * Uses authenticated `Authorization: Bearer` fetch (or inline base64 WAV) so `/orb/audio/{clip_id}`
+ * never relies on unauthenticated playback or query-string tokens.
  */
 export function playOrbTtsPayload(tts) {
   if (!tts || typeof window === 'undefined') return;
-  if (tts.audio_url) {
+  if (tts.audio_wav_base64) {
     try {
-      const audio = new Audio(resolveOrbAudioUrl(tts.audio_url));
+      const audio = new Audio(`data:audio/wav;base64,${tts.audio_wav_base64}`);
       audio.play().catch(() => {});
       if (tts.engine !== 'cue_fallback') return;
     } catch {
-      // ignore audio autoplay block and try SpeechSynthesis fallback
+      // fall through
     }
+  } else if (tts.audio_url) {
+    const token = getAuthToken();
+    const url = resolveOrbAudioUrl(tts.audio_url);
+    fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!blob) return;
+        const objUrl = URL.createObjectURL(blob);
+        const audio = new Audio(objUrl);
+        audio.onended = () => URL.revokeObjectURL(objUrl);
+        audio.onerror = () => URL.revokeObjectURL(objUrl);
+        audio.play().catch(() => URL.revokeObjectURL(objUrl));
+      })
+      .catch(() => {});
+    if (tts.engine !== 'cue_fallback') return;
   }
-  if (tts.spoken_text && 'speechSynthesis' in window && (tts.engine === 'cue_fallback' || !tts.audio_url)) {
+  if (tts.spoken_text && 'speechSynthesis' in window && (tts.engine === 'cue_fallback' || (!tts.audio_url && !tts.audio_wav_base64))) {
     try {
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(new SpeechSynthesisUtterance(tts.spoken_text));

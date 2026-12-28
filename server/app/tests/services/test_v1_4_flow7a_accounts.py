@@ -28,6 +28,8 @@ from app.services import auth_service
 
 
 def _isolated_db():
+    auth_service.login_throttle.reset()
+    auth_service.consume_migration_claim_token()
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 
     @event.listens_for(engine, "connect")
@@ -313,11 +315,20 @@ def test_migrated_default_user_claim_preserves_rows_and_locks_after_claim():
 
     p1, p2, p3, p4, p5, p6, p7 = _patch_lifespan()
     try:
+        db_tok = SessionLocal()
+        try:
+            startup_claim_token = auth_service.initialize_migration_claim_token(db_tok)
+        finally:
+            db_tok.close()
+        assert startup_claim_token is not None and startup_claim_token.startswith("dp_claim_")
+
         with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+            # migration-status MUST return the boolean ONLY (never email, name, or topology)
             ms = client.get("/api/v1/auth/migration-status")
             assert ms.status_code == 200
-            assert ms.json()["has_unclaimed_migrated_account"] is True
-            assert ms.json()["email"] == "default_user@dopapal.app"
+            ms_body = ms.json()
+            assert ms_body == {"has_unclaimed_migrated_account": True}
+            assert "default_user@dopapal.app" not in ms.text
 
             # Password login before claiming refuses with 409
             pre = client.post("/api/v1/auth/login", json={
@@ -326,11 +337,31 @@ def test_migrated_default_user_claim_preserves_rows_and_locks_after_claim():
             })
             assert pre.status_code == 409
 
-            # One-time claim sets Argon2id hash & returns active session owning all preserved rows
+            # Non-localhost call without one-time startup claim token MUST be rejected (401)
+            no_tok = client.post("/api/v1/auth/claim-migrated", json={
+                "email": "default_user@dopapal.app",
+                "password": "MyNewPassword123!",
+            })
+            assert no_tok.status_code == 401
+
+            # Wrong claim token MUST be rejected (401)
+            bad_tok = client.post("/api/v1/auth/claim-migrated", json={
+                "email": "default_user@dopapal.app",
+                "password": "MyNewPassword123!",
+                "claim_token": "dp_claim_wrong_token",
+            })
+            assert bad_tok.status_code == 401
+
+            # Proxied localhost (X-Forwarded-For present) without claim token MUST be rejected (401)
+            assert auth_service.is_direct_localhost("127.0.0.1", forwarded_headers_present=True) is False
+            assert auth_service.is_direct_localhost("127.0.0.1", forwarded_headers_present=False) is True
+
+            # One-time claim with valid startup token sets Argon2id hash & preserves all rows
             claimed = client.post("/api/v1/auth/claim-migrated", json={
                 "email": "default_user@dopapal.app",
                 "password": "MyNewPassword123!",
                 "name": "Momen",
+                "claim_token": startup_claim_token,
             })
             assert claimed.status_code == 200, claimed.text
             tok = claimed.json()["access_token"]
@@ -344,12 +375,21 @@ def test_migrated_default_user_claim_preserves_rows_and_locks_after_claim():
             drafts = client.get("/api/v1/drafts", headers=_auth_header(tok)).json()["drafts"]
             assert len(drafts) == 1
 
-            # Second claim attempt is permanently locked out (409)
-            second = client.post("/api/v1/auth/claim-migrated", json={
+            # One-time token is now invalidated AND account is locked against re-claiming
+            second_same_tok = client.post("/api/v1/auth/claim-migrated", json={
                 "email": "default_user@dopapal.app",
                 "password": "AnotherPassword456!",
+                "claim_token": startup_claim_token,
             })
-            assert second.status_code == 409
+            assert second_same_tok.status_code == 401
+
+            # Even from direct localhost, an already-claimed account refuses with 409
+            with patch("app.services.auth_service.is_direct_localhost", return_value=True):
+                second_local = client.post("/api/v1/auth/claim-migrated", json={
+                    "email": "default_user@dopapal.app",
+                    "password": "AnotherPassword456!",
+                })
+                assert second_local.status_code == 409
 
             # Standard login now works cleanly
             login_ok = client.post("/api/v1/auth/login", json={
@@ -358,6 +398,7 @@ def test_migrated_default_user_claim_preserves_rows_and_locks_after_claim():
             })
             assert login_ok.status_code == 200
     finally:
+        auth_service.consume_migration_claim_token()
         app.dependency_overrides.clear()
 
 
@@ -607,4 +648,227 @@ def test_schema_constraints_non_null_account_id_and_check_constraints():
         db.rollback()
     finally:
         db.close()
+        app.dependency_overrides.clear()
+
+
+def test_orb_audio_requires_auth_and_isolates_across_accounts():
+    """Flow 7a hardening #1: /orb/audio/{clip_id} requires X-Orb-Token or session Bearer token (401 unauth),
+    returns 404 (never 200/403) for another account's clip, and honors clip TTL expiry."""
+    from app.services import tts_service
+
+    SessionLocal, _ = _isolated_db()
+    p1, p2, p3, p4, p5, p6, p7 = _patch_lifespan()
+    try:
+        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+            ra = client.post("/api/v1/auth/register", json={
+                "email": "audio_a@dopapal.app",
+                "password": "AudioAPassword1!",
+                "name": "Audio A",
+            }).json()
+            rb = client.post("/api/v1/auth/register", json={
+                "email": "audio_b@dopapal.app",
+                "password": "AudioBPassword2!",
+                "name": "Audio B",
+            }).json()
+            ha = _auth_header(ra["access_token"])
+            hb = _auth_header(rb["access_token"])
+
+            pair_a = client.post("/api/v1/orb/devices/pair", headers=ha, json={"name": "Orb A"}).json()
+            pair_b1 = client.post("/api/v1/orb/devices/pair", headers=hb, json={"name": "Orb B1"}).json()
+            pair_b2 = client.post("/api/v1/orb/devices/pair", headers=hb, json={"name": "Orb B2"}).json()
+            orb_tok_a = pair_a["device_token"]
+            orb_tok_b1 = pair_b1["device_token"]
+            orb_tok_b2 = pair_b2["device_token"]
+            dev_b1_id = pair_b1["device"]["id"]
+
+            # Generate a clip owned by Account B's Device B1 -> 256-bit high-entropy clip_id & 60s TTL
+            wav = tts_service.synthesize_cue_wav("wake_blip")
+            assert tts_service.AUDIO_CLIP_TTL_SECONDS == 60.0
+            clip_b_id = tts_service.store_audio_clip(
+                wav,
+                account_id=rb["account"]["account_id"],
+                device_id=dev_b1_id,
+            )
+            assert len(clip_b_id) >= 43  # 32 random bytes base64url == 43 chars (256-bit entropy)
+
+            # 1. Unauthenticated -> 401
+            assert client.get(f"/api/v1/orb/audio/{clip_b_id}").status_code == 401
+
+            # 2. Invalid X-Orb-Token -> 401
+            assert client.get(f"/api/v1/orb/audio/{clip_b_id}", headers={"X-Orb-Token": "bad-token"}).status_code == 401
+
+            # 3. Originating device B1 via X-Orb-Token -> 200 (WAV & PCM16)
+            ok_wav = client.get(f"/api/v1/orb/audio/{clip_b_id}", headers={"X-Orb-Token": orb_tok_b1})
+            assert ok_wav.status_code == 200 and len(ok_wav.content) > 100
+            ok_pcm = client.get(f"/api/v1/orb/audio/{clip_b_id}?format=pcm16", headers={"X-Orb-Token": orb_tok_b1})
+            assert ok_pcm.status_code == 200 and len(ok_pcm.content) > 100
+
+            # 4. Different paired device B2 on the SAME Account B -> 404 (device-scoped!)
+            r_other_dev = client.get(f"/api/v1/orb/audio/{clip_b_id}", headers={"X-Orb-Token": orb_tok_b2})
+            assert r_other_dev.status_code == 404
+
+            # 5. Account B via user session Bearer token -> 200 (desktop companion playback)
+            assert client.get(f"/api/v1/orb/audio/{clip_b_id}", headers=hb).status_code == 200
+
+            # 6. Account A via session Bearer token OR Account A's Orb token -> 404 (never 200/403)
+            r_cross_user = client.get(f"/api/v1/orb/audio/{clip_b_id}", headers=ha)
+            assert r_cross_user.status_code == 404
+            r_cross_orb = client.get(f"/api/v1/orb/audio/{clip_b_id}", headers={"X-Orb-Token": orb_tok_a})
+            assert r_cross_orb.status_code == 404
+
+            # 7. Expired clip -> 404 even for originating device B1
+            expired_id = tts_service.store_audio_clip(
+                wav,
+                account_id=rb["account"]["account_id"],
+                device_id=dev_b1_id,
+                ttl_seconds=1.0,
+            )
+            entry = tts_service._AUDIO_CLIP_CACHE[expired_id]
+            tts_service._AUDIO_CLIP_CACHE[expired_id] = (entry[0], entry[1], entry[2], entry[3], entry[4] - 10.0)
+            assert client.get(f"/api/v1/orb/audio/{expired_id}", headers={"X-Orb-Token": orb_tok_b1}).status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_login_hard_rejects_null_hash_and_enforces_password_policy():
+    """Flow 7a hardening #3: NULL hash on account_credentials MUST be hard-rejected regardless of
+    requires_password_setup flag, and /auth/register enforces minimum password strength (>=10 chars, letter+digit)."""
+    SessionLocal, _ = _isolated_db()
+    # Direct unit guarantees on verify_password
+    assert auth_service.verify_password(None, "") is False
+    assert auth_service.verify_password(None, "Anything123!") is False
+    assert auth_service.verify_password("", "Anything123!") is False
+    assert auth_service.verify_password("   ", "Anything123!") is False
+    assert auth_service.verify_password("$2b$12$notargon2id", "Anything123!") is False
+
+    db = SessionLocal()
+    try:
+        # Row 1: migrated row with hash=NULL, requires_password_setup=True
+        u1 = User(email="null_setup_true@d.app", name="Null1", wake_time_pref=datetime.time(7, 30), state="active")
+        # Row 2: edge-case row with hash=NULL, requires_password_setup=False
+        u2 = User(email="null_setup_false@d.app", name="Null2", wake_time_pref=datetime.time(7, 30), state="active")
+        db.add_all([u1, u2])
+        db.flush()
+        db.add(AccountCredential(account_id=u1.id, kind="password", hash=None, requires_password_setup=True))
+        db.add(AccountCredential(account_id=u2.id, kind="password", hash=None, requires_password_setup=False))
+        db.commit()
+    finally:
+        db.close()
+
+    p1, p2, p3, p4, p5, p6, p7 = _patch_lifespan()
+    try:
+        with p1, p2, p3, p4, p5, p6, p7, TestClient(app) as client:
+            # hash=NULL + requires_password_setup=True -> hard-rejected (409 / 422)
+            assert client.post("/api/v1/auth/login", json={"email": "null_setup_true@d.app", "password": "SomePassword1!"}).status_code == 409
+            assert client.post("/api/v1/auth/login", json={"email": "null_setup_true@d.app", "password": ""}).status_code == 422
+
+            # hash=NULL + requires_password_setup=False -> hard-rejected (401), never falls through
+            assert client.post("/api/v1/auth/login", json={"email": "null_setup_false@d.app", "password": "SomePassword1!"}).status_code == 401
+            assert client.post("/api/v1/auth/login", json={"email": "null_setup_false@d.app", "password": "null"}).status_code == 401
+
+            # Zero sessions issued for either NULL-hash account
+            db_check = SessionLocal()
+            try:
+                assert db_check.query(AccountSession).count() == 0
+            finally:
+                db_check.close()
+
+            # Minimum password policy on /auth/register (422 on weak passwords)
+            weak_passwords = [
+                "Ab1234567",        # 9 chars (< 10)
+                "OnlyLettersHere",  # no digit
+                "123456789012",     # no letter
+                "            ",     # whitespace only
+                "weakuser1234",     # matches email local-part
+            ]
+            for bad_pw in weak_passwords:
+                r = client.post("/api/v1/auth/register", json={
+                    "email": "weakuser1234@dopapal.app",
+                    "password": bad_pw,
+                    "name": "Weak",
+                })
+                assert r.status_code == 422, f"Expected 422 for weak password {bad_pw!r}, got {r.status_code}"
+
+            # Strong password (>=10 chars with letter + digit) succeeds
+            ok = client.post("/api/v1/auth/register", json={
+                "email": "weakuser1234@dopapal.app",
+                "password": "CalmFocus2026",
+                "name": "Strong",
+            })
+            assert ok.status_code == 201
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_login_throttling_bounds_failed_attempts_and_returns_429_with_retry_after(caplog):
+    """Flow 7a hardening #4: login throttling bounds failed guesses per account (5/5m) and per IP (20/5m),
+    returning HTTP 429 + Retry-After BEFORE invoking Argon2id, logging the lockout, and recovering after expiry."""
+    import logging
+    SessionLocal, _ = _isolated_db()
+    fake_now = [1000.0]
+    test_throttle = auth_service.LoginThrottle(
+        window_seconds=300,
+        max_email_attempts=5,
+        max_ip_attempts=20,
+        clock=lambda: fake_now[0],
+    )
+
+    p1, p2, p3, p4, p5, p6, p7 = _patch_lifespan()
+    try:
+        with p1, p2, p3, p4, p5, p6, p7, \
+             patch.object(auth_service, "login_throttle", test_throttle), \
+             caplog.at_level(logging.WARNING, logger="app.services.auth_service"), \
+             TestClient(app) as client:
+            reg = client.post("/api/v1/auth/register", json={
+                "email": "throttle@dopapal.app",
+                "password": "ValidPassword2026!",
+                "name": "Throttle Target",
+            })
+            assert reg.status_code == 201
+
+            # 5 wrong guesses -> 401 each
+            for i in range(5):
+                r = client.post("/api/v1/auth/login", json={
+                    "email": "throttle@dopapal.app",
+                    "password": f"WrongGuess{i}!",
+                })
+                assert r.status_code == 401
+
+            # 6th attempt -> 429 Too Many Requests with Retry-After header, BEFORE Argon2id runs, AND logged
+            caplog.clear()
+            with patch.object(auth_service, "verify_password", side_effect=AssertionError("Argon2id must not run while throttled")):
+                r6 = client.post("/api/v1/auth/login", json={
+                    "email": "throttle@dopapal.app",
+                    "password": "ValidPassword2026!",
+                })
+            assert r6.status_code == 429
+            retry_after = int(r6.headers.get("retry-after", "0"))
+            assert 1 <= retry_after <= 300
+            assert any("Login throttle lockout triggered" in rec.message for rec in caplog.records)
+            assert "ValidPassword2026!" not in caplog.text
+
+            # Advance clock past 5-minute window -> login succeeds again
+            fake_now[0] += 301.0
+            r_ok = client.post("/api/v1/auth/login", json={
+                "email": "throttle@dopapal.app",
+                "password": "ValidPassword2026!",
+            })
+            assert r_ok.status_code == 200
+
+            # IP-level spray protection: 20 failed guesses across 20 distinct emails -> 21st returns 429
+            test_throttle.reset()
+            for idx in range(20):
+                r_spray = client.post("/api/v1/auth/login", json={
+                    "email": f"spray_{idx}@dopapal.app",
+                    "password": "WrongSprayPassword1!",
+                })
+                assert r_spray.status_code == 401
+
+            r21 = client.post("/api/v1/auth/login", json={
+                "email": "spray_20@dopapal.app",
+                "password": "WrongSprayPassword1!",
+            })
+            assert r21.status_code == 429
+            assert int(r21.headers.get("retry-after", "0")) >= 1
+    finally:
         app.dependency_overrides.clear()

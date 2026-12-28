@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
@@ -26,7 +26,7 @@ class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(..., min_length=3, max_length=255)
-    password: str = Field(..., min_length=8, max_length=256)
+    password: str = Field(..., min_length=auth_service.MIN_PASSWORD_LENGTH, max_length=auth_service.MAX_PASSWORD_LENGTH)
     name: str = Field(..., min_length=1, max_length=255)
     language: str = Field(default="en", max_length=10)
     wake_time_pref: Optional[str] = None
@@ -37,7 +37,7 @@ class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(..., min_length=3, max_length=255)
-    password: str = Field(..., min_length=1, max_length=256)
+    password: str = Field(..., min_length=1, max_length=auth_service.MAX_PASSWORD_LENGTH)
     session_label: Optional[str] = Field(default="desktop", max_length=120)
 
 
@@ -45,10 +45,23 @@ class ClaimMigratedRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(..., min_length=3, max_length=255)
-    password: str = Field(..., min_length=8, max_length=256)
+    password: str = Field(..., min_length=auth_service.MIN_PASSWORD_LENGTH, max_length=auth_service.MAX_PASSWORD_LENGTH)
     new_email: Optional[str] = Field(default=None, max_length=255)
     name: Optional[str] = Field(default=None, max_length=255)
+    claim_token: Optional[str] = Field(default=None, max_length=256)
     session_label: Optional[str] = Field(default="desktop", max_length=120)
+
+
+def _request_client_host(request: Request) -> str:
+    return (request.client.host if request.client else None) or "unknown"
+
+
+def _has_forwarded_headers(request: Request) -> bool:
+    return bool(
+        request.headers.get("x-forwarded-for")
+        or request.headers.get("forwarded")
+        or request.headers.get("x-real-ip")
+    )
 
 
 def _parse_wake_time(raw: Optional[str]) -> datetime.time:
@@ -65,12 +78,10 @@ def _parse_wake_time(raw: Optional[str]) -> datetime.time:
 
 @router.get("/migration-status")
 def api_migration_status(db: Session = Depends(get_db)):
-    """Report whether a pre-Flow-7 migrated default account is waiting for one-time password setup."""
+    """Report ONLY the boolean whether an unclaimed migrated account exists (zero PII or topology)."""
     unclaimed = auth_service.get_unclaimed_migrated_account(db)
     return {
         "has_unclaimed_migrated_account": unclaimed is not None,
-        "email": unclaimed.email if unclaimed else None,
-        "name": unclaimed.name if unclaimed else None,
     }
 
 
@@ -104,8 +115,19 @@ def api_register(payload: RegisterRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/login")
-def api_login(payload: LoginRequest, db: Session = Depends(get_db)):
-    """Authenticate an email+password account via Argon2id and issue an expiring session token."""
+def api_login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    """Authenticate an email+password account via Argon2id with per-account & per-IP throttling."""
+    client_ip = _request_client_host(request)
+    norm_key = (payload.email or "").strip().lower()
+    try:
+        auth_service.login_throttle.check(client_ip, norm_key)
+    except auth_service.AuthRateLimitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        )
+
     try:
         user, sess, raw_token = auth_service.authenticate_password(
             db,
@@ -114,10 +136,13 @@ def api_login(payload: LoginRequest, db: Session = Depends(get_db)):
             session_label=payload.session_label,
         )
     except auth_service.AuthPasswordSetupRequiredError as exc:
+        auth_service.login_throttle.record_failure(client_ip, norm_key)
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     except (auth_service.AuthInvalidCredentialsError, auth_service.AuthValidationError) as exc:
+        auth_service.login_throttle.record_failure(client_ip, norm_key)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc))
 
+    auth_service.login_throttle.record_success(client_ip, norm_key)
     cred = db.query(AccountCredential).filter(AccountCredential.account_id == user.id).first()
     return {
         "access_token": raw_token,
@@ -129,8 +154,40 @@ def api_login(payload: LoginRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/claim-migrated")
-def api_claim_migrated_account(payload: ClaimMigratedRequest, db: Session = Depends(get_db)):
-    """One-time password setup for a pre-Flow-7 migrated account owning pre-existing rows."""
+def api_claim_migrated_account(
+    payload: ClaimMigratedRequest,
+    request: Request,
+    x_migration_claim_token: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    """One-time password setup for a pre-Flow-7 migrated account owning pre-existing rows.
+
+    Gated strictly to:
+      1. Unclaimed-only (`requires_password_setup=True, hash IS NULL`), AND
+      2. Direct non-proxied localhost OR valid one-time startup claim token (`claim_token` / `X-Migration-Claim-Token`).
+    """
+    client_ip = _request_client_host(request)
+    norm_key = (payload.email or "").strip().lower()
+    try:
+        auth_service.login_throttle.check(client_ip, f"claim:{norm_key}")
+    except auth_service.AuthRateLimitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        )
+
+    provided_token = payload.claim_token or x_migration_claim_token
+    try:
+        auth_service.verify_migration_claim_gate(
+            client_host=client_ip,
+            forwarded_headers_present=_has_forwarded_headers(request),
+            provided_claim_token=provided_token,
+        )
+    except auth_service.AuthClaimGateError as exc:
+        auth_service.login_throttle.record_failure(client_ip, f"claim:{norm_key}")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc))
+
     try:
         user, sess, raw_token = auth_service.claim_migrated_account(
             db,
@@ -141,12 +198,15 @@ def api_claim_migrated_account(payload: ClaimMigratedRequest, db: Session = Depe
             session_label=payload.session_label,
         )
     except auth_service.AuthConflictError as exc:
+        auth_service.login_throttle.record_failure(client_ip, f"claim:{norm_key}")
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     except auth_service.AuthValidationError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
     except auth_service.AuthInvalidCredentialsError as exc:
+        auth_service.login_throttle.record_failure(client_ip, f"claim:{norm_key}")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
+    auth_service.login_throttle.record_success(client_ip, f"claim:{norm_key}")
     cred = db.query(AccountCredential).filter(AccountCredential.account_id == user.id).first()
     return {
         "access_token": raw_token,

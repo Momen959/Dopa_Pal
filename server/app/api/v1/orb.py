@@ -126,14 +126,15 @@ def _assert_owned_sub_block(db: Session, user_id: int, sub_block_id: Optional[in
         raise HTTPException(status_code=404, detail="Sub-block not found")
 
 
-def _resolve_device_or_user(
+def _resolve_auth_context(
     db: Session,
     x_orb_token: Optional[str] = None,
     authorization: Optional[str] = None,
     device_id: Optional[int] = None,
-) -> tuple[User, Optional[OrbDevice]]:
+) -> tuple[User, Optional[OrbDevice], bool]:
     """Authenticate either a paired Focus Orb device token OR a signed-in user session Bearer token.
 
+    Returns `(user, device, via_device_token)`.
     FR-ACC-01, FR-ACC-02: never falls back to a default user; missing/invalid/revoked tokens return 401;
     explicit device_id belonging to another account returns 404 (never 403).
     """
@@ -146,7 +147,7 @@ def _resolve_device_or_user(
             raise HTTPException(status_code=401, detail="Device owner account is not active")
         if device_id is not None and device.id != device_id:
             raise HTTPException(status_code=404, detail="Device not found")
-        return user, device
+        return user, device, True
 
     if authorization:
         session_ctx = auth_service.resolve_session_user(db, authorization)
@@ -160,8 +161,8 @@ def _resolve_device_or_user(
                 )
                 if not device:
                     raise HTTPException(status_code=404, detail="Device not found")
-                return user, device
-            return user, orb_service.get_or_create_primary_orb(db, user.id)
+                return user, device, False
+            return user, orb_service.get_or_create_primary_orb(db, user.id), False
 
         device = orb_service.authenticate_device_token(db, authorization)
         if device is not None:
@@ -170,13 +171,23 @@ def _resolve_device_or_user(
                 raise HTTPException(status_code=401, detail="Device owner account is not active")
             if device_id is not None and device.id != device_id:
                 raise HTTPException(status_code=404, detail="Device not found")
-            return user, device
+            return user, device, True
 
     raise HTTPException(
         status_code=401,
         detail="Authentication required or token expired/revoked.",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+def _resolve_device_or_user(
+    db: Session,
+    x_orb_token: Optional[str] = None,
+    authorization: Optional[str] = None,
+    device_id: Optional[int] = None,
+) -> tuple[User, Optional[OrbDevice]]:
+    user, device, _via_device = _resolve_auth_context(db, x_orb_token, authorization, device_id=device_id)
+    return user, device
 
 
 async def _publish_events(user_id: int, events: list[tuple[str, dict[str, Any]]]) -> None:
@@ -548,9 +559,21 @@ async def api_orb_voice_upload(
 
 
 @router.get("/orb/audio/{clip_id}")
-def api_get_orb_audio(clip_id: str, format: str = "wav"):
-    """Serve synthesized 16kHz 16-bit mono WAV or raw PCM16 bytes for ESP32-S3 or browser playback."""
-    found = get_audio_clip(clip_id)
+def api_get_orb_audio(
+    clip_id: str,
+    format: str = "wav",
+    x_orb_token: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    """Serve synthesized 16kHz 16-bit mono WAV or raw PCM16 bytes for ESP32-S3 or browser playback.
+
+    FR-ACC-01, FR-ACC-02: requires a valid Focus Orb token (`X-Orb-Token` / `Authorization`) or
+    signed-in session Bearer token; returns 401 if unauthenticated and 404 for another account's clip.
+    """
+    user, dev, via_device = _resolve_auth_context(db, x_orb_token, authorization)
+    scoped_device_id = dev.id if (via_device and dev is not None) else None
+    found = get_audio_clip(clip_id, account_id=user.id, device_id=scoped_device_id)
     if not found:
         raise HTTPException(status_code=404, detail="Audio clip not found or expired")
     wav_bytes, mime = found
@@ -922,7 +945,12 @@ async def orb_websocket_endpoint(websocket: WebSocket):
 
                 elif msg_type == "tts_request":
                     text_to_speak = str(payload.get("text") or "").strip()
-                    tts = await synthesize_speech_wav(text_to_speak, language=user_obj.language or "en")
+                    tts = await synthesize_speech_wav(
+                        text_to_speak,
+                        language=user_obj.language or "en",
+                        account_id=user_obj.id,
+                        device_id=dev.id,
+                    )
                     await websocket.send_text(json.dumps({"event": "orb_tts", "data": tts}))
 
                 else:

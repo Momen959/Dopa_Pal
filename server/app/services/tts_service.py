@@ -9,11 +9,12 @@ import io
 import logging
 import math
 import os
+import secrets
 import shutil
 import struct
 import sys
 import tempfile
-import uuid
+import time
 import wave
 from typing import Any, Optional
 
@@ -25,21 +26,58 @@ ORB_AUDIO_SAMPLE_RATE = 16000
 ORB_AUDIO_CHANNELS = 1
 ORB_AUDIO_SAMPLE_WIDTH = 2
 
-_AUDIO_CLIP_CACHE: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
+AUDIO_CLIP_TTL_SECONDS = 60.0  # Short 60-second TTL so audio clips are never long-lived
+AUDIO_CLIP_ID_BYTES = 32  # 256-bit cryptographic entropy via secrets.token_urlsafe(32)
+_AUDIO_CLIP_CACHE: OrderedDict[str, tuple[bytes, str, Optional[int], Optional[int], float]] = OrderedDict()
 _MAX_CACHED_CLIPS = 64
 
 
-def store_audio_clip(wav_bytes: bytes, mime_type: str = "audio/wav") -> str:
-    """Cache generated audio bytes briefly for HTTP playback by simulator/hardware."""
-    clip_id = str(uuid.uuid4())
-    _AUDIO_CLIP_CACHE[clip_id] = (wav_bytes, mime_type)
+def store_audio_clip(
+    wav_bytes: bytes,
+    mime_type: str = "audio/wav",
+    *,
+    account_id: Optional[int] = None,
+    device_id: Optional[int] = None,
+    ttl_seconds: float = AUDIO_CLIP_TTL_SECONDS,
+) -> str:
+    """Cache generated audio bytes briefly with 256-bit clip_id, scoped to account & originating device."""
+    now = time.monotonic()
+    expired = [k for k, v in _AUDIO_CLIP_CACHE.items() if v[4] <= now]
+    for k in expired:
+        _AUDIO_CLIP_CACHE.pop(k, None)
+
+    clip_id = secrets.token_urlsafe(AUDIO_CLIP_ID_BYTES)
+    _AUDIO_CLIP_CACHE[clip_id] = (
+        wav_bytes,
+        mime_type,
+        account_id,
+        device_id,
+        now + max(1.0, float(ttl_seconds)),
+    )
     while len(_AUDIO_CLIP_CACHE) > _MAX_CACHED_CLIPS:
         _AUDIO_CLIP_CACHE.popitem(last=False)
     return clip_id
 
 
-def get_audio_clip(clip_id: str) -> Optional[tuple[bytes, str]]:
-    return _AUDIO_CLIP_CACHE.get(clip_id)
+def get_audio_clip(
+    clip_id: str,
+    *,
+    account_id: Optional[int] = None,
+    device_id: Optional[int] = None,
+) -> Optional[tuple[bytes, str]]:
+    """Retrieve a non-expired audio clip strictly scoped to `account_id` and (for device tokens) `device_id`."""
+    entry = _AUDIO_CLIP_CACHE.get(clip_id)
+    if entry is None:
+        return None
+    wav_bytes, mime_type, owner_account_id, owner_device_id, expires_at = entry
+    if time.monotonic() > expires_at:
+        _AUDIO_CLIP_CACHE.pop(clip_id, None)
+        return None
+    if owner_account_id is not None and account_id != owner_account_id:
+        return None
+    if device_id is not None and owner_device_id is not None and device_id != owner_device_id:
+        return None
+    return wav_bytes, mime_type
 
 
 def _normalize_to_orb_wav(raw_bytes: bytes, source_format: Optional[str] = None) -> bytes:
@@ -172,6 +210,8 @@ async def synthesize_speech_wav(
     text: str,
     language: str = "en",
     fallback_cue: str = "stuck_calm",
+    account_id: Optional[int] = None,
+    device_id: Optional[int] = None,
 ) -> dict[str, Any]:
     """
     Generate cloud-free 16kHz 16-bit mono WAV audio for Focus Orb / simulator playback.
@@ -220,7 +260,7 @@ async def synthesize_speech_wav(
         wav_bytes = synthesize_cue_wav(fallback_cue)
         engine_used = "cue_fallback"
 
-    clip_id = store_audio_clip(wav_bytes)
+    clip_id = store_audio_clip(wav_bytes, account_id=account_id, device_id=device_id)
     return {
         "clip_id": clip_id,
         "audio_url": f"/orb/audio/{clip_id}",

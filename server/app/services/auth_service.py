@@ -17,10 +17,16 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import hmac
+import logging
+import os
 import re
 import secrets
+import threading
+import time
 import uuid
-from typing import Any, Optional
+from collections import deque
+from typing import Any, Callable, Optional
 
 from argon2 import PasswordHasher, Type as Argon2Type
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
@@ -28,6 +34,8 @@ from sqlalchemy.orm import Session
 
 from app.models.auth import AccountCredential, AccountSession
 from app.models.user import User
+
+logger = logging.getLogger(__name__)
 
 # Explicit Argon2id parameters (reported verbatim per Flow 7a specification)
 ARGON2_TIME_COST = 3
@@ -38,9 +46,19 @@ ARGON2_SALT_LEN = 16
 ARGON2_TYPE = Argon2Type.ID
 
 SESSION_DEFAULT_TTL_HOURS = 24 * 14  # 14 days
-MIN_PASSWORD_LENGTH = 8
+MIN_PASSWORD_LENGTH = 10
+MAX_PASSWORD_LENGTH = 256
+
+# Explicit login throttling parameters (sliding window, applied BEFORE Argon2id)
+LOGIN_THROTTLE_WINDOW_SECONDS = 300  # 5 minutes
+LOGIN_THROTTLE_MAX_EMAIL_ATTEMPTS = 5  # per account email (global + per-IP)
+LOGIN_THROTTLE_MAX_IP_ATTEMPTS = 20  # per client IP across all accounts
+
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_HAS_LETTER_RE = re.compile(r"[A-Za-z\u0600-\u06FF]")
+_HAS_DIGIT_RE = re.compile(r"\d")
 
 _HASHER = PasswordHasher(
     time_cost=ARGON2_TIME_COST,
@@ -72,6 +90,183 @@ class AuthPasswordSetupRequiredError(AuthError):
     """Raised when a pre-Flow-7 migrated account has not yet set its real Argon2id password."""
 
 
+class AuthClaimGateError(AuthError):
+    """Raised when /auth/claim-migrated is attempted from a non-localhost/proxied host without the one-time token."""
+
+
+class AuthRateLimitError(AuthError):
+    """Raised when login/claim failure throttling blocks further attempts (HTTP 429)."""
+
+    def __init__(self, message: str, retry_after_seconds: int):
+        super().__init__(message)
+        self.retry_after_seconds = max(1, int(retry_after_seconds))
+
+
+class LoginThrottle:
+    """In-process sliding-window rate limiter bounding failed login & claim attempts.
+
+    Checked BEFORE Argon2id hashing so throttled callers cannot burn CPU or brute-force passwords.
+    """
+
+    def __init__(
+        self,
+        *,
+        window_seconds: int = LOGIN_THROTTLE_WINDOW_SECONDS,
+        max_email_attempts: int = LOGIN_THROTTLE_MAX_EMAIL_ATTEMPTS,
+        max_ip_attempts: int = LOGIN_THROTTLE_MAX_IP_ATTEMPTS,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.window_seconds = window_seconds
+        self.max_email_attempts = max_email_attempts
+        self.max_ip_attempts = max_ip_attempts
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._email_buckets: dict[str, deque[float]] = {}
+        self._ip_buckets: dict[str, deque[float]] = {}
+
+    def _prune(self, dq: deque[float], now: float) -> None:
+        cutoff = now - self.window_seconds
+        while dq and dq[0] <= cutoff:
+            dq.popleft()
+
+    def check(self, client_ip: str, email: Optional[str] = None) -> None:
+        """Raise `AuthRateLimitError` (with `retry_after_seconds`) if client_ip or email is throttled."""
+        now = self._clock()
+        ip_key = (client_ip or "unknown").strip().lower()
+        email_key = (email or "").strip().lower()
+
+        with self._lock:
+            if email_key:
+                dq_e = self._email_buckets.get(email_key)
+                if dq_e is not None:
+                    self._prune(dq_e, now)
+                    if len(dq_e) >= self.max_email_attempts:
+                        retry_after = int(max(1.0, (dq_e[0] + self.window_seconds) - now))
+                        logger.warning(
+                            "Login throttle lockout triggered: scope=account client_ip=%s retry_after=%ds attempts=%d window=%ds",
+                            ip_key,
+                            retry_after,
+                            len(dq_e),
+                            self.window_seconds,
+                        )
+                        raise AuthRateLimitError(
+                            "Too many failed authentication attempts for this account. Please try again later.",
+                            retry_after_seconds=retry_after,
+                        )
+            dq_ip = self._ip_buckets.get(ip_key)
+            if dq_ip is not None:
+                self._prune(dq_ip, now)
+                if len(dq_ip) >= self.max_ip_attempts:
+                    retry_after = int(max(1.0, (dq_ip[0] + self.window_seconds) - now))
+                    logger.warning(
+                        "Login throttle lockout triggered: scope=ip client_ip=%s retry_after=%ds attempts=%d window=%ds",
+                        ip_key,
+                        retry_after,
+                        len(dq_ip),
+                        self.window_seconds,
+                    )
+                    raise AuthRateLimitError(
+                        "Too many failed authentication attempts from this client. Please try again later.",
+                        retry_after_seconds=retry_after,
+                    )
+
+    def record_failure(self, client_ip: str, email: Optional[str] = None) -> None:
+        now = self._clock()
+        ip_key = (client_ip or "unknown").strip().lower()
+        email_key = (email or "").strip().lower()
+        with self._lock:
+            if email_key:
+                dq_e = self._email_buckets.setdefault(email_key, deque())
+                self._prune(dq_e, now)
+                dq_e.append(now)
+            dq_ip = self._ip_buckets.setdefault(ip_key, deque())
+            self._prune(dq_ip, now)
+            dq_ip.append(now)
+
+    def record_success(self, client_ip: str, email: Optional[str] = None) -> None:
+        email_key = (email or "").strip().lower()
+        with self._lock:
+            if email_key:
+                self._email_buckets.pop(email_key, None)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._email_buckets.clear()
+            self._ip_buckets.clear()
+
+
+login_throttle = LoginThrottle()
+
+# One-time startup claim token state (ONLY its SHA-256 digest is retained in memory)
+_CLAIM_TOKEN_LOCK = threading.Lock()
+_MIGRATION_CLAIM_TOKEN_HASH: Optional[str] = None
+
+
+def initialize_migration_claim_token(db: Session) -> Optional[str]:
+    """If an unclaimed migrated account exists, generate a one-time startup claim token and log it once.
+
+    Returns the raw token ONLY to the startup caller / test harness (NEVER exposed over HTTP).
+    Honors `DOPAPAL_MIGRATION_CLAIM_TOKEN` env var if explicitly configured.
+    """
+    global _MIGRATION_CLAIM_TOKEN_HASH
+    unclaimed = get_unclaimed_migrated_account(db)
+    if unclaimed is None:
+        with _CLAIM_TOKEN_LOCK:
+            _MIGRATION_CLAIM_TOKEN_HASH = None
+        return None
+
+    raw = (os.getenv("DOPAPAL_MIGRATION_CLAIM_TOKEN") or "").strip() or f"dp_claim_{secrets.token_urlsafe(24)}"
+    digest = hash_session_token(raw)
+    with _CLAIM_TOKEN_LOCK:
+        _MIGRATION_CLAIM_TOKEN_HASH = digest
+
+    logger.warning(
+        "[DopaPal Migration] Unclaimed legacy account detected. One-time startup claim token: %s "
+        "(required for non-localhost /api/v1/auth/claim-migrated; invalidated immediately upon claim).",
+        raw,
+    )
+    return raw
+
+
+def consume_migration_claim_token() -> None:
+    """Invalidate the one-time startup claim token immediately after the migrated account is claimed."""
+    global _MIGRATION_CLAIM_TOKEN_HASH
+    with _CLAIM_TOKEN_LOCK:
+        _MIGRATION_CLAIM_TOKEN_HASH = None
+
+
+def is_direct_localhost(client_host: Optional[str], forwarded_headers_present: bool) -> bool:
+    """Return True ONLY for a direct, non-proxied loopback connection unless token is explicitly forced."""
+    if os.getenv("DOPAPAL_REQUIRE_CLAIM_TOKEN", "").strip().lower() in {"1", "true", "yes"}:
+        return False
+    if forwarded_headers_present:
+        return False
+    return (client_host or "").strip().lower() in _LOOPBACK_HOSTS
+
+
+def verify_migration_claim_gate(
+    *,
+    client_host: Optional[str],
+    forwarded_headers_present: bool,
+    provided_claim_token: Optional[str],
+) -> None:
+    """Gate /auth/claim-migrated to direct non-proxied localhost OR valid one-time startup claim token."""
+    if provided_claim_token and provided_claim_token.strip():
+        candidate_hash = hash_session_token(provided_claim_token.strip())
+        with _CLAIM_TOKEN_LOCK:
+            expected_hash = _MIGRATION_CLAIM_TOKEN_HASH
+        if expected_hash and hmac.compare_digest(candidate_hash, expected_hash):
+            return
+        raise AuthClaimGateError("Invalid or expired one-time migration claim token.")
+
+    if is_direct_localhost(client_host, forwarded_headers_present):
+        return
+
+    raise AuthClaimGateError(
+        "Claiming a migrated account from a non-localhost or proxied host requires the one-time startup claim token."
+    )
+
+
 def utcnow_naive() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 
@@ -83,23 +278,38 @@ def normalize_email(email: str) -> str:
     return cleaned
 
 
-def validate_password(password: str) -> str:
-    if not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH:
+def validate_password(password: str, *, email: Optional[str] = None) -> str:
+    """Enforce minimum password policy on registration and migrated-account claim (FR-ACC-14)."""
+    if not isinstance(password, str) or not password.strip():
         raise AuthValidationError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
-    if len(password) > 256:
-        raise AuthValidationError("Password is too long (max 256 characters).")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise AuthValidationError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
+    if len(password) > MAX_PASSWORD_LENGTH:
+        raise AuthValidationError(f"Password is too long (max {MAX_PASSWORD_LENGTH} characters).")
+    if not _HAS_LETTER_RE.search(password) or not _HAS_DIGIT_RE.search(password):
+        raise AuthValidationError("Password must include at least one letter and one number.")
+    if email:
+        norm = email.strip().lower()
+        local = norm.split("@")[0] if "@" in norm else norm
+        if password.strip().lower() in {norm, local}:
+            raise AuthValidationError("Password must not be the same as your email address.")
     return password
 
 
-def hash_password(plain_password: str) -> str:
+def hash_password(plain_password: str, *, email: Optional[str] = None) -> str:
     """Hash a plaintext password using Argon2id (FR-ACC-14: salted, non-recoverable)."""
-    validate_password(plain_password)
+    validate_password(plain_password, email=email)
     return _HASHER.hash(plain_password)
 
 
 def verify_password(stored_hash: Optional[str], plain_password: str) -> bool:
-    """Verify a password against an Argon2id PHC hash string."""
-    if not stored_hash or not plain_password:
+    """Verify a password against an Argon2id PHC hash string.
+
+    Hard-rejects NULL, empty, whitespace, or non-Argon2id hashes — never falls through.
+    """
+    if not isinstance(stored_hash, str) or not stored_hash.strip().startswith("$argon2id$"):
+        return False
+    if not isinstance(plain_password, str) or not plain_password:
         return False
     try:
         return bool(_HASHER.verify(stored_hash, plain_password))
@@ -253,7 +463,7 @@ def register_account(
 ) -> tuple[User, AccountSession, str]:
     """Create a real email+password account (FR-ACC-01, FR-ACC-14, locked TBD-07)."""
     norm_email = normalize_email(email)
-    pw_hash = hash_password(password)
+    pw_hash = hash_password(password, email=norm_email)
     clean_name = (name or "").strip()[:255] or norm_email.split("@")[0]
 
     existing = db.query(User).filter(User.email == norm_email).first()
@@ -307,10 +517,13 @@ def authenticate_password(
     cred = db.query(AccountCredential).filter(AccountCredential.account_id == user.id).first()
     if cred is None:
         raise AuthInvalidCredentialsError("Invalid email or password.")
-    if cred.requires_password_setup and not cred.hash:
-        raise AuthPasswordSetupRequiredError(
-            "This migrated account needs a password set first via /api/v1/auth/claim-migrated."
-        )
+    # Hard-reject any NULL / empty hash unconditionally — never fall through to verify_password
+    if cred.hash is None or not str(cred.hash).strip():
+        if cred.requires_password_setup:
+            raise AuthPasswordSetupRequiredError(
+                "This migrated account needs a password set first via /api/v1/auth/claim-migrated."
+            )
+        raise AuthInvalidCredentialsError("Invalid email or password.")
     if not verify_password(cred.hash, password):
         raise AuthInvalidCredentialsError("Invalid email or password.")
 
@@ -341,7 +554,7 @@ def claim_migrated_account(
     Once claimed, this endpoint refuses all further calls for that account (`AuthConflictError`).
     """
     norm_email = normalize_email(email)
-    pw_hash = hash_password(new_password)
+    pw_hash = hash_password(new_password, email=(new_email or norm_email))
 
     user = db.query(User).filter(User.email == norm_email, User.state == "active").first()
     if user is None:
@@ -368,6 +581,7 @@ def claim_migrated_account(
     user.last_used_at = now
     db.commit()
     db.refresh(user)
+    consume_migration_claim_token()
 
     sess, raw_token = create_session(db, user.id, label=session_label or "desktop")
     return user, sess, raw_token

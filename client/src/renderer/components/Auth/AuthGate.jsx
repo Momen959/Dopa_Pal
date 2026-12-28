@@ -21,6 +21,7 @@ export default function AuthGate({ children }) {
 
   const [email, setEmail] = useState('');
   const [newEmail, setNewEmail] = useState('');
+  const [claimToken, setClaimToken] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -36,8 +37,6 @@ export default function AuthGate({ children }) {
         setMigrationInfo(status);
         if (status?.has_unclaimed_migrated_account) {
           setMode('claim');
-          setEmail(status.email || '');
-          setName(status.name || '');
         }
       } catch {
         setMigrationInfo(null);
@@ -96,8 +95,8 @@ export default function AuthGate({ children }) {
       setError('Passwords do not match.');
       return;
     }
-    if (mode !== 'login' && password.length < 8) {
-      setError('Password must be at least 8 characters.');
+    if (mode !== 'login' && (password.length < 10 || !/[A-Za-z\u0600-\u06FF]/.test(password) || !/\d/.test(password))) {
+      setError('Password must be at least 10 characters and include at least one letter and one number.');
       return;
     }
 
@@ -117,6 +116,7 @@ export default function AuthGate({ children }) {
           password,
           newEmail: newEmail.trim() || null,
           name: name.trim() || null,
+          claimToken: claimToken.trim() || null,
         });
       }
       setPassword('');
@@ -202,8 +202,7 @@ export default function AuthGate({ children }) {
 
         {mode === 'claim' && migrationInfo?.has_unclaimed_migrated_account && (
           <div className="dp-auth-banner">
-            Your existing tasks, sub-blocks, and drafts were preserved on{' '}
-            <strong>{migrationInfo.email}</strong>. Choose a password once to lock and claim this account.
+            Your existing tasks, sub-blocks, and drafts were preserved. Enter your migrated account email and choose a password once to lock and claim it.
           </div>
         )}
 
@@ -250,6 +249,19 @@ export default function AuthGate({ children }) {
             </label>
           )}
 
+          {mode === 'claim' && (
+            <label className="dp-auth-field">
+              <span className="dp-auth-label">One-time startup claim token (if not on localhost)</span>
+              <input
+                className="dp-auth-input"
+                type="text"
+                value={claimToken}
+                onChange={(e) => setClaimToken(e.target.value)}
+                placeholder="Optional on localhost; required from remote hosts"
+              />
+            </label>
+          )}
+
           <label className="dp-auth-field">
             <span className="dp-auth-label">Password</span>
             <input
@@ -257,9 +269,9 @@ export default function AuthGate({ children }) {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={mode === 'login' ? 'Your password' : 'At least 8 characters'}
+              placeholder={mode === 'login' ? 'Your password' : 'At least 10 characters (letter + number)'}
               required
-              minLength={mode === 'login' ? 1 : 8}
+              minLength={mode === 'login' ? 1 : 10}
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
             />
           </label>
@@ -274,7 +286,7 @@ export default function AuthGate({ children }) {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter password"
                 required
-                minLength={8}
+                minLength={10}
                 autoComplete="new-password"
               />
             </label>
