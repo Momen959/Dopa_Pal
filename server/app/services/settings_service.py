@@ -55,6 +55,7 @@ from app.models.state import StateLog
 from app.models.sync import DismissalRecord, SourceLink, SyncQueueItem, SyncRun
 from app.models.task import SubBlock, Task
 from app.models.user import User
+from app.models.work import PPLedgerEntry, PropagationJob, SpreadProposal, TaskMoveRecord
 from app.services import day_service, focus_mode as legacy_focus_mode, interrupt_service
 
 ALLOWED_LANGUAGES: tuple[str, ...] = (
@@ -605,6 +606,10 @@ def delete_account_permanently(
     # clean every table deterministically regardless of foreign-key pragma settings.
     db.query(AccountSetting).filter(AccountSetting.account_id == aid).delete(synchronize_session=False)
     db.query(AccountAppearance).filter(AccountAppearance.account_id == aid).delete(synchronize_session=False)
+    db.query(PPLedgerEntry).filter(PPLedgerEntry.account_id == aid).delete(synchronize_session=False)
+    db.query(PropagationJob).filter(PropagationJob.account_id == aid).delete(synchronize_session=False)
+    db.query(TaskMoveRecord).filter(TaskMoveRecord.account_id == aid).delete(synchronize_session=False)
+    db.query(SpreadProposal).filter(SpreadProposal.account_id == aid).delete(synchronize_session=False)
     db.query(AssistantProposal).filter(AssistantProposal.account_id == aid).delete(synchronize_session=False)
     db.query(AssistantConversation).filter(AssistantConversation.account_id == aid).delete(synchronize_session=False)
     db.query(SourceLink).filter(SourceLink.account_id == aid).delete(synchronize_session=False)

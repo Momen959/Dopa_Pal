@@ -16,6 +16,7 @@ import SyncQueueView from '../SyncQueue/SyncQueueView';
 import ProposalCard from '../Assistant/ProposalCard';
 import PendingProposalsView from '../Assistant/PendingProposalsView';
 import SettingsView from '../Settings/SettingsView';
+import TasksView from '../Tasks/TasksView';
 
 
 /**
@@ -2348,84 +2349,15 @@ export default function Dashboard() {
             <SyncQueueView onTasksChanged={fetchTasksAndBubble} />
           )}
 
-          {/* ══ TASKS TAB ══ */}
+          {/* ══ TASKS TAB (Flow 8 — SRS v1.4 FR-TSK-01..16, Screen 9 of 13 warm paper rebuild) ══ */}
           {tab === 'tasks' && (
-            <div className="d-section fade-in">
-              <div className="d-section-header">
-                <div>
-                  <h1 className="d-h1">Task Map</h1>
-                  <p className="d-sub">Full task context and pacing controls.</p>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                  <button
-                    className="d-btn d-btn--secondary"
-                    onClick={() => equipTheme(activeTheme === 'default' ? 'calmed-light' : 'default')}
-                    title={`Switch to ${activeTheme === 'default' ? 'light' : 'dark'} theme`}
-                    aria-label={`Switch to ${activeTheme === 'default' ? 'light' : 'dark'} theme`}
-                    style={{ padding: '7px 12px', borderRadius: '999px' }}
-                  >
-                    {activeTheme === 'default' ? <IconSun /> : <IconMoon />}
-                  </button>
-                  <div className="d-state-chip">
-                    <span className={`d-state-dot d-state-dot--${stateTier}`} />
-                    <div>
-                      <div className="d-state-chip-title">Good morning energy</div>
-                      <div className="d-state-chip-note">{stateLabel}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="d-section-header">
-                <button className="d-btn d-btn--primary" style={{ gap: 6 }} onClick={() => {
-                  setShowAddTaskModal(true);
-                  setAddTaskView('options');
-                }}>
-                  <IconPlus /> Add Target
-                </button>
-              </div>
-
-              <PinchFilterBar value={pinchFilter} onChange={setPinchFilter} />
-
-              {pending.length > 0 && (
-                <div className="d-card">
-                  <div className="d-card-header"><span>Pending ({pending.length})</span></div>
-                  <div className="d-task-list">
-                    {visiblePending.length === 0 ? (
-                      <div className="d-task-empty">No pending targets match this filter.</div>
-                    ) : (
-                      visiblePending.map(t => (
-                        <TaskRow key={t.id} task={t} onToggle={toggleTask} onDelete={requestDelete}
-                          onUpdateTask={updateTaskDetails} onToggleSub={toggleSubBlock}
-                          onUndoSub={undoSubBlock} onUpdateSub={updateSubBlockTitle}
-                          isDeleting={deletingIds.has(t.id)} />
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {done.length > 0 && (
-                <div className="d-card" style={{ opacity: .7 }}>
-                  <div className="d-card-header"><span>Completed ({done.length})</span></div>
-                  <div className="d-task-list">
-                    {visibleDone.length === 0 ? (
-                      <div className="d-task-empty">No completed targets match this filter.</div>
-                    ) : (
-                      visibleDone.map(t => (
-                        <TaskRow key={t.id} task={t} onToggle={toggleTask} onDelete={requestDelete}
-                          onUpdateTask={updateTaskDetails} onToggleSub={toggleSubBlock}
-                          onUndoSub={undoSubBlock} onUpdateSub={updateSubBlockTitle}
-                          isDeleting={deletingIds.has(t.id)} />
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {pending.length === 0 && done.length === 0 && (
-                <div className="d-task-empty">No targets yet. Hit “Add Target” to create your first one.</div>
-              )}
-            </div>
+            <TasksView
+              onOpenAddTask={() => {
+                setShowAddTaskModal(true);
+                setAddTaskView('options');
+              }}
+              onTasksChanged={fetchTasksAndBubble}
+            />
           )}
 
           {/* ══ ACCOUNT TAB ══ */}

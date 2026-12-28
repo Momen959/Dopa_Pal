@@ -15,7 +15,7 @@ from app.core.database import get_db
 from app.models.user import User
 from app.models.task import Task, SubBlock
 from app.models.state import StateLog
-from app.services import task_service, reward_service, focus_mode, enhanced_notification
+from app.services import task_service, reward_service, focus_mode, enhanced_notification, work_service
 from app.services.speech_to_text import speech_to_text_service, convert_audio_to_text_async
 from app.services.websocket_manager import manager as ws_manager
 from app.services.duration_parser import parse_duration, format_duration
@@ -91,10 +91,36 @@ class TaskResponse(BaseModel):
     external_provider: Optional[str] = None
     external_id: Optional[str] = None
     external_url: Optional[str] = None
+    completed_at: Optional[datetime] = None
+    moved_from_date: Optional[date] = None
+    moved_count: int = 0
     sub_blocks: List[SubBlockResponse]
 
     class Config:
         from_attributes = True
+
+
+class DeadlineProposalRequest(BaseModel):
+    deadline: datetime
+
+
+class BlockProposalRequest(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=255)
+    duration_minutes: Optional[int] = None
+    scheduled_date: Optional[date] = None
+
+
+class TaskCompleteBody(BaseModel):
+    mark_remaining_blocks: Optional[bool] = None
+    actual_cost: Optional[int] = Field(None, ge=0, le=5000)
+
+
+class BlockCompleteBody(BaseModel):
+    actual_cost: Optional[int] = Field(None, ge=0, le=5000)
+
+
+class MoveTomorrowBody(BaseModel):
+    reason: str = "moved_to_tomorrow"
 
 
 def get_or_create_default_user(db: Session) -> User:
@@ -273,40 +299,206 @@ async def api_create_task(payload: TaskCreateRequest, db: Session = Depends(get_
 
 
 @router.get("/tasks", response_model=List[TaskResponse])
-def api_get_tasks(db: Session = Depends(get_db)):
-    """Returns all tasks for the current user."""
+def api_get_tasks(
+    status: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Returns non-deleted tasks for the current user (backward-compatible list endpoint; FR-TSK-01)."""
     user = get_or_create_default_user(db)
-    tasks = db.query(Task).filter(Task.user_id == user.id).order_by(Task.created_at.desc()).all()
-    return tasks
+    q = db.query(Task).filter(Task.user_id == user.id, Task.deleted_at.is_(None))
+    if status == "open":
+        q = q.filter(Task.status != "completed", Task.status != "deleted")
+    elif status in ("completed", "done", "history"):
+        q = q.filter(Task.status == "completed")
+    return q.order_by(Task.created_at.desc()).all()
+
+
+@router.get("/tasks/paged")
+def api_get_tasks_paged(
+    status: str = "open",
+    page: int = 1,
+    page_size: int = 25,
+    search: Optional[str] = None,
+    provider: Optional[str] = None,
+    hard_deadline: Optional[bool] = None,
+    interest_tag: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """FR-TSK-01, FR-TSK-15, FR-TSK-16, AC-TSK-01: filtered, paginated task list with deadline, price, progress."""
+    user = get_or_create_default_user(db)
+    return work_service.list_tasks_paged(
+        db,
+        user.id,
+        status=status,
+        search=search,
+        provider=provider,
+        hard_deadline=hard_deadline,
+        interest_tag=interest_tag,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/tasks/history")
+def api_get_tasks_history(
+    page: int = 1,
+    page_size: int = 25,
+    search: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """FR-TSK-16 / AC-TSK-01: completed tasks history with actual cost, PP awarded, and finished timestamp."""
+    user = get_or_create_default_user(db)
+    return work_service.list_tasks_paged(
+        db,
+        user.id,
+        status="completed",
+        search=search,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/tasks/{task_id}/detail")
+def api_get_task_detail(task_id: int, db: Session = Depends(get_db)):
+    """Flow 8 full task detail (blocks, move history, open spread proposals, linked services & propagation status)."""
+    user = get_or_create_default_user(db)
+    try:
+        return work_service.get_task_detail(db, user.id, task_id)
+    except work_service.WorkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.post("/tasks/{task_id}/deadline-proposal")
+def api_propose_deadline_change(
+    task_id: int,
+    payload: DeadlineProposalRequest,
+    db: Session = Depends(get_db),
+):
+    """FR-TSK-02 & FR-TSK-03 / AC-TSK-02: compute new block spread for deadline change without applying yet."""
+    user = get_or_create_default_user(db)
+    try:
+        return work_service.propose_deadline_change(db, user.id, task_id, payload.deadline)
+    except work_service.WorkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except work_service.WorkValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/tasks/{task_id}/blocks/{block_id}/proposal")
+def api_propose_block_change(
+    task_id: int,
+    block_id: int,
+    payload: BlockProposalRequest,
+    db: Session = Depends(get_db),
+):
+    """FR-TSK-06 & FR-TSK-07 / AC-TSK-05: validate block edit strictly (422 if past deadline or out of order) and preview re-spread."""
+    user = get_or_create_default_user(db)
+    try:
+        return work_service.propose_block_change(
+            db,
+            user.id,
+            task_id,
+            block_id,
+            duration_minutes=payload.duration_minutes,
+            scheduled_date=payload.scheduled_date,
+            title=payload.title,
+        )
+    except work_service.WorkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except work_service.WorkValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/spread-proposals/{proposal_id}/confirm")
+async def api_confirm_spread_proposal(proposal_id: str, db: Session = Depends(get_db)):
+    """FR-TSK-03 & FR-TSK-06: confirm and apply a pending deadline/block spread proposal."""
+    user = get_or_create_default_user(db)
+    try:
+        res = work_service.confirm_spread_proposal(db, user.id, proposal_id)
+    except work_service.WorkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except work_service.WorkValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await ws_manager.publish(user.id, "task_updated", {"task_id": res["task"]["id"], "spread_confirmed": True})
+    return res
+
+
+@router.post("/spread-proposals/{proposal_id}/cancel")
+def api_cancel_spread_proposal(proposal_id: str, db: Session = Depends(get_db)):
+    """FR-TSK-03 / AC-TSK-02: cancel a pending spread proposal, keeping old deadline and spread intact."""
+    user = get_or_create_default_user(db)
+    try:
+        return work_service.cancel_spread_proposal(db, user.id, proposal_id)
+    except work_service.WorkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except work_service.WorkValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/tasks/{task_id}/move-tomorrow")
+async def api_move_task_to_tomorrow(
+    task_id: int,
+    payload: MoveTomorrowBody = MoveTomorrowBody(),
+    db: Session = Depends(get_db),
+):
+    """FR-TSK-14: move a task to tomorrow keeping its blocks & history and recording origin date."""
+    user = get_or_create_default_user(db)
+    try:
+        res = work_service.move_task_to_tomorrow(db, user.id, task_id, reason=payload.reason)
+    except work_service.WorkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except work_service.WorkValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await ws_manager.publish(user.id, "task_updated", {"task_id": task_id, "moved_to": res["to_date"]})
+    return res
+
+
+@router.post("/tasks/{task_id}/retry-propagation")
+async def api_retry_task_propagation(task_id: int, db: Session = Depends(get_db)):
+    """FR-TSK-11 / AC-TSK-08: retry failed external state propagations for a task."""
+    user = get_or_create_default_user(db)
+    res = await work_service.retry_failed_propagations(db, user, task_id=task_id, force=True)
+    return res
 
 
 @router.post("/tasks/{task_id}/complete")
-async def api_complete_task(task_id: int, db: Session = Depends(get_db)):
-    """Marks an entire task as completed."""
+async def api_complete_task(
+    task_id: int,
+    payload: Optional[TaskCompleteBody] = None,
+    db: Session = Depends(get_db),
+):
+    """FR-TSK-05, FR-TSK-10, FR-TSK-12, AC-TSK-04, AC-TSK-08:
+    One definition of done — prompts when unmarked blocks remain unless `mark_remaining_blocks` is answered."""
     user = get_or_create_default_user(db)
-    task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id).first()
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
+    body = payload or TaskCompleteBody()
+    try:
+        res = await work_service.complete_task_unified(
+            db,
+            user,
+            task_id,
+            mark_remaining_blocks=body.mark_remaining_blocks,
+            actual_cost=body.actual_cost,
+        )
+    except work_service.WorkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
-    task.status = "completed"
-    db.commit()
-    await ws_manager.publish(user.id, "task_updated", {"task_id": task.id, "status": "completed"})
+    if res.get("completed"):
+        await ws_manager.publish(user.id, "task_updated", {"task_id": task_id, "status": "completed"})
+    return res
 
-    return {"message": "Task completed successfully"}
 
 @router.delete("/tasks/{task_id}")
 async def api_delete_task(task_id: int, db: Session = Depends(get_db)):
-    """Deletes a task."""
+    """FR-TSK-09 & AC-TSK-07 (IN-APP DELETE):
+    Removes ONLY the local DopaPal copy, leaves external sources untouched, and records DismissalRecord."""
     user = get_or_create_default_user(db)
-    task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id).first()
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
+    try:
+        res = work_service.delete_task_in_app(db, user.id, task_id)
+    except work_service.WorkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
-    db.delete(task)
-    db.commit()
-    await ws_manager.publish(user.id, "task_deleted", {"task_id": task_id})
-
-    return {"message": "Task deleted successfully"}
+    await ws_manager.publish(user.id, "task_deleted", {"task_id": task_id, "scope": "local_only"})
+    return {"message": "Task deleted locally", **res}
 
 @router.patch("/tasks/{task_id}", response_model=TaskResponse)
 async def api_update_task(task_id: int, payload: TaskUpdateRequest, db: Session = Depends(get_db)):
@@ -344,41 +536,67 @@ async def api_update_task(task_id: int, payload: TaskUpdateRequest, db: Session 
 
 
 @router.post("/sub-blocks/{sub_block_id}/complete")
-async def api_complete_sub_block(sub_block_id: int, db: Session = Depends(get_db)):
+async def api_complete_sub_block(
+    sub_block_id: int,
+    payload: Optional[BlockCompleteBody] = None,
+    db: Session = Depends(get_db),
+):
+    """FR-TSK-04, FR-TSK-10, FR-TSK-12, AC-TSK-03: completes block, completes parent task on last block, awards PP once, propagates."""
     user = get_or_create_default_user(db)
-    result = reward_service.complete_sub_block(db, user.id, sub_block_id)
-    if "error" in result:
-        raise HTTPException(status_code=400, detail=result["error"])
+    body = payload or BlockCompleteBody()
+    try:
+        result = await work_service.complete_block_unified(
+            db, user, sub_block_id, actual_cost=body.actual_cost
+        )
+    except work_service.WorkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
-    # Broadcast completion event
     await ws_manager.publish(user.id, "block_completed", {
         "sub_block_id": sub_block_id,
         "task_completed": result.get("task_completed", False),
-        "unlocked_theme": result.get("unlocked_theme"),
-        "interest_vault_fact": result.get("interest_vault_fact"),
+        "pp_awarded": result.get("pp_awarded", 0),
     })
-
     return result
 
 
 class SubBlockUpdateRequest(BaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=255)
-    duration_minutes: Optional[int] = Field(None, gt=0, le=480)
+    duration_minutes: Optional[int] = Field(None, gt=0, le=120)
     scheduled_date: Optional[date] = None
 
 
 @router.patch("/sub-blocks/{sub_block_id}", response_model=SubBlockResponse)
 async def api_update_sub_block(sub_block_id: int, payload: SubBlockUpdateRequest, db: Session = Depends(get_db)):
-    """Update a sub-block's title, duration, or scheduled date."""
+    """FR-TSK-07: direct block edit refuses past-deadline or out-of-order dates with 422 (never silently corrects)."""
     user = get_or_create_default_user(db)
     sub_block = (
         db.query(SubBlock)
         .join(Task)
-        .filter(SubBlock.id == sub_block_id, Task.user_id == user.id)
+        .filter(SubBlock.id == sub_block_id, Task.user_id == user.id, Task.deleted_at.is_(None))
         .first()
     )
     if not sub_block:
         raise HTTPException(status_code=404, detail="Sub-block not found")
+
+    task = sub_block.task
+    if payload.scheduled_date is not None:
+        if task.deadline is not None and payload.scheduled_date > task.deadline.date():
+            raise HTTPException(
+                status_code=422,
+                detail=f"Refused: date {payload.scheduled_date.isoformat()} lands after task deadline {task.deadline.date().isoformat()}.",
+            )
+        siblings = sorted(task.sub_blocks or [], key=lambda b: (b.sequence, b.id))
+        idx = next((i for i, b in enumerate(siblings) if b.id == sub_block.id), -1)
+        if idx > 0 and siblings[idx - 1].scheduled_date and payload.scheduled_date < siblings[idx - 1].scheduled_date:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Refused: block #{sub_block.sequence} date {payload.scheduled_date.isoformat()} is earlier than previous block ({siblings[idx - 1].scheduled_date.isoformat()}).",
+            )
+        if idx >= 0 and idx + 1 < len(siblings) and siblings[idx + 1].scheduled_date and payload.scheduled_date > siblings[idx + 1].scheduled_date:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Refused: block #{sub_block.sequence} date {payload.scheduled_date.isoformat()} is later than following block ({siblings[idx + 1].scheduled_date.isoformat()}).",
+            )
 
     if payload.title is not None:
         sub_block.title = payload.title

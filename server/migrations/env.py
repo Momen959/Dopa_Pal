@@ -21,6 +21,7 @@ import app.models.interrupt  # noqa: F401
 import app.models.sync  # noqa: F401
 import app.models.assistant  # noqa: F401
 import app.models.settings  # noqa: F401
+import app.models.work  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

@@ -217,6 +217,10 @@ async def api_complete_block_with_cost(
 
     if reward_res.get("task_completed"):
         task.completed_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+        from app.services import work_service
+        work_service._award_task_pp_once(db, user.id, task, block_id=sb.id)
+        db.commit()
+        await work_service.propagate_task_state(db, user, task, target_state="completed")
 
     calibration = day_service.record_actual_energy_cost(
         db,

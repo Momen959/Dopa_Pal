@@ -719,13 +719,27 @@ def _prepare_single_change_item(
         description = f"Complete task #{task.id} '{task.title}' and its {len(affected_block_ids)} pending block(s)"
 
     elif kind == "delete":
+        from app.services import work_service
         task = _resolve_owned_task(db, account_id, args.get("task_id"))
         snap_tasks[str(task.id)] = _snapshot_task(task)
         affected_task_ids.append(task.id)
         affected_items.append({"type": "task", "id": task.id, "title": task.title})
         args["task_id"] = task.id
-        where = f"DopaPal (linked external source {task.external_provider}:{task.external_id} left unchanged)" if task.external_id else "DopaPal"
-        description = f"Delete task #{task.id} '{task.title}' from {where}"
+        links = work_service.collect_task_links(db, account_id, task)
+        targets = [{"where": "DopaPal", "task_id": task.id, "title": task.title}]
+        for lnk in links:
+            targets.append({
+                "where": lnk["provider"],
+                "external_id": lnk["external_id"],
+                "external_url": lnk.get("external_url"),
+            })
+        args["deletion_targets"] = targets
+        # FR-TSK-08 & FR-TSK-13 / AC-TSK-06: state once what will be deleted and where before executing
+        if links:
+            ext_desc = ", ".join(f"{l['provider'].title()} ({l['external_id']})" for l in links)
+            description = f"Delete task #{task.id} '{task.title}' in {ext_desc} and in DopaPal"
+        else:
+            description = f"Delete task #{task.id} '{task.title}' in DopaPal"
 
     elif kind == "edit_task":
         task = _resolve_owned_task(db, account_id, args.get("task_id"))
@@ -1508,6 +1522,7 @@ async def _apply_item_in_tx(
         return {"kind": "reschedule", "updated_task": updated_title, "blocks_reflowed": blocks_updated}
 
     if kind == "complete":
+        from app.services import work_service
         task = db.query(Task).filter(Task.id == int(args["task_id"]), Task.user_id == user.id, Task.deleted_at.is_(None)).first()
         if task is None:
             raise ProposalStaleError(f"Task #{args['task_id']} no longer exists.", item_index=idx, item_label=label)
@@ -1517,19 +1532,29 @@ async def _apply_item_in_tx(
             if sb.status == "pending":
                 sb.status = "completed"
                 sb.completed_at = now
+        pp_awarded, newly_awarded = work_service._award_task_pp_once(db, user.id, task)
         db.flush()
         ws_events.append(("task_updated", {"task_id": task.id, "title": task.title, "status": "completed"}))
-        return {"kind": "complete", "task_id": task.id, "title": task.title, "completed": True}
+        return {
+            "kind": "complete",
+            "task_id": task.id,
+            "title": task.title,
+            "completed": True,
+            "pp_awarded": pp_awarded if newly_awarded else 0,
+            "_propagate_state": "completed",
+        }
 
     if kind == "delete":
+        from app.services import work_service
         task = db.query(Task).filter(Task.id == int(args["task_id"]), Task.user_id == user.id, Task.deleted_at.is_(None)).first()
         if task is None:
             raise ProposalStaleError(f"Task #{args['task_id']} no longer exists.", item_index=idx, item_label=label)
-        tid, title = task.id, task.title
-        db.delete(task)
-        db.flush()
-        ws_events.append(("task_deleted", {"task_id": tid, "title": title}))
-        return {"kind": "delete", "task_id": tid, "title": title, "deleted": True}
+        try:
+            del_res = await work_service.delete_task_from_chat(db, user, task)
+        except work_service.WorkPropagationError as exc:
+            raise ProposalValidationError(str(exc), item_index=idx, item_label=label) from exc
+        ws_events.append(("task_deleted", {"task_id": del_res["task_id"], "title": del_res["title"]}))
+        return {"kind": "delete", **del_res}
 
     if kind == "edit_task":
         task = db.query(Task).filter(Task.id == int(args["task_id"]), Task.user_id == user.id, Task.deleted_at.is_(None)).first()
@@ -1890,6 +1915,17 @@ async def accept_proposal(
     _mark_bubble_proposal_seen(db, user.id, proposal.proposal_id, now=current)
     db.commit()
     db.refresh(proposal)
+
+    # FR-TSK-10 & FR-TSK-11: propagate completed task state automatically to all linked external services
+    from app.services import work_service
+    for res in item_results:
+        if res.get("_propagate_state") == "completed" and res.get("task_id"):
+            t_done = db.query(Task).filter(Task.id == int(res["task_id"]), Task.user_id == user.id).first()
+            if t_done is not None:
+                res["propagation"] = await work_service.propagate_task_state(
+                    db, user, t_done, target_state="completed"
+                )
+            res.pop("_propagate_state", None)
 
     return ProposalAcceptResult(
         ok=True,

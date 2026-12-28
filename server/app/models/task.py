@@ -34,6 +34,9 @@ class Task(Base):
     interest_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     completed_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, nullable=True)
     deleted_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, nullable=True)
+    # SRS v1.4 Flow 8 (FR-TSK-14): track when a task moved to tomorrow and from what date
+    moved_from_date: Mapped[Optional[datetime.date]] = mapped_column(Date, nullable=True)
+    moved_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     # Relationships
     user: Mapped["User"] = relationship(back_populates="tasks")

@@ -794,3 +794,37 @@ async def update_notion_page(
         }
     except httpx.HTTPStatusError as exc:
         return {"success": False, "error": f"Notion API HTTP {exc.response.status_code}: {exc.response.text[:250]}"}
+
+
+async def archive_notion_page(
+    db: Session,
+    user_id: int,
+    page_id: str,
+) -> dict[str, Any]:
+    """Archive (delete) an existing Notion page (FR-TSK-08 / AC-TSK-06: chat-confirmed deletion)."""
+    try:
+        access_token = validate_notion_token(db, user_id)
+    except RuntimeError as exc:
+        return {"success": False, "error": str(exc)}
+
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Notion-Version": NOTION_API_VERSION,
+        "Content-Type": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            resp = await client.patch(
+                NOTION_PAGE_URL.format(page_id=page_id),
+                headers=headers,
+                json={"archived": True},
+            )
+            resp.raise_for_status()
+        return {
+            "success": True,
+            "provider": "notion",
+            "external_id": page_id,
+            "deleted": True,
+        }
+    except httpx.HTTPStatusError as exc:
+        return {"success": False, "error": f"Notion API HTTP {exc.response.status_code}: {exc.response.text[:250]}"}

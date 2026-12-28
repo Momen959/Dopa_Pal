@@ -28,16 +28,71 @@ export const api = {
     });
     return response.data;
   },
-  getTasks: async () => {
-    const response = await apiClient.get('/tasks');
+  getTasks: async (status = null) => {
+    const suffix = status ? `?status=${encodeURIComponent(status)}` : '';
+    const response = await apiClient.get(`/tasks${suffix}`);
+    return response.data;
+  },
+  getTasksPaged: async ({ status = 'open', page = 1, pageSize = 25, search = '', provider = '', hardDeadline = null } = {}) => {
+    const params = new URLSearchParams();
+    params.set('status', status);
+    params.set('page', String(page));
+    params.set('page_size', String(pageSize));
+    if (search && search.trim()) params.set('search', search.trim());
+    if (provider && provider.trim()) params.set('provider', provider.trim());
+    if (hardDeadline !== null) params.set('hard_deadline', hardDeadline ? 'true' : 'false');
+    const response = await apiClient.get(`/tasks/paged?${params.toString()}`);
+    return response.data;
+  },
+  getTasksHistory: async ({ page = 1, pageSize = 25, search = '' } = {}) => {
+    const params = new URLSearchParams();
+    params.set('page', String(page));
+    params.set('page_size', String(pageSize));
+    if (search && search.trim()) params.set('search', search.trim());
+    const response = await apiClient.get(`/tasks/history?${params.toString()}`);
+    return response.data;
+  },
+  getTaskDetail: async (taskId) => {
+    const response = await apiClient.get(`/tasks/${taskId}/detail`);
+    return response.data;
+  },
+  proposeDeadlineChange: async (taskId, deadlineIso) => {
+    const response = await apiClient.post(`/tasks/${taskId}/deadline-proposal`, { deadline: deadlineIso });
+    return response.data;
+  },
+  proposeBlockChange: async (taskId, blockId, { title = null, durationMinutes = null, scheduledDate = null } = {}) => {
+    const response = await apiClient.post(`/tasks/${taskId}/blocks/${blockId}/proposal`, {
+      title,
+      duration_minutes: durationMinutes,
+      scheduled_date: scheduledDate,
+    });
+    return response.data;
+  },
+  confirmSpreadProposal: async (proposalId) => {
+    const response = await apiClient.post(`/spread-proposals/${proposalId}/confirm`);
+    return response.data;
+  },
+  cancelSpreadProposal: async (proposalId) => {
+    const response = await apiClient.post(`/spread-proposals/${proposalId}/cancel`);
+    return response.data;
+  },
+  moveTaskToTomorrow: async (taskId, reason = 'moved_to_tomorrow') => {
+    const response = await apiClient.post(`/tasks/${taskId}/move-tomorrow`, { reason });
+    return response.data;
+  },
+  retryTaskPropagation: async (taskId) => {
+    const response = await apiClient.post(`/tasks/${taskId}/retry-propagation`);
     return response.data;
   },
   updatePacing: async (taskId, date) => {
     const response = await apiClient.patch(`/tasks/${taskId}`, { deadline: date });
     return response.data;
   },
-  completeTask: async (taskId) => {
-    const response = await apiClient.post(`/tasks/${taskId}/complete`);
+  completeTask: async (taskId, { markRemainingBlocks = null, actualCost = null } = {}) => {
+    const body = {};
+    if (markRemainingBlocks !== null) body.mark_remaining_blocks = markRemainingBlocks;
+    if (actualCost !== null) body.actual_cost = actualCost;
+    const response = await apiClient.post(`/tasks/${taskId}/complete`, body);
     return response.data;
   },
   deleteTask: async (taskId) => {
@@ -54,8 +109,9 @@ export const api = {
     const response = await apiClient.get('/bubble/next');
     return response.data;
   },
-  completeSubBlock: async (subBlockId) => {
-    const response = await apiClient.post(`/sub-blocks/${subBlockId}/complete`);
+  completeSubBlock: async (subBlockId, actualCost = null) => {
+    const body = actualCost !== null ? { actual_cost: actualCost } : {};
+    const response = await apiClient.post(`/sub-blocks/${subBlockId}/complete`, body);
     return response.data;
   },
   undoSubBlock: async (subBlockId) => {

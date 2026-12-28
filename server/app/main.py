@@ -22,6 +22,7 @@ from app.models.interrupt import InterruptEvent, NotificationPreference, FocusMo
 from app.models.sync import SyncRun, SyncQueueItem, DismissalRecord, SourceLink
 from app.models.assistant import AssistantConversation, AssistantProposal
 from app.models.settings import AccountSetting, AccountAppearance
+from app.models.work import SpreadProposal, TaskMoveRecord, PropagationJob, PPLedgerEntry
 
 # Import routers
 from app.api.v1.tasks import router as tasks_router
@@ -96,6 +97,14 @@ async def _periodic_interrupt_evaluation():
                             account_id,
                             exc,
                         )
+            # FR-TSK-11 / AC-TSK-08: retry any due failed external state propagations in the background
+            from app.services import work_service
+            db_prop = SessionLocal()
+            try:
+                for u in db_prop.query(User).all():
+                    await work_service.retry_failed_propagations(db_prop, u, force=False)
+            finally:
+                db_prop.close()
         except Exception as e:
             logger.error("Background interrupt evaluation loop error: %s", e)
 

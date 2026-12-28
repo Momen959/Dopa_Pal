@@ -1,0 +1,361 @@
+/* Flow 8 — Managing & Moving Work (Warm Paper, UI/UX v1.4, NFR-DLV-01..02)
+ * Palette: cream paper #F7F1E4, card #FFFCF4, hairline #E3D7C3,
+ * ink #2A2521, muted #6B6258, plum #6A4C93 / #EFE7F6, clay #C4643C.
+ * Tap targets >= 32px, zero pulsing, zero neon.
+ */
+
+.dp-tsk-root {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+  color: #2A2521;
+  background: #F7F1E4;
+  border-radius: 18px;
+  border: 1px solid #E3D7C3;
+}
+
+.dp-tsk-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.dp-tsk-title {
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: #2A2521;
+  letter-spacing: -0.02em;
+  margin: 0 0 4px;
+}
+
+.dp-tsk-subtitle {
+  font-size: 0.88rem;
+  color: #6B6258;
+  margin: 0;
+}
+
+.dp-tsk-notice {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: #EFE7F6;
+  color: #6A4C93;
+  border: 1px solid rgba(106, 76, 147, 0.28);
+}
+
+.dp-tsk-notice--error {
+  background: #FCE8E0;
+  color: #C4643C;
+  border-color: rgba(196, 100, 60, 0.35);
+}
+
+/* Tabs + filters */
+.dp-tsk-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #E3D7C3;
+}
+
+.dp-tsk-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.dp-tsk-tab {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  border: 1px solid #E3D7C3;
+  background: #FFFCF4;
+  color: #6B6258;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dp-tsk-tab.active {
+  background: #EFE7F6;
+  border-color: #6A4C93;
+  color: #6A4C93;
+}
+
+.dp-tsk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.dp-tsk-input,
+.dp-tsk-select {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid #E3D7C3;
+  background: #FFFCF4;
+  color: #2A2521;
+  font-size: 0.84rem;
+  font-family: inherit;
+}
+
+.dp-tsk-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .dp-tsk-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Task rows */
+.dp-tsk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dp-tsk-row {
+  background: #FFFCF4;
+  border: 1px solid #E3D7C3;
+  border-radius: 13px;
+  padding: 13px 15px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.dp-tsk-row:hover {
+  border-color: #6A4C93;
+}
+
+.dp-tsk-row.selected {
+  background: #FAF4FF;
+  border-color: #6A4C93;
+}
+
+.dp-tsk-row-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.dp-tsk-row-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #2A2521;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.dp-tsk-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.dp-tsk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: #F7F1E4;
+  border: 1px solid #E3D7C3;
+  color: #2A2521;
+}
+
+.dp-tsk-chip--plum {
+  background: #EFE7F6;
+  border-color: rgba(106, 76, 147, 0.3);
+  color: #6A4C93;
+}
+
+.dp-tsk-chip--clay {
+  background: #FCE8E0;
+  border-color: rgba(196, 100, 60, 0.35);
+  color: #C4643C;
+}
+
+.dp-tsk-chip--green {
+  background: #E6F4EA;
+  border-color: rgba(30, 142, 62, 0.3);
+  color: #1E6B35;
+}
+
+.dp-tsk-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dp-tsk-progress-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: #E9DEC9;
+  overflow: hidden;
+}
+
+.dp-tsk-progress-fill {
+  height: 100%;
+  background: #6A4C93;
+  border-radius: 999px;
+}
+
+.dp-tsk-progress-label {
+  font-size: 0.76rem;
+  color: #6B6258;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Pagination */
+.dp-tsk-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #E3D7C3;
+  font-size: 0.82rem;
+  color: #6B6258;
+}
+
+/* Detail panel */
+.dp-tsk-detail {
+  background: #FFFCF4;
+  border: 1px solid #E3D7C3;
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dp-tsk-detail-section {
+  border-top: 1px solid #E3D7C3;
+  padding-top: 12px;
+}
+
+.dp-tsk-section-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #6B6258;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 8px;
+}
+
+/* Buttons */
+.dp-tsk-btn {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid #E3D7C3;
+  background: #FFFCF4;
+  color: #2A2521;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dp-tsk-btn:hover:not(:disabled) {
+  border-color: #6A4C93;
+}
+
+.dp-tsk-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dp-tsk-btn--primary {
+  background: #6A4C93;
+  border-color: #6A4C93;
+  color: #FFFCF4;
+}
+
+.dp-tsk-btn--clay {
+  background: #FFFCF4;
+  border-color: #C4643C;
+  color: #C4643C;
+}
+
+.dp-tsk-btn--clay-solid {
+  background: #C4643C;
+  border-color: #C4643C;
+  color: #FFFCF4;
+}
+
+/* Blocks */
+.dp-tsk-block {
+  background: #F7F1E4;
+  border: 1px solid #E3D7C3;
+  border-radius: 11px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.dp-tsk-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dp-tsk-block-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #E3D7C3;
+}
+
+/* Confirmation / Spread preview boxes */
+.dp-tsk-preview {
+  background: #F7F1E4;
+  border: 1px solid #6A4C93;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.dp-tsk-preview--warn {
+  background: #FFF6F1;
+  border-color: #C4643C;
+}
+
+.dp-tsk-spread-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+  padding: 4px 0;
+  border-bottom: 1px dashed #DFD2BD;
+}
+
+.dp-tsk-spread-row:last-child {
+  border-bottom: none;
+}

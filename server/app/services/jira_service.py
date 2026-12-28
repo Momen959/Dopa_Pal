@@ -639,3 +639,42 @@ async def update_jira_issue(
         if exc.response.status_code in {401, 403}:
             return {"success": False, "error": f"Jira lacks write permissions (reconnect Jira for write:jira-work scope): {snippet}"}
         return {"success": False, "error": f"Jira API HTTP {exc.response.status_code}: {snippet}"}
+
+
+async def delete_jira_issue(
+    db: Session,
+    user_id: int,
+    issue_key: str,
+) -> dict[str, Any]:
+    """Delete an existing Jira issue (FR-TSK-08 / AC-TSK-06: chat-confirmed deletion)."""
+    token = get_token_entry(db, user_id)
+    if not token:
+        return {"success": False, "error": "Jira integration not found"}
+
+    settings = _read_settings(token)
+    instance_url = settings.get("jira_instance_url", "")
+    cloud_id = settings.get("jira_cloud_id")
+    email = settings.get("jira_email", "")
+    access_token = get_decoded_token(token)
+
+    base = _api_base(instance_url, cloud_id)
+    headers = {
+        **_auth_headers(access_token, email if not cloud_id else None, cloud_id),
+        "Accept": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            resp = await client.delete(f"{base}/issue/{issue_key}", headers=headers)
+            if resp.status_code not in (200, 204, 404):
+                resp.raise_for_status()
+        return {
+            "success": True,
+            "provider": "jira",
+            "external_id": issue_key,
+            "deleted": True,
+        }
+    except httpx.HTTPStatusError as exc:
+        snippet = exc.response.text[:250]
+        if exc.response.status_code in {401, 403}:
+            return {"success": False, "error": f"Jira lacks delete permissions: {snippet}"}
+        return {"success": False, "error": f"Jira API HTTP {exc.response.status_code}: {snippet}"}

@@ -736,3 +736,54 @@ def update_google_calendar_event(
         }
     except httpx.HTTPStatusError as exc:
         return {"success": False, "error": _google_scope_error(exc)}
+
+
+def delete_google_task(
+    db: Session,
+    user_id: int,
+    external_id: str,
+) -> dict[str, Any]:
+    """Delete an existing Google Task (FR-TSK-08 / AC-TSK-06: chat-confirmed deletion)."""
+    access_token = get_valid_access_token(db, user_id)
+    if ":" in external_id:
+        list_id, task_id = external_id.split(":", 1)
+    else:
+        list_id, task_id = "@default", external_id
+
+    headers = {"Authorization": f"Bearer {access_token}"}
+    try:
+        with httpx.Client(timeout=20) as client:
+            resp = client.delete(f"{GOOGLE_TASKS_API}/lists/{list_id}/tasks/{task_id}", headers=headers)
+            if resp.status_code not in (200, 204, 404):
+                resp.raise_for_status()
+        return {
+            "success": True,
+            "provider": "google",
+            "external_id": f"{list_id}:{task_id}",
+            "deleted": True,
+        }
+    except httpx.HTTPStatusError as exc:
+        return {"success": False, "error": _google_scope_error(exc)}
+
+
+def delete_google_calendar_event(
+    db: Session,
+    user_id: int,
+    event_id: str,
+) -> dict[str, Any]:
+    """Delete an existing Google Calendar event (FR-TSK-08 / AC-TSK-06)."""
+    access_token = get_valid_access_token(db, user_id)
+    headers = {"Authorization": f"Bearer {access_token}"}
+    try:
+        with httpx.Client(timeout=20) as client:
+            resp = client.delete(f"{GOOGLE_CALENDAR_API}/calendars/primary/events/{event_id}", headers=headers)
+            if resp.status_code not in (200, 204, 404):
+                resp.raise_for_status()
+        return {
+            "success": True,
+            "provider": "google",
+            "external_id": event_id,
+            "deleted": True,
+        }
+    except httpx.HTTPStatusError as exc:
+        return {"success": False, "error": _google_scope_error(exc)}
