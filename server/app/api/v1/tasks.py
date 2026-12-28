@@ -292,16 +292,27 @@ async def api_create_task(
 @router.get("/tasks", response_model=List[TaskResponse])
 def api_get_tasks(
     status: Optional[str] = None,
+    search: Optional[str] = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Returns non-deleted tasks for the current user (backward-compatible list endpoint; FR-TSK-01)."""
+    """Returns non-deleted tasks for the current user (backward-compatible list endpoint; FR-TSK-01, FR-LOC-07)."""
+    from app.services import locale_service
+
     q = db.query(Task).filter(Task.user_id == user.id, Task.deleted_at.is_(None))
     if status == "open":
         q = q.filter(Task.status != "completed", Task.status != "deleted")
     elif status in ("completed", "done", "history"):
         q = q.filter(Task.status == "completed")
-    return q.order_by(Task.created_at.desc()).all()
+    rows = q.order_by(Task.created_at.desc()).all()
+    if search and search.strip():
+        rows = [
+            t
+            for t in rows
+            if locale_service.text_matches_normalized_query(t.title, search)
+            or locale_service.text_matches_normalized_query(t.raw_source_text, search)
+        ]
+    return rows
 
 
 @router.get("/tasks/paged")

@@ -113,6 +113,30 @@
   color: #7A6E5F;
 }
 
+.onb-choice-coverage {
+  font-family: "Carlito", "Inter", system-ui, sans-serif;
+  font-size: 10px;
+  color: #8E7F6B;
+  text-align: center;
+  margin-top: 2px;
+}
+
+.onb-voice-btn {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1.5px solid #C97B32;
+  background: #FFF6EB;
+  color: #2A2521;
+  font-family: "Carlito", "Inter", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.onb-voice-btn:hover {
+  background: #FDE9D2;
+}
+
 .onb-coverage-note {
   margin: 16px 0 0;
   font-family: "Carlito", "Inter", system-ui, sans-serif;

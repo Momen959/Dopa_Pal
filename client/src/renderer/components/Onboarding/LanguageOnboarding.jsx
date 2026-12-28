@@ -1,38 +1,78 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 import { useLanguage, detectSystemLanguage } from '../../contexts/LanguageContext';
 import { useTheme } from '../../contexts/ThemeContext';
-import { LANGUAGE_OPTIONS, translations } from '../../locales';
+import {
+  LOCALE_META,
+  ORB_SPOKEN_LANGUAGES,
+  SURFACE_LABELS,
+  matchSpokenLanguage,
+  orderLanguagesForPicker,
+} from '../../i18n/localeCatalog';
 import './LanguageOnboarding.css';
 
 /**
- * FR-ONB-16..17 + owner decision (26 Dec 2026):
- * - All 11 implemented locales in a two-column grid (no search field).
- * - Ordered: detected system locale first, then Arabic (ar), then English (en),
- *   then the remaining languages alphabetically by English name.
- * - Each option shows its native script with the English name underneath.
- * - Honest disclosure: Bubble, Orb panel, Audio Lab & spoken lines still fall back
- *   to English until per-surface locale dictionaries land (FR-LOC-09).
+ * FR-ONB-16..18 / FR-LOC-10..11 / AC-ACC-08, AC-ACC-10, AC-ACC-11:
+ * - First frame renders in the detected system locale (no flash/flip).
+ * - All 11 supported languages in exact order: detected system locale -> Arabic -> English -> alphabetical.
+ * - Each language shown in its own script with English name underneath; two columns, no search field,
+ *   nothing marked as default.
+ * - Honest per-language surface coverage badges naming uncovered surfaces (`bubble_lines`, `orb_panel`,
+ *   `audio_lab`, `server_spoken_lines`) and stating Orb spoken languages (`ar`, `en`).
+ * - Operable by tap AND by voice (saying the language's name in that language).
  */
-export default function LanguageOnboarding({ onComplete }) {
+export default function LanguageOnboarding({ onComplete, detectedLocaleOverride }) {
   const { changeLanguage } = useLanguage();
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
+  const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState('');
 
-  const orderedLanguages = useMemo(() => {
-    const supported = LANGUAGE_OPTIONS.filter(opt => Boolean(translations[opt.code]));
-    const sysCode = detectSystemLanguage();
-    const priority = [sysCode, 'ar', 'en'].filter((code, idx, arr) => arr.indexOf(code) === idx);
-    const byCode = new Map(supported.map(o => [o.code, o]));
-    const first = priority.map(code => byCode.get(code)).filter(Boolean);
-    const rest = supported
-      .filter(o => !priority.includes(o.code))
-      .sort((a, b) => a.label.localeCompare(b.label));
-    return [...first, ...rest];
-  }, []);
+  const detectedLocale = detectedLocaleOverride || detectSystemLanguage();
+  const orderedLanguages = useMemo(
+    () => orderLanguagesForPicker(detectedLocale),
+    [detectedLocale]
+  );
+
+  const detectedPrompt = LOCALE_META[detectedLocale]?.questionPrompt || 'Which language should I speak?';
 
   const pickLanguage = async (code) => {
     await changeLanguage(code);
     if (typeof onComplete === 'function') onComplete(code);
+  };
+
+  const listenForLanguageByVoice = () => {
+    const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!SpeechRec) {
+      setVoiceNote('Voice recognition is unavailable in this browser window — tap any language below.');
+      return;
+    }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = LOCALE_META[detectedLocale]?.bcp47 || 'en-US';
+      rec.interimResults = false;
+      rec.maxAlternatives = 3;
+      setListening(true);
+      setVoiceNote('Listening… say a language name (e.g. العربية, English, Français)');
+      rec.onresult = (evt) => {
+        setListening(false);
+        const transcript = evt.results?.[0]?.[0]?.transcript || '';
+        const matched = matchSpokenLanguage(transcript);
+        if (matched) {
+          setVoiceNote(`Heard "${transcript}" → ${matched.toUpperCase()}`);
+          pickLanguage(matched);
+        } else {
+          setVoiceNote(`Heard "${transcript}" — tap one of the languages below or try again.`);
+        }
+      };
+      rec.onerror = () => {
+        setListening(false);
+        setVoiceNote('Could not hear clearly — tap a language below or try again.');
+      };
+      rec.onend = () => setListening(false);
+      rec.start();
+    } catch {
+      setListening(false);
+    }
   };
 
   return (
@@ -40,26 +80,38 @@ export default function LanguageOnboarding({ onComplete }) {
       <div className="onb-sheet">
         <div className="onb-orb-wrap">
           <DopaPalOrb
-            state="idle"
+            state={listening ? 'listening' : 'idle'}
             material={orbMaterial}
             paletteId={orbPalette}
-            size={170}
+            size={150}
             reducedMotion={reducedMotion}
           />
         </div>
 
         <div className="onb-prompt">
-          <h2 className="onb-title" dir="ltr">Which language should I speak?</h2>
-          <h2 className="onb-title onb-title--ar" dir="rtl">أحكيلك بأي لغة؟</h2>
+          <h2 className="onb-title" dir={detectedLocale === 'ar' || detectedLocale === 'fa' || detectedLocale === 'ur' ? 'rtl' : 'ltr'}>
+            {detectedPrompt}
+          </h2>
+          {detectedLocale !== 'ar' && (
+            <p className="onb-title onb-title--ar" dir="rtl" style={{ fontSize: '1.05rem', marginTop: 4 }}>
+              تحب أكلمك بأي لغة؟
+            </p>
+          )}
         </div>
 
-        <p className="onb-sub">
-          <span dir="ltr">Settings &amp; dashboard translate immediately.</span>
-          <span className="onb-dot">·</span>
-          <span dir="rtl">الإعدادات والداشبورد بيتغيروا فوراً.</span>
-        </p>
+        <div style={{ display: 'flex', justifyContent: 'center', margin: '10px 0 12px' }}>
+          <button
+            type="button"
+            className="onb-voice-btn"
+            onClick={listenForLanguageByVoice}
+            disabled={listening}
+          >
+            {listening ? 'Listening…' : 'Speak language name'}
+          </button>
+        </div>
+        {voiceNote && <p className="onb-coverage-note" style={{ marginBottom: 10 }}>{voiceNote}</p>}
 
-        {/* Two-column grid, no search field: system locale -> Arabic -> English -> alphabetical */}
+        {/* Two-column grid, no search field, nothing marked as default (FR-ONB-16, FR-ONB-18) */}
         <div className="onb-choices">
           {orderedLanguages.map(option => (
             <button
@@ -71,12 +123,17 @@ export default function LanguageOnboarding({ onComplete }) {
             >
               <span className="onb-choice-label">{option.native}</span>
               <span className="onb-choice-meta" dir="ltr">{option.label}</span>
+              <span className="onb-choice-coverage" dir="ltr">
+                {option.isComplete
+                  ? 'All shipped surfaces covered'
+                  : `English fallback on: ${option.uncoveredSurfaces.map(s => SURFACE_LABELS[s]?.en || s).join(', ')}`}
+              </span>
             </button>
           ))}
         </div>
 
         <p className="onb-coverage-note" dir="ltr">
-          Note: The floating bubble, Focus Orb panel, Audio Lab, and spoken replies currently fall back to English while full locale dictionaries are pending.
+          Focus Orb voice &amp; speech capture currently support: <strong>{ORB_SPOKEN_LANGUAGES.map(c => c.toUpperCase()).join(', ')}</strong> (Arabic &amp; English). Only languages covering every shipped surface are marked complete (FR-LOC-11).
         </p>
       </div>
     </div>

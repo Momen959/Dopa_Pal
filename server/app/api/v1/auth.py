@@ -17,7 +17,7 @@ from app.api.deps import get_current_session, get_current_user
 from app.core.database import get_db
 from app.models.auth import AccountCredential, AccountSession
 from app.models.user import User
-from app.services import auth_service
+from app.services import auth_service, locale_service
 
 router = APIRouter(prefix="/auth", tags=["Accounts & Sessions"])
 
@@ -28,7 +28,8 @@ class RegisterRequest(BaseModel):
     email: str = Field(..., min_length=3, max_length=255)
     password: str = Field(..., min_length=auth_service.MIN_PASSWORD_LENGTH, max_length=auth_service.MAX_PASSWORD_LENGTH)
     name: str = Field(..., min_length=1, max_length=255)
-    language: str = Field(default="en", max_length=10)
+    language: Optional[str] = Field(default=None, max_length=16)
+    detected_locale: Optional[str] = Field(default=None, max_length=32)
     wake_time_pref: Optional[str] = None
     session_label: Optional[str] = Field(default="desktop", max_length=120)
 
@@ -86,16 +87,24 @@ def api_migration_status(db: Session = Depends(get_db)):
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-def api_register(payload: RegisterRequest, db: Session = Depends(get_db)):
-    """Create a real email+password account (Argon2id) and issue an expiring session token."""
+def api_register(
+    payload: RegisterRequest,
+    accept_language: Optional[str] = Header(default=None, alias="Accept-Language"),
+    db: Session = Depends(get_db),
+):
+    """Create a real email+password account (Argon2id) and agree on system locale before onboarding (FR-LOC-10)."""
     wake = _parse_wake_time(payload.wake_time_pref)
+    agreed_detected = locale_service.detect_locale_from_accept_language(
+        accept_language, explicit_locale=payload.detected_locale or payload.language
+    )
     try:
         user, sess, raw_token = auth_service.register_account(
             db,
             email=payload.email,
             password=payload.password,
             name=payload.name,
-            language=payload.language,
+            language=payload.language or agreed_detected,
+            detected_locale=agreed_detected,
             wake_time_pref=wake,
             session_label=payload.session_label,
         )

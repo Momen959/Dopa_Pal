@@ -25,10 +25,12 @@ from app.models.settings import AccountSetting, AccountAppearance
 from app.models.work import SpreadProposal, TaskMoveRecord, PropagationJob, PPLedgerEntry
 from app.models.auth import AccountCredential, AccountSession
 from app.models.storage import StorageMoveJournal
+from app.models.onboarding import OnboardingSession, OnboardingAnswer
 
 # Import routers
 from app.api.v1.auth import router as auth_router
 from app.api.v1.storage import router as storage_router
+from app.api.v1.onboarding import router as onboarding_router
 from app.api.v1.tasks import router as tasks_router
 from app.api.v1.state import router as state_router
 from app.api.v1.users import router as users_router
@@ -334,6 +336,7 @@ if os.getenv("ENFORCE_TLS", "").strip().lower() in {"1", "true", "yes"}:
 # Include API Routers (auth_router & storage_router first; orb_router before tasks_router so /ws/orb matches before /ws/{user_id})
 app.include_router(auth_router, prefix=settings.API_V1_STR)
 app.include_router(storage_router, prefix=settings.API_V1_STR)
+app.include_router(onboarding_router, prefix=settings.API_V1_STR)
 app.include_router(orb_router, prefix=settings.API_V1_STR)
 app.include_router(tasks_router, prefix=settings.API_V1_STR)
 app.include_router(state_router, prefix=settings.API_V1_STR)

@@ -709,6 +709,16 @@ def get_checkup_prompt(db: Session, account_id: int, user: User, day: Optional[d
         .order_by(DayResizeProposal.created_at.desc())
         .first()
     )
+    from app.services import conversation_engine
+    engine_qs = [
+        conversation_engine.render_question_payload(
+            q,
+            language=user.language,
+            spoken_language=user.spoken_language,
+            answers_so_far={},
+        )
+        for q in conversation_engine.question_registry.get_for_depth("checkup")
+    ]
     return {
         "day": target_day.isoformat(),
         "wake_time": user.wake_time_pref.strftime("%H:%M") if user.wake_time_pref else "07:30",
@@ -716,6 +726,7 @@ def get_checkup_prompt(db: Session, account_id: int, user: User, day: Optional[d
         "already_answered_today": record.checkup_status == "done",
         "question": question,
         "choices": choices,
+        "engine_questions": engine_qs,
         "day_record": serialize_day_record(record),
         "pending_resize_proposal": serialize_resize_proposal(pending_proposal) if pending_proposal else None,
     }
@@ -1079,6 +1090,16 @@ def get_closeout_state(
         {"section": "remaining", "count": len(remaining), "items": remaining},
     ]
 
+    from app.services import conversation_engine
+    engine_qs = [
+        conversation_engine.render_question_payload(
+            q,
+            language=user.language,
+            spoken_language=user.spoken_language,
+            answers_so_far={},
+        )
+        for q in conversation_engine.question_registry.get_for_depth("closeout")
+    ]
     return {
         "day": target_day.isoformat(),
         "should_open": should_open,
@@ -1090,6 +1111,7 @@ def get_closeout_state(
         "completed": completed,
         "remaining": remaining,
         "pp_earned_today": pp_earned,
+        "engine_questions": engine_qs,
         "day_record": serialize_day_record(record),
     }
 

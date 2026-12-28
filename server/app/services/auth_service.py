@@ -593,11 +593,14 @@ def register_account(
     email: str,
     password: str,
     name: str,
-    language: str = "en",
+    language: Optional[str] = None,
+    detected_locale: Optional[str] = None,
     wake_time_pref: Optional[datetime.time] = None,
     session_label: Optional[str] = None,
 ) -> tuple[User, AccountSession, str]:
-    """Create a real email+password account (FR-ACC-01, FR-ACC-14, locked TBD-07)."""
+    """Create a real email+password account (FR-ACC-01, FR-ACC-14, FR-LOC-10, locked TBD-07)."""
+    from app.services import locale_service
+
     norm_email = normalize_email(email)
     pw_hash = hash_password(password, email=norm_email)
     clean_name = (name or "").strip()[:255] or norm_email.split("@")[0]
@@ -606,11 +609,17 @@ def register_account(
     if existing is not None:
         raise AuthConflictError("An account with that email already exists.")
 
+    agreed_detected = locale_service.normalize_locale_code(detected_locale) or locale_service.normalize_locale_code(language) or "en"
+    initial_lang = locale_service.normalize_locale_code(language) or agreed_detected
+
     now = utcnow_naive()
     user = User(
         email=norm_email,
         name=clean_name,
-        language=(language or "en").strip().lower()[:10],
+        language=initial_lang,
+        spoken_language=initial_lang,
+        locale_detected=agreed_detected,
+        onboarding_completed_at=None,
         wake_time_pref=wake_time_pref or datetime.time(7, 30),
         state="active",
         storage_mode="server",
@@ -739,12 +748,21 @@ def get_unclaimed_migrated_account(db: Session) -> Optional[User]:
 
 
 def serialize_account(user: User, cred: Optional[AccountCredential] = None) -> dict[str, Any]:
+    from app.services import locale_service
+
     is_local = user.storage_mode == "device"
+    eff_spoken = user.spoken_language or user.language
     return {
         "account_id": user.id,
         "email": user.email,
         "name": user.name,
         "language": user.language,
+        "spoken_language": eff_spoken,
+        "locale_detected": user.locale_detected or user.language,
+        "direction": locale_service.voice_for_language(user.language)["direction"],
+        "voice": locale_service.voice_for_language(eff_spoken),
+        "onboarding_completed": user.onboarding_completed_at is not None,
+        "onboarding_completed_at": user.onboarding_completed_at.isoformat() if user.onboarding_completed_at else None,
         "wake_time_pref": user.wake_time_pref.isoformat() if user.wake_time_pref else None,
         "state": user.state,
         "storage_mode": user.storage_mode,

@@ -40,6 +40,7 @@ from app.models.interrupt import (
     NotificationPreference,
 )
 from app.models.memory import ChatHistoryMessage, PendingAgentAction, TaskDraft, UserMemory
+from app.models.onboarding import OnboardingAnswer, OnboardingSession
 from app.models.orb import ChecklistItem, DoorAlertLog, OrbDevice
 from app.models.reward import Reward
 from app.models.settings import (
@@ -58,11 +59,9 @@ from app.models.sync import DismissalRecord, SourceLink, SyncQueueItem, SyncRun
 from app.models.task import SubBlock, Task
 from app.models.user import User
 from app.models.work import PPLedgerEntry, PropagationJob, SpreadProposal, TaskMoveRecord
-from app.services import day_service, focus_mode as legacy_focus_mode, interrupt_service
+from app.services import day_service, focus_mode as legacy_focus_mode, interrupt_service, locale_service
 
-ALLOWED_LANGUAGES: tuple[str, ...] = (
-    "en", "ar", "fr", "es", "de", "tr", "fa", "ur", "hi", "ja", "zh",
-)
+ALLOWED_LANGUAGES: tuple[str, ...] = locale_service.SUPPORTED_LANGUAGE_CODES
 DELETE_CONFIRMATION_PHRASE = "DELETE MY ACCOUNT"
 
 
@@ -224,11 +223,16 @@ def get_full_settings(db: Session, user: User) -> dict[str, Any]:
         )
         notif_prefs = interrupt_service.get_notification_preferences(db, user.id)
         tone = get_assistant_tone(db, user.id)
+        eff_spoken = user.spoken_language or user.language
         return {
             "account_id": user.id,
             "name": user.name,
             "email": user.email,
             "language": user.language,
+            "spoken_language": eff_spoken,
+            "direction": locale_service.voice_for_language(user.language)["direction"],
+            "voice": locale_service.voice_for_language(eff_spoken),
+            "formatting": locale_service.locale_formatting_rules(user.language),
             "wake_time_pref": user.wake_time_pref.isoformat() if user.wake_time_pref else None,
             "theme": appearance_dict["theme"],
             "appearance": appearance_dict,
@@ -246,12 +250,17 @@ def get_full_settings(db: Session, user: User) -> dict[str, Any]:
     notif_prefs = interrupt_service.get_notification_preferences(db, user.id)
     focus_row, _released = interrupt_service.get_focus_mode(db, user.id)
     tone = get_assistant_tone(db, user.id)
+    eff_spoken = user.spoken_language or user.language
 
     return {
         "account_id": user.id,
         "name": user.name,
         "email": user.email,
         "language": user.language,
+        "spoken_language": eff_spoken,
+        "direction": locale_service.voice_for_language(user.language)["direction"],
+        "voice": locale_service.voice_for_language(eff_spoken),
+        "formatting": locale_service.locale_formatting_rules(user.language),
         "wake_time_pref": user.wake_time_pref.isoformat() if user.wake_time_pref else None,
         # Top-level theme kept for backward-compatible ThemeContext / `/user/settings` callers
         "theme": appearance.theme_id,
@@ -304,7 +313,16 @@ def update_settings(
             lang = str(updates["language"]).strip().lower()
             if lang not in ALLOWED_LANGUAGES:
                 raise ValueError(f"Unsupported language '{lang}'. Supported: {ALLOWED_LANGUAGES}")
+            prev_lang = user.language
             user.language = lang
+            # FR-ONB-17: follow interface language into voice automatically unless spoken_language was explicitly decoupled
+            if "spoken_language" not in updates and (user.spoken_language is None or user.spoken_language == prev_lang):
+                user.spoken_language = lang
+        if "spoken_language" in updates and updates["spoken_language"] is not None:
+            sl = str(updates["spoken_language"]).strip().lower()
+            if sl not in ALLOWED_LANGUAGES:
+                raise ValueError(f"Unsupported spoken_language '{sl}'. Supported: {ALLOWED_LANGUAGES}")
+            user.spoken_language = sl
         if "wake_time_pref" in updates and updates["wake_time_pref"] is not None:
             raw_wt = str(updates["wake_time_pref"]).strip()
             parts = raw_wt.split(":")
@@ -335,7 +353,17 @@ def update_settings(
         lang = str(updates["language"]).strip().lower()
         if lang not in ALLOWED_LANGUAGES:
             raise ValueError(f"Unsupported language '{lang}'. Supported: {ALLOWED_LANGUAGES}")
+        prev_lang = user.language
         user.language = lang
+        # FR-ONB-17: changing language in Settings updates words, voice, and direction together immediately
+        if "spoken_language" not in updates and (user.spoken_language is None or user.spoken_language == prev_lang):
+            user.spoken_language = lang
+
+    if "spoken_language" in updates and updates["spoken_language"] is not None:
+        sl = str(updates["spoken_language"]).strip().lower()
+        if sl not in ALLOWED_LANGUAGES:
+            raise ValueError(f"Unsupported spoken_language '{sl}'. Supported: {ALLOWED_LANGUAGES}")
+        user.spoken_language = sl
 
     if "wake_time_pref" in updates and updates["wake_time_pref"] is not None:
         raw_wt = str(updates["wake_time_pref"]).strip()
@@ -705,6 +733,8 @@ def delete_account_permanently(
     # Delete account-scoped rows explicitly inside one transaction so both PostgreSQL and SQLite
     # clean every table deterministically regardless of foreign-key pragma settings.
     db.query(StorageMoveJournal).filter(StorageMoveJournal.account_id == aid).delete(synchronize_session=False)
+    db.query(OnboardingAnswer).filter(OnboardingAnswer.account_id == aid).delete(synchronize_session=False)
+    db.query(OnboardingSession).filter(OnboardingSession.account_id == aid).delete(synchronize_session=False)
     db.query(AccountSession).filter(AccountSession.account_id == aid).delete(synchronize_session=False)
     db.query(AccountCredential).filter(AccountCredential.account_id == aid).delete(synchronize_session=False)
     db.query(AccountSetting).filter(AccountSetting.account_id == aid).delete(synchronize_session=False)

@@ -91,15 +91,17 @@ export const api = {
     const response = await apiClient.get('/auth/migration-status');
     return response.data;
   },
-  authRegister: async ({ email, password, name, language = 'en', wakeTimePref = null, sessionLabel = 'desktop' }) => {
-    const response = await apiClient.post('/auth/register', {
+  authRegister: async ({ email, password, name, language = null, detectedLocale = null, wakeTimePref = null, sessionLabel = 'desktop' }) => {
+    const body = {
       email,
       password,
       name,
-      language,
       wake_time_pref: wakeTimePref,
       session_label: sessionLabel,
-    });
+    };
+    if (language) body.language = language;
+    if (detectedLocale) body.detected_locale = detectedLocale;
+    const response = await apiClient.post('/auth/register', body);
     if (response.data?.access_token) {
       setAuthToken(response.data.access_token, response.data.account || null);
     }
@@ -784,6 +786,57 @@ export const api = {
       item_id: itemId,
       metadata,
     });
+    return response.data;
+  },
+
+  // Flow 7b Part 2: Onboarding, Shared Conversation Engine, Profile & Locales (FR-ONB-01..18, FR-LOC-01..11)
+  detectLocale: async (explicit = null) => {
+    const response = await apiClient.get('/locales/detect', { params: explicit ? { explicit } : undefined });
+    return response.data;
+  },
+  getLocaleCatalog: async (detected = null) => {
+    const response = await apiClient.get('/locales/catalog', { params: detected ? { detected } : undefined });
+    return response.data;
+  },
+  logMissingTranslationKey: async (language, key, surface = 'client') => {
+    const response = await apiClient.post('/locales/missing-key', { language, key, surface });
+    return response.data;
+  },
+  startOrResumeConversation: async ({ depth = 'onboarding', input_mode = 'voice', detected_locale = null, force_new = false } = {}) => {
+    const response = await apiClient.post('/onboarding/sessions', {
+      depth,
+      input_mode,
+      detected_locale,
+      force_new,
+    });
+    return response.data;
+  },
+  submitConversationStep: async (sessionId, payload) => {
+    const response = await apiClient.post(`/onboarding/sessions/${sessionId}/step`, payload);
+    return response.data;
+  },
+  localOnboardingStep: async (payload) => {
+    const response = await apiClient.post('/local-compute/onboarding/step', payload);
+    return response.data;
+  },
+  localOnboardingSpeak: async ({ text, language = null }) => {
+    const response = await apiClient.post('/local-compute/onboarding/speak', { text, language });
+    return response.data;
+  },
+  markOnboardingComplete: async ({ language = null, spoken_language = null } = {}) => {
+    const response = await apiClient.post('/onboarding/mark-complete', { language, spoken_language });
+    return response.data;
+  },
+  getProfile: async () => {
+    const response = await apiClient.get('/profile');
+    return response.data;
+  },
+  editProfileField: async (facet, value) => {
+    const response = await apiClient.patch(`/profile/${encodeURIComponent(facet)}`, { value });
+    return response.data;
+  },
+  exportProfile: async () => {
+    const response = await apiClient.get('/profile/export');
     return response.data;
   },
 

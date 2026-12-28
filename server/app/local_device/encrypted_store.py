@@ -107,7 +107,11 @@ def decrypt_sqlite_bytes(blob: bytes, key: bytes, account_id: int) -> bytes:
 
 
 def _create_person_data_tables(conn: sqlite3.Connection) -> None:
-    """Create the exact 29 person-data tables inside an in-memory SQLite connection (no server-only tables)."""
+    """Create the exact 31 person-data tables inside an in-memory SQLite connection (no server-only tables)."""
+    # Ensure server-only parent table metadata (`users`, `integration_tokens`, `orb_devices`) is registered
+    # on `Base.metadata` so SQLAlchemy FK reflection succeeds even in standalone scripts.
+    from app.models import integration as _m_int, orb as _m_orb, user as _m_user  # noqa: F401
+
     engine = create_engine("sqlite://", creator=lambda: conn, poolclass=StaticPool)
     # Build ONLY person-data tables; keep foreign_keys=OFF inside isolated local store because
     # server-only parent rows (`users`, `integration_tokens`) live on the server, not in the device DB.

@@ -29,6 +29,7 @@ from app.models.interrupt import (
     NotificationPreference,
 )
 from app.models.memory import ChatHistoryMessage, PendingAgentAction, TaskDraft, UserMemory
+from app.models.onboarding import OnboardingAnswer, OnboardingSession
 from app.models.orb import ChecklistItem, DoorAlertLog
 from app.models.reward import Reward
 from app.models.settings import AccountAppearance, AccountSetting
@@ -85,6 +86,8 @@ PERSON_DATA_TABLE_SPECS: tuple[TableSpec, ...] = (
     ),
     TableSpec("day_records", DayRecord, "account_id", ("account_id", "day")),
     TableSpec("profile_fields", ProfileField, "account_id", ("account_id", "facet")),
+    TableSpec("onboarding_sessions", OnboardingSession, "account_id", ("session_id",)),
+    TableSpec("onboarding_answers", OnboardingAnswer, "account_id", ("session_id", "question_id")),
     TableSpec(
         "energy_calibration_logs",
         EnergyCalibrationLog,

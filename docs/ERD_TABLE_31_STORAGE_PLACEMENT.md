@@ -25,13 +25,13 @@ Every table falls into **exactly one** of two placement classes:
 2. **Person-data tables (`Server = yes` in server mode, `Device = yes` / `Server = no` in local mode):**
    - Every table carrying the person's own tasks, blocks, drafts, day records, energy history, profile, onboarding answers, interrupts, sync queue, source links, assistant conversations/proposals, progression ledger, vault responses, saved mixes, settings, appearance, calendar reads/writes, focus sessions, subtasks/recurrence, habits/routines, tags/notes/views/reminders, imports, offline writes, locale, and desktop surface preferences.
    - **Exact count in ERD v1.4 (62-table schema): 43 person-data tables** (`19 + 43 = 62`, zero contradictions between matrix, "Why" cells, and summary).
-   - **Exact count in currently shipped schema (36 tables in `dopapal_db` at Alembic `0010`):** **7 server-only tables** + **29 person-data tables** (`7 + 29 = 36`).
+   - **Exact count in currently shipped schema (38 tables in `dopapal_db` at Alembic `0011`):** **7 server-only tables** + **31 person-data tables** (`7 + 31 = 38`).
 
 ---
 
 ## Corrected ERD v1.4 Table 31 (All 62 Conceptual Tables)
 
-| # | ERD Table | Server Mode | Local Mode (Device Encrypted DB) | Live Schema Table (`0010`) | Why |
+| # | ERD Table | Server Mode | Local Mode (Device Encrypted DB) | Live Schema Table (`0011`) | Why |
 |---|---|---|---|---|---|
 | 1 | `account` | Server | Server (stays on server) | `users` | Account identity & auth root; server needs it to authenticate in both modes (`FR-ACC-07`). |
 | 2 | `credential` | Server | Server (stays on server) | `account_credentials` | Argon2id password hash / Google link checked by the server in both modes (`FR-ACC-14`). |
@@ -54,8 +54,8 @@ Every table falls into **exactly one** of two placement classes:
 | 19 | `storage_move_journal` *(impl)* | Server | Server (stays on server) | `storage_move_journals` | Durable copy->verify->flip->purge journal for crash recovery (extends `FR-ACC-08`). |
 | 20 | `profile` | Server | **Device only** | `users` profile facets / `profile_fields` | Person's own data: server in server mode, encrypted device DB in local mode (`FR-ACC-07`). |
 | 21 | `profile_field` | Server | **Device only** | `profile_fields` | Person's own data: server in server mode, encrypted device DB in local mode. |
-| 22 | `onboarding_session` | Server | **Device only** | *(Flow 7b Part 2)* | Person's own data: server in server mode, encrypted device DB in local mode. |
-| 23 | `onboarding_answer` | Server | **Device only** | *(Flow 7b Part 2)* | Person's own data: server in server mode, encrypted device DB in local mode. |
+| 22 | `onboarding_session` | Server | **Device only** | `onboarding_sessions` | Person's own data: server in server mode, encrypted device DB in local mode. |
+| 23 | `onboarding_answer` | Server | **Device only** | `onboarding_answers` | Person's own data: server in server mode, encrypted device DB in local mode. |
 | 24 | `task` | Server | **Device only** | `tasks` | Person's own data: server in server mode, encrypted device DB in local mode (`AC-ACC-04`). |
 | 25 | `block` | Server | **Device only** | `sub_blocks` | Person's own data: server in server mode, encrypted device DB in local mode (`AC-ACC-04`). |
 | 26 | `task_draft` *(Flow 1)* | Server | **Device only** | `task_drafts` | Person's own capture drafts: server in server mode, encrypted device DB in local mode. |
@@ -84,4 +84,4 @@ Every table falls into **exactly one** of two placement classes:
 | 49–62 | `task_step`, `recurrence_rule`, `habit`, `habit_checkin`, `routine`, `routine_step`, `routine_run`, `tag`, `task_tag`, `task_note`, `saved_view`, `reminder`, `import_job` *(corrected from `no`)*, `offline_write`, `locale_profile`, `device_surface`, plus live `checklist_items` & `door_alert_logs` | Server | **Device only** | `checklist_items`, `door_alert_logs` *(others in Parity)* | Person's own data: server in server mode, encrypted device DB in local mode. |
 
 ### Corrected Closing Summary (Replacing ERD v1.4 p. 49)
-In local mode, the server keeps **only** the server-only authentication, pairing, OAuth-token, dismissal, shared-reference, and move-journal tables (7 tables in the currently shipped `0010` schema; 19 tables in the full 62-table v1.4 schema) and **zero** rows of the person's own data (`tasks`, `sub_blocks`, `task_drafts`, `day_records`, `profile_fields`, `assistant_proposals`, `sync_queue_items`, `interrupt_events`, `pp_ledger_entries`, etc.). Every person-data table is written exclusively to the device database encrypted at rest (AES-256-GCM) with a 256-bit key held only in the OS platform keystore — never sent to or held by the server.
+In local mode, the server keeps **only** the server-only authentication, pairing, OAuth-token, dismissal, shared-reference, and move-journal tables (7 tables in the currently shipped `0011` schema; 19 tables in the full 62-table v1.4 schema) and **zero** rows of the person's own data (`tasks`, `sub_blocks`, `task_drafts`, `day_records`, `profile_fields`, `onboarding_sessions`, `onboarding_answers`, `assistant_proposals`, `sync_queue_items`, `interrupt_events`, `pp_ledger_entries`, etc.). Every person-data table is written exclusively to the device database encrypted at rest (AES-256-GCM) with a 256-bit key held only in the OS platform keystore — never sent to or held by the server.

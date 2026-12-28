@@ -28,7 +28,7 @@ ALLOWED_MATERIALS = ("gummy", "jelly", "putty")
 ALLOWED_PALETTES = ("amber", "plum", "sage", "rose")
 ALLOWED_TEXT_SIZES = ("compact", "standard", "large", "xlarge")
 ALLOWED_THEMES = ("paper-v12", "default", "calmed-light", "ocean", "sunset", "cyber", "gold")
-ALLOWED_ASSISTANT_TONES = ("warm", "concise", "direct")
+ALLOWED_ASSISTANT_TONES = ("warm", "concise", "direct", "gentle")
 ALLOWED_STORAGE_MODES = ("server", "local_export")
 
 

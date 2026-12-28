@@ -26,7 +26,7 @@ from app.models.work import (
     SpreadProposal,
     TaskMoveRecord,
 )
-from app.services import day_service, google_service, jira_service, notion_service
+from app.services import day_service, google_service, jira_service, locale_service, notion_service
 from app.services.ai.chunking import ChunkingEngine
 
 logger = logging.getLogger(__name__)
@@ -276,9 +276,7 @@ def list_tasks_paged(
     elif norm_status != "all":
         q = q.filter(Task.status == norm_status)
 
-    if search and search.strip():
-        pat = f"%{search.strip()}%"
-        q = q.filter(Task.title.ilike(pat))
+    has_search = bool(search and search.strip())
     if provider and provider.strip():
         prov = _normalize_provider(provider)
         if prov:
@@ -297,15 +295,29 @@ def list_tasks_paged(
     if interest_tag and interest_tag.strip():
         q = q.filter(Task.interest_tag == interest_tag.strip())
 
-    total = q.count()
-    total_pages = max(1, math.ceil(total / safe_size)) if total > 0 else 1
-
     if norm_status in ("completed", "done", "history"):
         q = q.order_by(Task.completed_at.desc().nullslast(), Task.id.desc())
     else:
         q = q.order_by(Task.deadline.asc().nullslast(), Task.created_at.desc(), Task.id.desc())
 
-    rows = q.offset((safe_page - 1) * safe_size).limit(safe_size).all()
+    if has_search:
+        # FR-LOC-07 / AC-PAR-09: Arabic-normalized search across SQLite & PostgreSQL
+        # (alef أ/إ/آ/ٱ -> ا, yeh ى -> ي, teh marbuta ة -> ه, stripping tashkeel/tatweel)
+        all_candidates = q.all()
+        matched = [
+            t
+            for t in all_candidates
+            if locale_service.text_matches_normalized_query(t.title, search)
+            or locale_service.text_matches_normalized_query(t.raw_source_text, search)
+        ]
+        total = len(matched)
+        total_pages = max(1, math.ceil(total / safe_size)) if total > 0 else 1
+        start = (safe_page - 1) * safe_size
+        rows = matched[start : start + safe_size]
+    else:
+        total = q.count()
+        total_pages = max(1, math.ceil(total / safe_size)) if total > 0 else 1
+        rows = q.offset((safe_page - 1) * safe_size).limit(safe_size).all()
     task_ids = [t.id for t in rows]
 
     # Batch fetch links, propagation jobs, and PP awards for the page (zero N+1!)

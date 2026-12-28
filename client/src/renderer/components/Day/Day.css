@@ -1,5 +1,14 @@
 /* UI/UX Design v1.4 — Flow 2: Today (Figure 12), Check-up (Figure 14), Close-out (Table 16) */
 
+/* FR-LOC-03 / AC-PAR-09: preserve word order of mixed-direction user titles & notes inside mirrored RTL layouts */
+.dp-bidi-auto,
+.dp-task-title,
+.dp-day-task-title,
+.dp-block-title,
+.dp-draft-title {
+  unicode-bidi: plaintext;
+}
+
 .dp-day-root {
   display: flex;
   flex-direction: column;

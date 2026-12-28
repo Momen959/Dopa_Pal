@@ -44,6 +44,7 @@ class SettingsUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     language: Optional[str] = None
+    spoken_language: Optional[str] = None
     name: Optional[str] = None
     wake_time_pref: Optional[str] = None
     theme: Optional[str] = None
@@ -53,7 +54,7 @@ class SettingsUpdateRequest(BaseModel):
     reduce_motion: Optional[bool] = None
     orb_material_override: Optional[str] = None
     orb_palette_override: Optional[str] = None
-    assistant_tone: Optional[Literal["warm", "concise", "direct"]] = None
+    assistant_tone: Optional[Literal["warm", "concise", "direct", "gentle"]] = None
     notifications: Optional[NotificationPrefsPatch] = None
     focus_mode: Optional[FocusModePatch] = None
 

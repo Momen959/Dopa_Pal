@@ -2,8 +2,10 @@ import React, { useState, useEffect, useCallback } from 'react';
 import './Auth.css';
 import api, { getAuthToken, clearAuthToken } from '../../services/api';
 import { useTheme } from '../../contexts/ThemeContext';
+import { detectSystemLanguage } from '../../contexts/LanguageContext';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 import StorageChoiceScreen from '../Storage/StorageChoiceScreen';
+import OnboardingFlow from '../Onboarding/OnboardingFlow';
 
 /**
  * Flow 7a — Warm-paper Email + Password Authentication Gate
@@ -115,6 +117,7 @@ export default function AuthGate({ children }) {
           email: email.trim(),
           password,
           name: name.trim() || email.split('@')[0],
+          detectedLocale: detectSystemLanguage(),
         });
       } else {
         authRes = await api.authClaimMigrated({
@@ -166,6 +169,22 @@ export default function AuthGate({ children }) {
               ...(prev || {}),
               storage_mode: overview?.storage_mode || 'server',
               storage_mode_chosen: true,
+            }));
+          }}
+        />
+      );
+    }
+
+    // FR-ACC-03 / FR-ONB-01..18: voice-first onboarding conversation (language asked first!)
+    if (accountInfo && accountInfo.onboarding_completed === false) {
+      return (
+        <OnboardingFlow
+          account={accountInfo}
+          onComplete={({ language } = {}) => {
+            setAccountInfo((prev) => ({
+              ...(prev || {}),
+              language: language || prev?.language,
+              onboarding_completed: true,
             }));
           }}
         />

@@ -261,6 +261,8 @@ async def synthesize_speech_wav(
         engine_used = "cue_fallback"
 
     clip_id = store_audio_clip(wav_bytes, account_id=account_id, device_id=device_id)
+    from app.services import locale_service
+    vmeta = locale_service.voice_for_language(language)
     return {
         "clip_id": clip_id,
         "audio_url": f"/orb/audio/{clip_id}",
@@ -270,4 +272,8 @@ async def synthesize_speech_wav(
         "sample_width": ORB_AUDIO_SAMPLE_WIDTH,
         "engine": engine_used,
         "spoken_text": spoken,
+        "language": vmeta["language"],
+        "bcp47": vmeta["bcp47"],
+        "tts_voice": vmeta["tts_voice"],
+        "direction": vmeta["direction"],
     }

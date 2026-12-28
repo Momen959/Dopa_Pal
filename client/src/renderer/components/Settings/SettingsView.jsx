@@ -1,9 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import './Settings.css';
 import api from '../../services/api';
-import { useLanguage } from '../../contexts/LanguageContext';
+import { useLanguage, detectSystemLanguage } from '../../contexts/LanguageContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { LANGUAGE_OPTIONS } from '../../locales';
+import {
+  ORB_SPOKEN_LANGUAGES,
+  SURFACE_LABELS,
+  orderLanguagesForPicker,
+} from '../../i18n/localeCatalog';
 import { THEMES, ORB_MATERIALS, ORB_PALETTES, TEXT_SIZES } from '../../themes';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 
@@ -11,6 +16,7 @@ const TONE_OPTIONS = [
   { id: 'warm', title: 'Warm', desc: 'Gentle, steady support with calm wording.' },
   { id: 'concise', title: 'Concise', desc: 'Short, low-friction sentences without fluff.' },
   { id: 'direct', title: 'Direct', desc: 'Clear, matter-of-fact prompts and next steps.' },
+  { id: 'gentle', title: 'Calm & Gentle', desc: 'Soft, low-pressure wording without rush.' },
 ];
 
 const INTERRUPT_CLASSES = [
@@ -67,7 +73,9 @@ export default function SettingsView({
   onAccountNameUpdated,
   onAccountDeleted,
 }) {
-  const { lang, changeLanguage } = useLanguage();
+  const { lang, spokenLang, changeLanguage, changeSpokenLanguage } = useLanguage();
+  const [profileData, setProfileData] = useState(null);
+  const [profileExportBusy, setProfileExportBusy] = useState(false);
   const {
     theme,
     changeTheme,
@@ -609,7 +617,7 @@ export default function SettingsView({
 
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Language</h2>
+                  <h2 className="dp-set-card-title">Language &amp; Voice</h2>
                   {onOpenLanguageChooser && (
                     <button type="button" className="dp-set-btn" onClick={onOpenLanguageChooser}>
                       Open language chooser
@@ -617,21 +625,106 @@ export default function SettingsView({
                   )}
                 </div>
                 <p className="dp-set-help">
-                  Applies to words, layout direction (RTL/LTR), and server preference immediately. Surfaces without a translation fall back to English cleanly.
+                  Changing language updates words, spoken voice, and layout direction (RTL/LTR) immediately without a restart (FR-ONB-17). Focus Orb voice &amp; speech capture support: <strong>{ORB_SPOKEN_LANGUAGES.map(c => c.toUpperCase()).join(', ')}</strong> (Arabic &amp; English). Only languages covering every shipped surface are marked complete (FR-LOC-11).
                 </p>
-                <div className="dp-set-choices">
-                  {LANGUAGE_OPTIONS.map(option => (
+                <div className="dp-set-choices" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+                  {orderLanguagesForPicker(detectSystemLanguage()).map(option => (
                     <button
                       key={option.code}
                       type="button"
                       className={`dp-set-choice${lang === option.code ? ' active' : ''}`}
+                      dir={option.dir}
                       onClick={() => handleLanguagePick(option.code)}
                     >
                       <span className="dp-set-choice-title">{option.native}</span>
-                      <span className="dp-set-choice-sub">{option.label}</span>
+                      <span className="dp-set-choice-sub" dir="ltr">{option.label}</span>
+                      <span className="dp-set-choice-sub" dir="ltr" style={{ fontSize: '0.72rem', opacity: 0.72 }}>
+                        {option.isComplete
+                          ? 'Complete'
+                          : `English on: ${option.uncoveredSurfaces.map(s => SURFACE_LABELS[s]?.en || s).join(', ')}`}
+                      </span>
                     </button>
                   ))}
                 </div>
+
+                <div style={{ marginTop: 14 }}>
+                  <div className="dp-set-label" style={{ marginBottom: 6 }}>Spoken / Voice Language (FR-LOC-04)</div>
+                  <div className="dp-set-pills">
+                    {ORB_SPOKEN_LANGUAGES.map(code => {
+                      const opt = LANGUAGE_OPTIONS.find(o => o.code === code);
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          className={`dp-set-pill${spokenLang === code ? ' active' : ''}`}
+                          onClick={async () => {
+                            await changeSpokenLanguage(code);
+                            flashStatus(`Spoken language set to ${opt?.label || code}.`);
+                          }}
+                        >
+                          {opt ? `${opt.native} (${opt.label})` : code.toUpperCase()}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* FR-ONB-06, 09, 10: Visible & exportable profile with field sources & 7-day provisional badges */}
+              <div className="dp-set-card">
+                <div className="dp-set-card-head">
+                  <h2 className="dp-set-card-title">Your Profile</h2>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="dp-set-btn"
+                      onClick={async () => {
+                        try {
+                          const p = await api.getProfile();
+                          setProfileData(p);
+                        } catch {
+                          flashStatus('Could not load profile.', true);
+                        }
+                      }}
+                    >
+                      {profileData ? 'Refresh profile' : 'View profile fields'}
+                    </button>
+                    <button
+                      type="button"
+                      className="dp-set-btn"
+                      disabled={profileExportBusy}
+                      onClick={async () => {
+                        setProfileExportBusy(true);
+                        try {
+                          const exp = await api.exportProfile();
+                          downloadJsonFile(exp, `dopapal-profile-${new Date().toISOString().slice(0, 10)}.json`);
+                          flashStatus(`Exported profile (${exp.format_version}).`);
+                        } catch {
+                          flashStatus('Could not export profile.', true);
+                        } finally {
+                          setProfileExportBusy(false);
+                        }
+                      }}
+                    >
+                      {profileExportBusy ? 'Exporting…' : 'Export profile JSON'}
+                    </button>
+                  </div>
+                </div>
+                <p className="dp-set-help">
+                  Records only what you stated or what DopaPal observed — never inferred diagnoses or traits (FR-ONB-09). Initial ranking weights and energy baseline stay provisional for 7 days (FR-ONB-05).
+                </p>
+                {profileData?.fields?.length > 0 && (
+                  <ul className="dp-set-list">
+                    {profileData.fields.map(f => (
+                      <li key={f.facet}>
+                        <strong>{f.facet.replace(/_/g, ' ')}:</strong>{' '}
+                        <code>{typeof f.value === 'object' ? JSON.stringify(f.value) : String(f.value)}</code>{' '}
+                        <span className="dp-set-badge" style={{ marginInlineStart: 6 }}>source: {f.source}</span>
+                        {f.provisional && <span className="dp-set-badge dp-set-badge--warn" style={{ marginInlineStart: 6 }}>provisional (7d)</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </>
           )}
