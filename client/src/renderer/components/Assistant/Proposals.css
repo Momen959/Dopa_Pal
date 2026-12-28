@@ -1,0 +1,414 @@
+/* Flow 5: Assistant Pending Proposals & ProposalCard — UI/UX Design v1.4 warm uncoated paper */
+
+.dp-prop-root {
+  background: var(--paper-bg, #F7F1E4);
+  color: var(--ink-primary, #2A2521);
+  min-height: 100%;
+  padding: 28px 34px 44px;
+  font-family: var(--font-ui, 'Plus Jakarta Sans', system-ui, sans-serif);
+}
+
+.dp-prop-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--paper-hairline, #E3D7C3);
+}
+
+.dp-prop-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-muted, #6B6258);
+  margin-bottom: 6px;
+}
+
+.dp-prop-title {
+  margin: 0;
+  font-family: var(--font-serif, 'Newsreader', Georgia, serif);
+  font-size: 27px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--ink-primary, #2A2521);
+}
+
+.dp-prop-sub {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: var(--ink-muted, #6B6258);
+}
+
+.dp-prop-header-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.dp-prop-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+/* ProposalCard (shared between Assistant conversation and Pending Proposals screen) */
+.dp-prop-card {
+  background: var(--paper-card, #FFFCF4);
+  border: 1px solid var(--paper-hairline, #E3D7C3);
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--ink-primary, #2A2521);
+}
+
+.dp-prop-card--expired {
+  background: #F4EFE3;
+  border-color: rgba(107, 98, 88, 0.3);
+}
+
+.dp-prop-card--accepted {
+  border-color: rgba(124, 139, 107, 0.55);
+}
+
+.dp-prop-card--cancelled {
+  border-color: rgba(196, 100, 60, 0.35);
+}
+
+.dp-prop-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dp-prop-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dp-prop-kind {
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: var(--plum-wash, #EFE7F6);
+  color: var(--plum-ink, #6A4C93);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.dp-prop-state {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.dp-prop-state--pending {
+  background: #FBF3DF;
+  color: #7D5B12;
+}
+
+.dp-prop-state--accepted {
+  background: #EDF3E7;
+  color: #465736;
+}
+
+.dp-prop-state--cancelled {
+  background: #FBEFE8;
+  color: var(--clay-accent, #C4643C);
+}
+
+.dp-prop-state--expired {
+  background: #EAE2D3;
+  color: var(--ink-muted, #6B6258);
+}
+
+.dp-prop-expiry {
+  font-size: 12px;
+  color: var(--ink-muted, #6B6258);
+}
+
+.dp-prop-summary {
+  margin: 0;
+  font-family: var(--font-serif, 'Newsreader', Georgia, serif);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ink-primary, #2A2521);
+}
+
+/* FR-AST-07: one-sentence split rationale */
+.dp-prop-reason {
+  margin: 0;
+  padding: 9px 12px;
+  border-left: 3px solid var(--plum-ink, #6A4C93);
+  background: var(--plum-wash, #EFE7F6);
+  border-radius: 0 8px 8px 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-primary, #2A2521);
+}
+
+/* FR-AST-08 / UC-AST-03: diff notes on edited proposals */
+.dp-prop-diff {
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: #FBF4E4;
+  border: 1px solid rgba(231, 195, 106, 0.7);
+  font-size: 12.5px;
+  color: var(--ink-primary, #2A2521);
+}
+
+.dp-prop-diff-title {
+  font-weight: 700;
+  margin-bottom: 4px;
+  color: #7A5610;
+}
+
+.dp-prop-diff ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* FR-AST-02: affected items + exact change breakdown */
+.dp-prop-affected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--ink-muted, #6B6258);
+}
+
+.dp-prop-affected-chip {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #F3ECDC;
+  border: 1px solid var(--paper-hairline, #E3D7C3);
+  color: var(--ink-primary, #2A2521);
+  font-size: 12px;
+}
+
+.dp-prop-changes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dp-prop-change-item {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #FAF5E9;
+  border: 1px solid var(--paper-hairline, #E3D7C3);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dp-prop-change-desc {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-primary, #2A2521);
+}
+
+.dp-prop-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.dp-prop-block-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--paper-card, #FFFCF4);
+  border: 1px solid var(--paper-hairline, #E3D7C3);
+  font-size: 13px;
+}
+
+.dp-prop-block-meta {
+  font-size: 12px;
+  color: var(--ink-muted, #6B6258);
+  white-space: nowrap;
+}
+
+/* Inline editor (FR-AST-08) */
+.dp-prop-editor {
+  padding: 12px;
+  border-radius: 10px;
+  background: #FAF4E6;
+  border: 1px solid var(--plum-ink, #6A4C93);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dp-prop-editor-row {
+  display: grid;
+  grid-template-columns: 1fr 90px 140px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.dp-prop-input {
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--paper-hairline, #E3D7C3);
+  background: var(--paper-card, #FFFCF4);
+  color: var(--ink-primary, #2A2521);
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.dp-prop-error {
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: #FCF2EC;
+  border: 1px solid rgba(196, 100, 60, 0.55);
+  color: var(--clay-accent, #C4643C);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.dp-prop-expired-note {
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: #EFE7D8;
+  color: var(--ink-muted, #6B6258);
+  font-size: 13px;
+}
+
+.dp-prop-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dp-prop-btn-accept {
+  min-height: 36px;
+  padding: 6px 16px;
+  border-radius: 9px;
+  border: 1px solid var(--plum-ink, #6A4C93);
+  background: var(--plum-ink, #6A4C93);
+  color: #FFFCF4;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dp-prop-btn-accept:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dp-prop-btn-paper {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--paper-hairline, #E3D7C3);
+  background: var(--paper-card, #FFFCF4);
+  color: var(--ink-primary, #2A2521);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dp-prop-btn-paper:hover {
+  border-color: var(--plum-ink, #6A4C93);
+  color: var(--plum-ink, #6A4C93);
+}
+
+.dp-prop-btn-cancel {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted, #6B6258);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dp-prop-btn-cancel:hover {
+  color: var(--clay-accent, #C4643C);
+}
+
+.dp-prop-empty {
+  margin-top: 22px;
+  padding: 24px 22px;
+  border-radius: 14px;
+  background: var(--paper-card, #FFFCF4);
+  border: 1px solid var(--paper-hairline, #E3D7C3);
+}
+
+.dp-prop-empty-serif {
+  margin: 0;
+  font-family: var(--font-serif, 'Newsreader', Georgia, serif);
+  font-size: 20px;
+  color: var(--ink-primary, #2A2521);
+}
+
+.dp-prop-history-section {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--paper-hairline, #E3D7C3);
+}
+
+.dp-prop-history-toggle {
+  min-height: 34px;
+  padding: 4px 10px;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted, #6B6258);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Assistant header sub-view switcher (Conversation | Pending proposals) */
+.dp-ast-subnav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--paper-card, #FFFCF4);
+  border: 1px solid var(--paper-hairline, #E3D7C3);
+}
+
+.dp-ast-subnav-btn {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-primary, #2A2521);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dp-ast-subnav-btn.active {
+  background: var(--plum-wash, #EFE7F6);
+  border-color: rgba(106, 76, 147, 0.35);
+  color: var(--plum-ink, #6A4C93);
+  font-weight: 600;
+}

@@ -11,19 +11,48 @@ from typing import Any, Optional
 import dateparser
 from sqlalchemy.orm import Session
 
+from app.models.assistant import AssistantProposal
 from app.models.memory import PendingAgentAction
 from app.models.task import SubBlock, Task
 from app.models.user import User
-from app.services import focus_mode, integration_service, reward_service, task_service
+from app.services import assistant_proposal_service, day_service, focus_mode, integration_service, reward_service, task_service
 from app.services.ai.schemas import SegmentationInput, SourceType
 
 logger = logging.getLogger(__name__)
 
+# FR-AST-05: Every read-only tool answers immediately without asking permission and changes nothing.
+READ_ONLY_TOOLS: frozenset[str] = frozenset({
+    "query_tasks",
+    "query_day_status",
+    "list_connected_services",
+    "query_external_items",
+    "list_pending_proposals",
+})
+
+# FR-AST-01: Every structural mutation MUST produce a Proposal (ChangeSet) awaiting explicit confirmation.
 CONFIRMATION_REQUIRED_TOOLS: frozenset[str] = frozenset({
+    "edit_task",
+    "edit_sub_block",
+    "complete_task",
     "delete_task",
+    "reschedule_day",
+    "merge_tasks",
+    "move_task",
+    "propose_changes",
     "create_external_task",
     "update_external_task",
 })
+
+
+def tool_requires_confirmation(name: str, args: dict[str, Any]) -> bool:
+    """SRS v1.4 FR-AST-01 & FR-AST-05: read tools never ask permission; every structural write proposes."""
+    if name in READ_ONLY_TOOLS:
+        return False
+    if name in CONFIRMATION_REQUIRED_TOOLS:
+        return True
+    if name == "segment_task" and bool((args or {}).get("apply_to_task")):
+        return True
+    return False
 
 
 def utcnow_naive() -> datetime:
@@ -41,16 +70,21 @@ def parse_deadline_value(value: str) -> Optional[datetime]:
         return parsed.replace(tzinfo=None) if parsed and parsed.tzinfo else parsed
 
 
-def serialize_pending_action(action: PendingAgentAction) -> dict[str, Any]:
+def serialize_pending_action(action: AssistantProposal | PendingAgentAction) -> dict[str, Any]:
+    if isinstance(action, AssistantProposal):
+        return assistant_proposal_service.serialize_proposal(action)
     return {
         "id": action.id,
+        "proposal_id": action.id,
         "tool_name": action.tool_name,
         "summary": action.summary,
         "arguments": action.arguments_json or {},
         "preview": action.preview_json or {},
+        "state": "accepted" if action.status == "executed" else action.status,
         "status": action.status,
         "result": action.result_json,
         "created_at": action.created_at.isoformat() if action.created_at else None,
+        "expires_at": action.expires_at.isoformat() if action.expires_at else None,
         "resolved_at": action.resolved_at.isoformat() if action.resolved_at else None,
     }
 
@@ -60,7 +94,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "query_tasks",
-            "description": "Inspect the user's current dopaPal tasks, deadlines, PINCH scores, external links, and sub-blocks.",
+            "description": "List, show, search, or check the user's local dopaPal tasks, deadlines, PINCH scores, and sub-blocks. Call this first whenever the user asks what their tasks are.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -74,8 +108,90 @@ AGENT_TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "query_day_status",
+            "description": "Read-only summary of today's energy balance remaining, next recommended task, its energy price, and what fits today. Answers 'what should I do now?' or 'what is left today?' without asking permission.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_pending_proposals",
+            "description": "Read-only list of the user's currently waiting assistant proposals that have not expired.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "merge_tasks",
+            "description": "Propose merging two or more open local tasks into a single task (requires confirmation before applying).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "source_task_ids": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                        "minItems": 2,
+                        "description": "List of 2+ local task IDs to merge into the first task.",
+                    },
+                    "merged_title": {"type": "string", "description": "Optional combined title for the merged task."},
+                    "target_deadline": {"type": "string", "description": "Optional ISO or natural-language deadline for the merged task."},
+                },
+                "required": ["source_task_ids"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "move_task",
+            "description": "Propose moving a local task's pending blocks or a single sub-block to another date (requires confirmation).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "integer", "description": "Task ID to move."},
+                    "sub_block_id": {"type": "integer", "description": "Optional specific sub-block ID to move."},
+                    "target_date": {"type": "string", "description": "Target date YYYY-MM-DD (cannot be after the task deadline)."},
+                },
+                "required": ["target_date"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_changes",
+            "description": "Propose one atomic multi-item ChangeSet combining multiple structural changes (split, merge, move, reschedule, complete, delete, edit_task, edit_sub_block) that either apply all together or not at all.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "summary": {"type": "string", "description": "Concise human summary of the change set."},
+                    "items": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "kind": {
+                                    "type": "string",
+                                    "enum": ["split", "merge", "move", "reschedule", "complete", "delete", "edit_task", "edit_sub_block"],
+                                },
+                                "arguments": {"type": "object"},
+                            },
+                            "required": ["kind", "arguments"],
+                        },
+                    },
+                },
+                "required": ["items"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "create_task",
-            "description": "Parse and create a new local task immediately with automatic sub-block chunking and PINCH scoring.",
+            "description": "Stage a new local task draft (for user confirmation) whenever the user says 'add task', 'create task', 'remind me to...', or 'remember to...'. Never auto-commits without draft confirmation.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -211,7 +327,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "list_connected_services",
-            "description": "Check connection status and expiration for Google, Notion, Jira, and Canvas.",
+            "description": "Check ONLY OAuth connection status (connected or disconnected) for Google, Notion, Jira, and Canvas. Do NOT use this to list Notion pages, Jira issues, or Google tasks.",
             "parameters": {"type": "object", "properties": {}},
         },
     },
@@ -219,7 +335,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "query_external_items",
-            "description": "Read live tasks/issues/events directly from connected Notion, Jira, or Google without modifying them.",
+            "description": "List, show, or read live pages, issues, tasks, or calendar events directly from connected Notion, Jira, or Google without modifying them.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -303,6 +419,28 @@ def _build_action_summary(name: str, args: dict[str, Any], db: Session, user_id:
             f"Delete local task {label}",
             {"action": "delete_task", "task_id": args.get("task_id"), "title": t.title if t else None},
         )
+    if name == "edit_task":
+        t = _resolve_task(db, user_id, args.get("task_id"))
+        label = f"#{t.id} '{t.title}'" if t else f"task #{args.get('task_id')}"
+        changes = [k for k in ("title", "deadline", "estimated_hours", "interest_tag", "status") if args.get(k) is not None]
+        return f"Edit task {label} ({', '.join(changes) or 'fields'})", {**args, "current_title": t.title if t else None}
+    if name == "edit_sub_block":
+        action_verb = str(args.get("action") or "update")
+        return f"{action_verb.title()} sub-block #{args.get('sub_block_id')}", dict(args)
+    if name == "complete_task":
+        t = _resolve_task(db, user_id, args.get("task_id"))
+        label = f"#{t.id} '{t.title}'" if t else f"task #{args.get('task_id')}"
+        return f"Mark task {label} completed", dict(args)
+    if name == "segment_task":
+        t = _resolve_task(db, user_id, args.get("task_id"))
+        label = f"#{t.id} '{t.title}'" if t else "task"
+        return f"Split {label} into micro-steps (replaces pending blocks)", dict(args)
+    if name == "reschedule_day":
+        if args.get("task_id") and args.get("new_deadline"):
+            t = _resolve_task(db, user_id, args.get("task_id"))
+            label = f"#{t.id} '{t.title}'" if t else f"task #{args.get('task_id')}"
+            return f"Move {label} deadline to {args.get('new_deadline')} and reflow pending blocks", dict(args)
+        return "Reflow pending and missed sub-blocks across upcoming days", dict(args)
     if name == "create_external_task":
         provider = args.get("provider", "external")
         title = args.get("title", "Untitled")
@@ -327,40 +465,96 @@ def create_pending_action(
     user_id: int,
     tool_name: str,
     args: dict[str, Any],
-) -> PendingAgentAction:
-    summary, preview = _build_action_summary(tool_name, args, db, user_id)
-    action = PendingAgentAction(
-        id=str(uuid.uuid4()),
-        user_id=user_id,
+    *,
+    ai_service: Any = None,
+    expires_in_hours: float = assistant_proposal_service.PROPOSAL_DEFAULT_TTL_HOURS,
+) -> AssistantProposal:
+    """Stage a structural mutation as an atomic Flow 5 `AssistantProposal` (FR-AST-01, 02, 06, 07, 09)."""
+    if tool_name == "propose_changes":
+        items_spec = list((args or {}).get("items") or [])
+        summary = (args or {}).get("summary")
+    else:
+        items_spec = [{"kind": tool_name, "arguments": dict(args or {})}]
+        summary = None
+
+    return assistant_proposal_service.create_proposal(
+        db,
+        account_id=user_id,
         tool_name=tool_name,
-        summary=summary[:500],
-        arguments_json=dict(args),
-        preview_json=preview,
-        status="pending",
+        items_spec=items_spec,
+        summary=summary,
+        expires_in_hours=expires_in_hours,
+        ai_service=ai_service,
     )
-    db.add(action)
-    db.commit()
-    db.refresh(action)
-    return action
 
 
-def get_latest_pending_action(db: Session, user_id: int) -> Optional[PendingAgentAction]:
-    return (
+def is_action_expired(action: AssistantProposal | PendingAgentAction, now: Optional[datetime] = None) -> bool:
+    if isinstance(action, AssistantProposal):
+        return assistant_proposal_service.is_proposal_expired(action, now=now)
+    if action.status != "pending" or not action.expires_at:
+        return False
+    ref = now or utcnow_naive()
+    return action.expires_at <= ref
+
+
+def expire_stale_pending_actions(db: Session, user_id: int) -> int:
+    """Mark any pending proposals past expires_at as expired (SRS v1.4 FR-AST-06)."""
+    count = assistant_proposal_service.expire_due_proposals(db, user_id)
+    now = utcnow_naive()
+    legacy_rows = (
         db.query(PendingAgentAction)
-        .filter(PendingAgentAction.user_id == user_id, PendingAgentAction.status == "pending")
-        .order_by(PendingAgentAction.created_at.desc())
-        .first()
+        .filter(
+            PendingAgentAction.user_id == user_id,
+            PendingAgentAction.status == "pending",
+            PendingAgentAction.expires_at.isnot(None),
+            PendingAgentAction.expires_at <= now,
+        )
+        .all()
     )
+    for row in legacy_rows:
+        row.status = "expired"
+        row.resolved_at = now
+    if legacy_rows:
+        db.commit()
+    return count + len(legacy_rows)
+
+
+def get_latest_pending_action(db: Session, user_id: int) -> Optional[AssistantProposal]:
+    return assistant_proposal_service.get_latest_pending_proposal(db, user_id)
 
 
 async def execute_confirmed_action(
     db: Session,
     user: User,
-    action: PendingAgentAction,
+    action: AssistantProposal | PendingAgentAction,
     ai_service: Any,
     ws_events: list[tuple[str, dict[str, Any]]],
 ) -> dict[str, Any]:
-    """Execute a previously staged confirmation-gated tool and persist its resolution."""
+    """Execute a previously staged confirmation-gated proposal atomically (FR-AST-03, FR-AST-06)."""
+    if isinstance(action, AssistantProposal):
+        res = await assistant_proposal_service.accept_proposal(db, user, action.proposal_id)
+        ws_events.extend(res.ws_events)
+        if res.ok:
+            return {
+                "applied": True,
+                "applied_count": res.applied_count,
+                "item_results": res.item_results,
+            }
+        return {
+            "applied": False,
+            "applied_count": 0,
+            "error": res.error or "Proposal could not be applied.",
+            "failed_item": res.failed_item,
+            "failed_item_index": res.failed_item_index,
+            "http_status": res.http_status,
+        }
+
+    if is_action_expired(action):
+        action.status = "expired"
+        action.resolved_at = utcnow_naive()
+        db.commit()
+        db.refresh(action)
+        return {"error": "Proposal has expired and cannot be applied."}
     args = dict(action.arguments_json or {})
     raw_out = await execute_tool_now(
         action.tool_name,
@@ -384,7 +578,10 @@ async def execute_confirmed_action(
     return parsed
 
 
-def cancel_pending_action(db: Session, action: PendingAgentAction) -> PendingAgentAction:
+def cancel_pending_action(db: Session, action: AssistantProposal | PendingAgentAction):
+    if isinstance(action, AssistantProposal):
+        prop, _err, _code = assistant_proposal_service.cancel_proposal(db, action.account_id, action.proposal_id)
+        return prop or action
     action.status = "cancelled"
     action.resolved_at = utcnow_naive()
     db.commit()
@@ -405,7 +602,7 @@ async def execute_tool_now(
         status_filter = args.get("status", "pending")
         search = str(args.get("search") or "").strip().lower()
         limit = max(1, min(25, int(args.get("limit", 10))))
-        query = db.query(Task).filter(Task.user_id == user.id)
+        query = db.query(Task).filter(Task.user_id == user.id, Task.deleted_at.is_(None))
         if status_filter in {"pending", "completed"}:
             query = query.filter(Task.status == status_filter)
         if search:
@@ -418,6 +615,7 @@ async def execute_tool_now(
                 "status": t.status,
                 "deadline": t.deadline.isoformat() if t.deadline else None,
                 "estimated_hours": t.estimated_hours,
+                "energy_price": t.energy_price,
                 "interest_tag": t.interest_tag,
                 "pinch_score": t.pinch_score,
                 "external_provider": t.external_provider,
@@ -439,32 +637,78 @@ async def execute_tool_now(
         ]
         return json.dumps({"tasks": payload})
 
+    if name == "query_day_status":
+        # FR-AST-05 / UC-AST-01: read-only answer from today's balance and ranked tasks (changes nothing).
+        today_view = day_service.rank_tasks_for_day(
+            db, account_id=user.id, language=user.language or "en"
+        )
+        ranked = today_view.get("ranked_tasks") or []
+        top_task = ranked[0] if ranked else None
+        affordable = [t for t in ranked if t.get("fits_today")]
+        return json.dumps({
+            "day": today_view.get("day"),
+            "balance_set": today_view.get("balance_set"),
+            "balance_spent": today_view.get("balance_spent"),
+            "balance_remaining": today_view.get("balance_remaining"),
+            "open_count": len(ranked),
+            "affordable_count": len(affordable),
+            "next_task": (
+                {
+                    "task_id": top_task["task_id"],
+                    "title": top_task["title"],
+                    "energy_price": top_task["energy_price"],
+                    "estimated_hours": top_task["estimated_hours"],
+                    "deadline": top_task["deadline"],
+                    "fits_today": top_task["fits_today"],
+                    "rank_reason": top_task["rank_reason"],
+                }
+                if top_task
+                else None
+            ),
+            "affordable_tasks": [
+                {"task_id": t["task_id"], "title": t["title"], "energy_price": t["energy_price"]}
+                for t in affordable[:5]
+            ],
+        })
+
+    if name == "list_pending_proposals":
+        # FR-AST-05, FR-AST-06: read-only list of live waiting proposals.
+        inbox = assistant_proposal_service.list_pending_proposals(db, user.id, include_history=False)
+        return json.dumps({
+            "count": inbox["count"],
+            "proposals": [
+                {
+                    "proposal_id": p["proposal_id"],
+                    "tool_name": p["tool_name"],
+                    "summary": p["summary"],
+                    "expires_at": p["expires_at"],
+                }
+                for p in inbox["proposals"]
+            ],
+        })
+
     if name == "create_task":
         raw_text = str(args.get("task_text") or "").strip()
         if not raw_text:
             return json.dumps({"error": "task_text is required"})
-        task = task_service.ingest_from_raw_text(
+        from app.services.draft_service import create_draft, serialize_draft
+        draft = create_draft(
             db=db,
             user_id=user.id,
             raw_text=raw_text,
             source_type=SourceType.ASSISTANT.value,
         )
-        ws_events.append((
-            "task_ingested",
-            {
-                "task_id": task.id,
-                "title": task.title,
-                "pinch_score": task.pinch_score,
-                "sub_block_count": len(task.sub_blocks),
-            },
-        ))
         return json.dumps({
-            "created": True,
-            "task_id": task.id,
-            "title": task.title,
-            "deadline": task.deadline.isoformat(),
-            "estimated_hours": task.estimated_hours,
-            "sub_block_count": len(task.sub_blocks),
+            "requires_confirmation": True,
+            "draft_created": True,
+            "draft_id": draft.id,
+            "title": draft.title,
+            "deadline": draft.deadline.isoformat() if draft.deadline else None,
+            "needs_deadline": draft.deadline is None,
+            "energy_price": draft.energy_price,
+            "block_count": len(draft.blocks_json or []),
+            "summary": f"Create task draft '{draft.title}'",
+            "draft": serialize_draft(draft),
         })
 
     if name == "edit_task":
@@ -655,19 +899,30 @@ async def execute_tool_now(
         })
 
     if name == "toggle_focus_mode":
+        from app.services import interrupt_service
         active = bool(args.get("is_active", True))
         duration = args.get("duration_minutes")
-        state = focus_mode.toggle_focus_mode(is_active=active, duration_minutes=int(duration) if duration else None)
-        ws_events.append(("focus_mode_updated", {"is_active": state.is_active, "priority_boost": state.priority_boost}))
-        return json.dumps({"is_active": state.is_active, "priority_boost": state.priority_boost})
+        row, _released = interrupt_service.set_focus_mode(
+            db,
+            account_id=user.id,
+            is_active=active,
+            duration_minutes=int(duration) if duration else None,
+        )
+        focus_mode.toggle_focus_mode(is_active=active, duration_minutes=int(duration) if duration else None)
+        ws_events.append(("focus_mode_updated", {"is_active": row.on, "priority_boost": row.priority_boost}))
+        return json.dumps({"is_active": row.on, "priority_boost": row.priority_boost})
 
     if name == "activate_burnout_shield":
-        state = focus_mode.toggle_focus_mode(is_active=True, duration_minutes=45)
-        ws_events.append(("focus_mode_updated", {"is_active": state.is_active, "burnout_shield": True}))
+        from app.services import interrupt_service
+        row, _released = interrupt_service.set_focus_mode(
+            db, account_id=user.id, is_active=True, duration_minutes=45
+        )
+        focus_mode.toggle_focus_mode(is_active=True, duration_minutes=45)
+        ws_events.append(("focus_mode_updated", {"is_active": row.on, "burnout_shield": True}))
         return json.dumps({
             "burnout_shield_active": True,
             "focus_duration_minutes": 45,
-            "priority_boost": state.priority_boost,
+            "priority_boost": row.priority_boost,
         })
 
     if name == "list_connected_services":

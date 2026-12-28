@@ -12,11 +12,15 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.tasks import get_or_create_default_user
 from app.core.database import get_db
+from app.models.assistant import AssistantProposal
 from app.models.memory import PendingAgentAction
+from app.services import assistant_proposal_service
 from app.services.ai.agent import AgentRunner
 from app.services.ai.agent_tools import (
     cancel_pending_action,
     execute_confirmed_action,
+    expire_stale_pending_actions,
+    is_action_expired,
     serialize_pending_action,
 )
 from app.services.ai.ambient_extractor import AmbientExtractor
@@ -57,6 +61,7 @@ class ChatResponse(BaseModel):
     sources: list[dict[str, Any]] = Field(default_factory=list)
     memory_updates: list[dict[str, Any]] = Field(default_factory=list)
     pending_actions: list[dict[str, Any]] = Field(default_factory=list)
+    pending_drafts: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class AmbientExtractRequest(BaseModel):
@@ -129,24 +134,219 @@ async def api_chat(payload: ChatRequest, db: Session = Depends(get_db)):
         sources=result.sources,
         memory_updates=result.memory_updates,
         pending_actions=result.pending_actions,
+        pending_drafts=result.pending_drafts,
     )
+
+
+class ProposalChangeItemInput(BaseModel):
+    kind: Literal[
+        "split",
+        "merge",
+        "move",
+        "reschedule",
+        "complete",
+        "delete",
+        "edit_task",
+        "edit_sub_block",
+        "create_external_task",
+        "update_external_task",
+    ]
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProposalCreateRequest(BaseModel):
+    items: list[ProposalChangeItemInput] = Field(..., min_length=1)
+    summary: Optional[str] = None
+    expires_in_hours: float = Field(default=24.0, gt=0.0, le=168.0)
+
+
+class ProposalEditRequest(BaseModel):
+    item_index: int = Field(default=0, ge=0)
+    blocks: Optional[list[dict[str, Any]]] = None
+    arguments: Optional[dict[str, Any]] = None
+    summary: Optional[str] = None
+
+
+# ── Flow 5 Assistant Proposal Inbox & Atomic Lifecycle (FR-AST-01..09) ───
+
+
+@router.get("/assistant/proposals")
+def api_list_assistant_proposals(
+    include_history: bool = False,
+    db: Session = Depends(get_db),
+):
+    """FR-AST-06 / AC-AST-04 / UC-AST-04: ProposalInbox — live waiting proposals (plus optional history)."""
+    user = get_or_create_default_user(db)
+    return assistant_proposal_service.list_pending_proposals(
+        db, user.id, include_history=include_history
+    )
+
+
+@router.post("/assistant/proposals")
+def api_create_assistant_proposal(
+    body: ProposalCreateRequest,
+    db: Session = Depends(get_db),
+):
+    """FR-AST-01, FR-AST-02, FR-AST-07, FR-AST-09: stage a 1..N item atomic structural proposal."""
+    user = get_or_create_default_user(db)
+    ai = get_ai_service()
+    tool_name = body.items[0].kind if len(body.items) == 1 else "change_set"
+    try:
+        prop = assistant_proposal_service.create_proposal(
+            db,
+            account_id=user.id,
+            tool_name=tool_name,
+            items_spec=[{"kind": it.kind, "arguments": it.arguments} for it in body.items],
+            summary=body.summary,
+            expires_in_hours=body.expires_in_hours,
+            ai_service=ai,
+        )
+    except assistant_proposal_service.ProposalScopeError as exc:
+        raise HTTPException(status_code=404, detail=exc.reason)
+    except assistant_proposal_service.ProposalValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.reason)
+    return {"proposal": assistant_proposal_service.serialize_proposal(prop)}
+
+
+@router.post("/assistant/proposals/{proposal_id}/accept")
+async def api_accept_assistant_proposal(
+    proposal_id: str,
+    db: Session = Depends(get_db),
+):
+    """FR-AST-03, FR-AST-06, AC-AST-02, AC-AST-04: atomic accept with in-transaction staleness & expiry check."""
+    user = get_or_create_default_user(db)
+    try:
+        res = await assistant_proposal_service.accept_proposal(db, user, proposal_id)
+    except assistant_proposal_service.ProposalScopeError as exc:
+        raise HTTPException(status_code=404, detail=exc.reason)
+
+    if not res.ok:
+        raise HTTPException(
+            status_code=res.http_status,
+            detail={
+                "error": res.error,
+                "applied": False,
+                "applied_count": 0,
+                "failed_item": res.failed_item,
+                "failed_item_index": res.failed_item_index,
+                "proposal": assistant_proposal_service.serialize_proposal(res.proposal),
+            },
+        )
+
+    for event_type, event_payload in res.ws_events:
+        try:
+            await ws_manager.publish(user.id, event_type, event_payload)
+        except Exception as exc:
+            logger.debug("WS broadcast skipped during proposal accept (%s): %s", event_type, exc)
+
+    reply = f"Applied: **{res.proposal.summary}**."
+    save_chat_turn(db, user.id, role="assistant", content=reply, mode="agent", tools_used=[res.proposal.tool_name])
+    return {
+        "proposal": assistant_proposal_service.serialize_proposal(res.proposal),
+        "applied": True,
+        "applied_count": res.applied_count,
+        "item_results": res.item_results,
+        "reply": reply,
+    }
+
+
+@router.post("/assistant/proposals/{proposal_id}/edit")
+def api_edit_assistant_proposal(
+    proposal_id: str,
+    body: ProposalEditRequest,
+    db: Session = Depends(get_db),
+):
+    """FR-AST-08 / AC-AST-05 / UC-AST-03: edit a pending proposal -> re-presents a NEW pending proposal without applying."""
+    user = get_or_create_default_user(db)
+    ai = get_ai_service()
+    new_prop, err, status_code = assistant_proposal_service.edit_proposal(
+        db,
+        account_id=user.id,
+        proposal_id=proposal_id,
+        item_index=body.item_index,
+        blocks=body.blocks,
+        arguments=body.arguments,
+        summary=body.summary,
+        ai_service=ai,
+    )
+    if err or new_prop is None:
+        raise HTTPException(status_code=status_code, detail=err or "Could not edit proposal.")
+    return {
+        "previous_proposal_id": proposal_id,
+        "proposal": assistant_proposal_service.serialize_proposal(new_prop),
+        "reply": f"Updated proposal ready for confirmation: **{new_prop.summary}**.",
+    }
+
+
+@router.post("/assistant/proposals/{proposal_id}/cancel")
+def api_cancel_assistant_proposal(
+    proposal_id: str,
+    db: Session = Depends(get_db),
+):
+    """FR-AST-03 / UC-AST-03: cancel proposal, leave tasks unchanged, record refusal."""
+    user = get_or_create_default_user(db)
+    prop, err, status_code = assistant_proposal_service.cancel_proposal(db, user.id, proposal_id)
+    if prop is None:
+        raise HTTPException(status_code=status_code, detail=err or "Proposal not found.")
+    if err:
+        raise HTTPException(status_code=status_code, detail=err)
+    reply = f"Cancelled: **{prop.summary}**. Nothing was changed."
+    save_chat_turn(db, user.id, role="assistant", content=reply, mode="agent")
+    return {
+        "proposal": assistant_proposal_service.serialize_proposal(prop),
+        "reply": reply,
+    }
+
+
+# ── Legacy /chat/actions/* endpoints (backed by Flow 5 `assistant_proposals`) ──
 
 
 @router.get("/chat/actions/pending")
 def api_get_pending_actions(db: Session = Depends(get_db)):
     user = get_or_create_default_user(db)
-    rows = (
-        db.query(PendingAgentAction)
-        .filter(PendingAgentAction.user_id == user.id, PendingAgentAction.status == "pending")
-        .order_by(PendingAgentAction.created_at.desc())
-        .all()
-    )
-    return {"actions": [serialize_pending_action(a) for a in rows]}
+    inbox = assistant_proposal_service.list_pending_proposals(db, user.id, include_history=False)
+    return {"actions": inbox["proposals"]}
 
 
 @router.post("/chat/actions/{action_id}/confirm")
 async def api_confirm_pending_action(action_id: str, db: Session = Depends(get_db)):
     user = get_or_create_default_user(db)
+    prop = (
+        db.query(AssistantProposal)
+        .filter(AssistantProposal.proposal_id == action_id, AssistantProposal.account_id == user.id)
+        .first()
+    )
+    if prop is not None:
+        res = await assistant_proposal_service.accept_proposal(db, user, prop.proposal_id)
+        for event_type, event_payload in res.ws_events:
+            try:
+                await ws_manager.publish(user.id, event_type, event_payload)
+            except Exception as exc:
+                logger.debug("WS broadcast skipped during confirm (%s): %s", event_type, exc)
+        if not res.ok:
+            if res.http_status == 410:
+                return {
+                    "action": assistant_proposal_service.serialize_proposal(res.proposal),
+                    "result": res.proposal.result_json or {"error": res.error},
+                    "reply": f"Proposal expired: **{res.proposal.summary}**. {res.error}",
+                }
+            return {
+                "action": assistant_proposal_service.serialize_proposal(res.proposal),
+                "result": res.proposal.result_json or {"error": res.error},
+                "reply": f"Couldn't apply **{res.proposal.summary}** (nothing was changed): {res.error}",
+            }
+        reply = f"Done! Executed: **{res.proposal.summary}**."
+        save_chat_turn(
+            db, user.id, role="assistant", content=reply, mode="agent",
+            tools_used=[res.proposal.tool_name],
+        )
+        return {
+            "action": assistant_proposal_service.serialize_proposal(res.proposal),
+            "result": {"applied": True, "applied_count": res.applied_count, "item_results": res.item_results},
+            "reply": reply,
+        }
+
+    # Legacy fallback for any pre-Flow-5 row in `agent_pending_actions`
     action = (
         db.query(PendingAgentAction)
         .filter(PendingAgentAction.id == action_id, PendingAgentAction.user_id == user.id)
@@ -154,6 +354,10 @@ async def api_confirm_pending_action(action_id: str, db: Session = Depends(get_d
     )
     if not action:
         raise HTTPException(status_code=404, detail="Pending action not found")
+    if is_action_expired(action):
+        ai = get_ai_service()
+        res_err = await execute_confirmed_action(db, user, action, ai_service=ai, ws_events=[])
+        return {"action": serialize_pending_action(action), "result": res_err, "reply": f"Proposal expired: **{action.summary}**."}
     if action.status != "pending":
         return {"action": serialize_pending_action(action), "result": action.result_json or {}, "reply": f"Action already {action.status}."}
 
@@ -182,6 +386,19 @@ async def api_confirm_pending_action(action_id: str, db: Session = Depends(get_d
 @router.post("/chat/actions/{action_id}/cancel")
 def api_cancel_pending_action(action_id: str, db: Session = Depends(get_db)):
     user = get_or_create_default_user(db)
+    prop = (
+        db.query(AssistantProposal)
+        .filter(AssistantProposal.proposal_id == action_id, AssistantProposal.account_id == user.id)
+        .first()
+    )
+    if prop is not None:
+        if prop.state != "pending":
+            return {"action": assistant_proposal_service.serialize_proposal(prop), "reply": f"Action already {prop.state}."}
+        prop, _err, _code = assistant_proposal_service.cancel_proposal(db, user.id, prop.proposal_id)
+        reply = f"Cancelled: **{prop.summary}**. Nothing was changed."
+        save_chat_turn(db, user.id, role="assistant", content=reply, mode="agent")
+        return {"action": assistant_proposal_service.serialize_proposal(prop), "reply": reply}
+
     action = (
         db.query(PendingAgentAction)
         .filter(PendingAgentAction.id == action_id, PendingAgentAction.user_id == user.id)
