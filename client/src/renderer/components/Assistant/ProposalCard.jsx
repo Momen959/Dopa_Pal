@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import api from '../../services/api';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { LOCALE_META } from '../../i18n/localeCatalog';
 import './Proposals.css';
 
-function formatTimestamp(iso) {
+function formatTimestamp(iso, lang) {
   if (!iso) return '';
   const d = new Date(iso.endsWith('Z') ? iso : `${iso}Z`);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString([], {
+  const bcp47 = LOCALE_META[lang]?.bcp47 || undefined;
+  return d.toLocaleString(bcp47, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -15,28 +18,28 @@ function formatTimestamp(iso) {
   });
 }
 
-function formatKindLabel(toolName) {
+function formatKindLabel(toolName, t) {
   const map = {
-    split: 'Split',
-    segment_task: 'Split',
-    merge: 'Merge',
-    merge_tasks: 'Merge',
-    move: 'Move',
-    move_task: 'Move',
-    reschedule: 'Reschedule',
-    reschedule_day: 'Reschedule',
-    complete: 'Complete',
-    complete_task: 'Complete',
-    delete: 'Delete',
-    delete_task: 'Delete',
-    edit_task: 'Edit task',
-    edit_sub_block: 'Edit block',
-    change_set: 'Change set',
-    propose_changes: 'Change set',
-    create_external_task: 'External create',
-    update_external_task: 'External update',
+    split: 'assistant.kind.split',
+    segment_task: 'assistant.kind.split',
+    merge: 'assistant.kind.merge',
+    merge_tasks: 'assistant.kind.merge',
+    move: 'assistant.kind.move',
+    move_task: 'assistant.kind.move',
+    reschedule: 'assistant.kind.reschedule',
+    reschedule_day: 'assistant.kind.reschedule',
+    complete: 'assistant.kind.complete',
+    complete_task: 'assistant.kind.complete',
+    delete: 'assistant.kind.delete',
+    delete_task: 'assistant.kind.delete',
+    edit_task: 'assistant.kind.edit_task',
+    edit_sub_block: 'assistant.kind.edit_sub_block',
+    change_set: 'assistant.kind.change_set',
+    propose_changes: 'assistant.kind.change_set',
+    create_external_task: 'assistant.kind.external',
+    update_external_task: 'assistant.kind.external',
   };
-  return map[toolName] || toolName || 'Proposal';
+  return map[toolName] ? t(map[toolName]) : (toolName || t('assistant.kind.change_set'));
 }
 
 /**
@@ -54,6 +57,7 @@ export default function ProposalCard({
   onCancelled,
   onProposalReplaced,
 }) {
+  const { t, lang, dir } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -162,24 +166,20 @@ export default function ProposalCard({
       : '';
 
   return (
-    <article className={`dp-prop-card dp-prop-card--${state}`}>
+    <article className={`dp-prop-card dp-prop-card--${state}`} dir={dir}>
       <div className="dp-prop-card-head">
         <div className="dp-prop-badges">
-          <span className="dp-prop-kind">{formatKindLabel(proposal.tool_name)}</span>
+          <span className="dp-prop-kind">{formatKindLabel(proposal.tool_name, t)}</span>
           <span className={`dp-prop-state dp-prop-state--${state}`}>
-            {state === 'pending' ? 'Waiting for confirmation' : state}
+            {state === 'pending' ? t('assistant.waitingConfirm') : state}
           </span>
           {proposal.parent_proposal_id && (
-            <span className="dp-prop-state dp-prop-state--pending">Edited version</span>
+            <span className="dp-prop-state dp-prop-state--pending">{t('assistant.editedVersion')}</span>
           )}
         </div>
         {proposal.expires_at && (
           <span className="dp-prop-expiry">
-            {state === 'expired'
-              ? `Expired ${formatTimestamp(proposal.expires_at)}`
-              : state === 'pending'
-                ? `Expires ${formatTimestamp(proposal.expires_at)}`
-                : `Resolved ${formatTimestamp(proposal.resolved_at || proposal.expires_at)}`}
+            {formatTimestamp(state === 'pending' || state === 'expired' ? proposal.expires_at : (proposal.resolved_at || proposal.expires_at), lang)}
           </span>
         )}
       </div>
@@ -194,7 +194,7 @@ export default function ProposalCard({
       {/* FR-AST-08 / UC-AST-03: show what changed on an edited proposal */}
       {editDiff.length > 0 && (
         <div className="dp-prop-diff">
-          <div className="dp-prop-diff-title">What changed from the previous proposal:</div>
+          <div className="dp-prop-diff-title">{t('assistant.whatChanged')}</div>
           <ul>
             {editDiff.map((line, idx) => <li key={idx}>{line}</li>)}
           </ul>
@@ -204,13 +204,13 @@ export default function ProposalCard({
       {/* FR-AST-02: explicitly name every affected item */}
       {affectedItems.length > 0 && (
         <div className="dp-prop-affected">
-          <span>Affects:</span>
+          <span>{t('assistant.affects')}</span>
           {affectedItems.map((it, idx) => (
             <span key={idx} className="dp-prop-affected-chip" dir="auto">
               {it.type === 'task'
                 ? `#${it.id} ${it.title}`
                 : it.type === 'block'
-                  ? `Block #${it.id} (${it.title})`
+                  ? `#${it.id} (${it.title})`
                   : `${it.provider}: ${it.title || it.external_id || ''}`}
             </span>
           ))}
@@ -234,7 +234,7 @@ export default function ProposalCard({
                     <div key={bIdx} className="dp-prop-block-row">
                       <span dir="auto">{blk.sequence || bIdx + 1}. {blk.title}</span>
                       <span className="dp-prop-block-meta">
-                        {blk.duration_minutes} min{blk.scheduled_date ? ` · ${blk.scheduled_date}` : ''}
+                        {blk.duration_minutes} {t('common.minShort')}{blk.scheduled_date ? ` · ${blk.scheduled_date}` : ''}
                       </span>
                     </div>
                   ))}
@@ -251,14 +251,14 @@ export default function ProposalCard({
           {isSplit ? (
             <>
               <div style={{ fontSize: 12.5, fontWeight: 700 }}>
-                Edit blocks (re-shown as a new proposal — nothing applies until you accept it)
+                {t('assistant.editBlocksHint')}
               </div>
               {draftBlocks.map((blk, idx) => (
                 <div key={idx} className="dp-prop-editor-row">
                   <input
                     className="dp-prop-input"
                     value={blk.title}
-                    aria-label={`Block ${idx + 1} title`}
+                    aria-label={`${t('draft.title')} ${idx + 1}`}
                     onChange={e => {
                       const next = draftBlocks.slice();
                       next[idx] = { ...next[idx], title: e.target.value };
@@ -270,7 +270,7 @@ export default function ProposalCard({
                     type="number"
                     min="5"
                     max="120"
-                    aria-label={`Block ${idx + 1} minutes`}
+                    aria-label={`${t('common.minShort')} ${idx + 1}`}
                     value={blk.duration_minutes}
                     onChange={e => {
                       const next = draftBlocks.slice();
@@ -281,7 +281,7 @@ export default function ProposalCard({
                   <input
                     className="dp-prop-input"
                     type="date"
-                    aria-label={`Block ${idx + 1} date`}
+                    aria-label={`${t('assistant.targetDate')} ${idx + 1}`}
                     value={blk.scheduled_date}
                     onChange={e => {
                       const next = draftBlocks.slice();
@@ -296,7 +296,7 @@ export default function ProposalCard({
                       style={{ minHeight: 32, padding: '2px 8px' }}
                       onClick={() => setDraftBlocks(draftBlocks.filter((_, i) => i !== idx))}
                     >
-                      Remove
+                      {t('assistant.remove')}
                     </button>
                   )}
                 </div>
@@ -310,14 +310,14 @@ export default function ProposalCard({
                     setDraftBlocks([
                       ...draftBlocks,
                       {
-                        title: `Step ${draftBlocks.length + 1}`,
+                        title: `#${draftBlocks.length + 1}`,
                         duration_minutes: 30,
                         scheduled_date: draftBlocks[draftBlocks.length - 1]?.scheduled_date || '',
                       },
                     ])
                   }
                 >
-                  + Add block
+                  {t('assistant.addBlock')}
                 </button>
               </div>
             </>
@@ -325,7 +325,7 @@ export default function ProposalCard({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {(firstItem?.kind === 'merge' || firstItem?.kind === 'edit_task') && (
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
-                  <span>Title</span>
+                  <span>{t('draft.title')}</span>
                   <input
                     className="dp-prop-input"
                     value={draftTitle}
@@ -335,7 +335,7 @@ export default function ProposalCard({
               )}
               {(firstItem?.kind === 'move' || firstItem?.kind === 'reschedule' || firstItem?.kind === 'edit_task') && (
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
-                  <span>Target date</span>
+                  <span>{t('assistant.targetDate')}</span>
                   <input
                     className="dp-prop-input"
                     type="date"
@@ -354,7 +354,7 @@ export default function ProposalCard({
               disabled={busy || disabled}
               onClick={handleSubmitEdit}
             >
-              {busy ? 'Preparing…' : 'Review edited proposal'}
+              {busy ? t('assistant.preparing') : t('assistant.reviewEdited')}
             </button>
             <button
               type="button"
@@ -362,7 +362,7 @@ export default function ProposalCard({
               disabled={busy}
               onClick={() => { setEditing(false); setErrorMsg(''); }}
             >
-              Discard edit
+              {t('assistant.discardEdit')}
             </button>
           </div>
         </div>
@@ -377,7 +377,7 @@ export default function ProposalCard({
 
       {state === 'expired' && (
         <div className="dp-prop-expired-note">
-          This proposal expired{proposal.expires_at ? ` at ${formatTimestamp(proposal.expires_at)}` : ''} and can no longer be accepted. Ask the assistant again for a fresh proposal.
+          {t('assistant.expiredNote')}
         </div>
       )}
 
@@ -390,7 +390,7 @@ export default function ProposalCard({
             disabled={busy || disabled}
             onClick={handleAccept}
           >
-            {busy ? 'Applying…' : 'Accept proposal'}
+            {busy ? t('assistant.applying') : t('assistant.acceptProposal')}
           </button>
           {canEdit && (
             <button
@@ -399,7 +399,7 @@ export default function ProposalCard({
               disabled={busy || disabled}
               onClick={() => { setEditing(true); setErrorMsg(''); }}
             >
-              Edit
+              {t('common.edit')}
             </button>
           )}
           <button
@@ -408,7 +408,7 @@ export default function ProposalCard({
             disabled={busy || disabled}
             onClick={handleCancel}
           >
-            Cancel
+            {t('common.cancel')}
           </button>
         </div>
       )}

@@ -152,12 +152,14 @@
 .dp-prop-reason {
   margin: 0;
   padding: 9px 12px;
-  border-left: 3px solid var(--plum-ink, #6A4C93);
+  border-inline-start: 3px solid var(--plum-ink, #6A4C93);
   background: var(--plum-wash, #EFE7F6);
-  border-radius: 0 8px 8px 0;
+  border-start-end-radius: 8px;
+  border-end-end-radius: 8px;
   font-size: 13.5px;
   line-height: 1.45;
   color: var(--ink-primary, #2A2521);
+  overflow-wrap: anywhere;
 }
 
 /* FR-AST-08 / UC-AST-03: diff notes on edited proposals */
@@ -178,7 +180,7 @@
 
 .dp-prop-diff ul {
   margin: 0;
-  padding-left: 18px;
+  padding-inline-start: 18px;
 }
 
 /* FR-AST-02: affected items + exact change breakdown */
@@ -244,7 +246,8 @@
 .dp-prop-block-meta {
   font-size: 12px;
   color: var(--ink-muted, #6B6258);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Inline editor (FR-AST-08) */

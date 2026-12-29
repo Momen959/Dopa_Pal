@@ -1,0 +1,12 @@
+FROM postgres:16-alpine
+
+RUN apk add --no-cache bash openssl tzdata coreutils
+
+COPY backup_postgres.sh /usr/local/bin/backup_postgres.sh
+COPY restore_postgres.sh /usr/local/bin/restore_postgres.sh
+COPY backup_entrypoint.sh /usr/local/bin/backup_entrypoint.sh
+
+RUN sed -i 's/\r$//' /usr/local/bin/backup_postgres.sh /usr/local/bin/restore_postgres.sh /usr/local/bin/backup_entrypoint.sh \
+    && chmod 755 /usr/local/bin/backup_postgres.sh /usr/local/bin/restore_postgres.sh /usr/local/bin/backup_entrypoint.sh
+
+ENTRYPOINT ["/usr/local/bin/backup_entrypoint.sh"]

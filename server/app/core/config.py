@@ -1,4 +1,6 @@
 import os
+import secrets
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -10,10 +12,21 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./dopapal_dev.db"
     REDIS_URL: str = "redis://redis:6379/0"
     
-    # Security Configuration
-    SECRET_KEY: str = "supersecretjwtkeyforauthenticatingclients"
+    # Security Configuration (never ship a static secret; override via SECRET_KEY env var in production)
+    SECRET_KEY: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
+    BACKUP_AUTOMATED_ACTIVE: bool = False
+
+    # Paid Cloud TTS + Disk Cache Configuration (Flow 7c Part 3 — no unofficial endpoints)
+    # TTS_PROVIDER: "openai" | "azure" | "recorded" | "offline"
+    TTS_PROVIDER: str = "openai"
+    TTS_API_KEY: str = ""
+    TTS_API_BASE_URL: str = "https://api.openai.com/v1"
+    TTS_OPENAI_MODEL: str = "gpt-4o-mini-tts"
+    TTS_AZURE_REGION: str = ""
+    TTS_CACHE_DIR: str = "./.tts_cache"
+    TTS_RECORDED_DIR: str = "./recorded_audio"
     
     # Google OAuth settings (External integration)
     GOOGLE_CLIENT_ID: str = ""

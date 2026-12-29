@@ -2065,10 +2065,10 @@
   border-color: var(--accent);
 }
 
-/* ─── RTL / Arabic Support ──────────────────────────────── */
+/* ─── Unified RTL Support (ar, fa, ur, he) ──────────────── */
 [dir="rtl"],
 [dir="rtl"] * {
-  font-family: 'Cairo', system-ui, sans-serif;
+  font-family: 'Cairo', 'Vazirmatn', 'Noto Naskh Arabic', 'Noto Sans Hebrew', system-ui, sans-serif;
 }
 
 /* Root gradient flips */
@@ -3799,7 +3799,10 @@
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s ease;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .ai-suggestion-chip:hover {

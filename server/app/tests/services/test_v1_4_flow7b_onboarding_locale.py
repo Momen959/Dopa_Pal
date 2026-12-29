@@ -308,15 +308,19 @@ def test_ac_acc_08_language_first_all_11_exact_order_immediate_arabic_voice_rtl_
 
 
 def test_ac_acc_09_missing_key_falls_back_to_english_never_raw_key_and_logs_for_translator(caplog):
-    # 1. Server-side fallback across all 11 languages
+    # 1. Server-side fallback across all 11 languages when a key is present only in English
+    probe_key = "_probe.ac_acc_09_missing_key"
+    locale_service.SERVER_DICTIONARIES["en"][probe_key] = "English fallback probe text"
     locale_service._LOGGED_MISSING_KEYS.clear()
-    with caplog.at_level(logging.INFO, logger="app.services.locale_service"):
-        for code in locale_service.SUPPORTED_LANGUAGE_CODES:
-            val = locale_service.translate_server(code, "checkup.open_prompt")
-            assert val != "checkup.open_prompt" and len(val) > 5
-            if code != "ar":
-                assert val == locale_service.SERVER_DICTIONARIES["en"]["checkup.open_prompt"]
-    assert any("[i18n-missing-key]" in rec.message for rec in caplog.records)
+    try:
+        with caplog.at_level(logging.INFO, logger="app.services.locale_service"):
+            for code in locale_service.SUPPORTED_LANGUAGE_CODES:
+                val = locale_service.translate_server(code, probe_key)
+                assert val != probe_key
+                assert val == "English fallback probe text"
+        assert sum(1 for rec in caplog.records if "[i18n-missing-key]" in rec.message) == 10
+    finally:
+        locale_service.SERVER_DICTIONARIES["en"].pop(probe_key, None)
 
     # 2. Real client `locales.js` check across all 11 languages when a shipped key is removed from every non-en locale
     node_probe = """
@@ -374,25 +378,30 @@ def test_ac_acc_10_client_server_locale_agreement_french_arabic_english(env):
 def test_ac_acc_11_honest_surface_coverage_and_orb_spoken_languages(env):
     client, _, _ = env
     cat = client.get("/api/v1/locales/catalog").json()
-    assert cat["orb_spoken_languages"] == ["ar", "en"]
+    # Unified paid cloud TTS + disk cache supports all 11 languages identically (zero Arabic/English gate)
+    assert cat["orb_spoken_languages"] == list(locale_service.SUPPORTED_LANGUAGE_CODES)
     assert cat["shipped_surfaces"] == ["bubble_lines", "orb_panel", "audio_lab", "server_spoken_lines"]
     by_code = {item["code"]: item for item in cat["languages"]}
     assert len(by_code) == 11
 
-    assert by_code["en"]["is_complete"] is True
+    # Source English: 4/4 surfaces covered AND reviewed => complete
+    assert by_code["en"]["all_surfaces_covered"] is True
     assert by_code["en"]["uncovered_surfaces"] == []
+    assert by_code["en"]["review_status"] == "reviewed"
+    assert by_code["en"]["is_reviewed"] is True
+    assert by_code["en"]["is_complete"] is True
+    assert by_code["en"]["orb_speech_supported"] is True
 
-    # Arabic covers server_spoken_lines (authored Egyptian Arabic) while Bubble, Orb panel & Audio Lab are honestly marked uncovered!
-    assert by_code["ar"]["is_complete"] is False
-    assert by_code["ar"]["covered_surfaces"] == ["server_spoken_lines"]
-    assert by_code["ar"]["uncovered_surfaces"] == ["bubble_lines", "orb_panel", "audio_lab"]
-    assert by_code["ar"]["orb_speech_supported"] is True
-
-    # Remaining 9 languages honestly report all 4 surfaces uncovered & orb_speech_supported=False
-    for code in ("fr", "es", "de", "tr", "fa", "ur", "hi", "ja", "zh"):
+    # Other 10 languages (including authored Egyptian Arabic): 4/4 surfaces covered,
+    # YET review_status="awaiting_owner_review" so is_complete=False until human sign-off!
+    for code in ("ar", "fr", "es", "de", "tr", "fa", "ur", "hi", "ja", "zh"):
+        assert by_code[code]["all_surfaces_covered"] is True
+        assert by_code[code]["covered_surfaces"] == ["bubble_lines", "orb_panel", "audio_lab", "server_spoken_lines"]
+        assert by_code[code]["uncovered_surfaces"] == []
+        assert by_code[code]["review_status"] == "awaiting_owner_review"
+        assert by_code[code]["is_reviewed"] is False
         assert by_code[code]["is_complete"] is False
-        assert by_code[code]["uncovered_surfaces"] == ["bubble_lines", "orb_panel", "audio_lab", "server_spoken_lines"]
-        assert by_code[code]["orb_speech_supported"] is False
+        assert by_code[code]["orb_speech_supported"] is True
 
 
 # ── FR-ONB-11: One Engine, Three Depths, One Profile + Dynamic Question Availability ──

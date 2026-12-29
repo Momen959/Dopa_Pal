@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import api from '../../services/api';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { LOCALE_META } from '../../i18n/localeCatalog';
 import CheckUpView from './CheckUpView';
 import CloseOutView from './CloseOutView';
 import './Day.css';
@@ -16,15 +18,16 @@ function formatHours(hours) {
   return `${m} m`;
 }
 
-function formatShortDeadline(iso) {
-  if (!iso) return 'no deadline';
+function formatShortDeadline(iso, locale, t) {
+  if (!iso) return t('day.noDeadline');
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const today = new Date();
   const sameDay = d.toDateString() === today.toDateString();
-  const hhmm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  if (sameDay) return `due today ${hhmm}`;
-  return `due ${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}`;
+  const bcp47 = LOCALE_META[locale]?.bcp47 || undefined;
+  const hhmm = d.toLocaleTimeString(bcp47, { hour: '2-digit', minute: '2-digit' });
+  if (sameDay) return `${t('day.dueToday')} ${hhmm}`;
+  return d.toLocaleDateString(bcp47, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 /**
@@ -37,6 +40,7 @@ function formatShortDeadline(iso) {
  */
 export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQueue }) {
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
+  const { t, tp, lang, dir } = useLanguage();
   const [mode, setMode] = useState('today'); // 'today' | 'checkup' | 'closeout'
   const [dayData, setDayData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -180,21 +184,21 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
   const orbState = balanceRemaining <= 0 ? 'done' : balanceRemaining <= 20 ? 'low-energy' : 'idle';
 
   return (
-    <div className="dp-day-root">
+    <div className="dp-day-root" dir={dir}>
       {/* ── Top: Check-up reflection with hand-drawn clay underline + quiet Orb ── */}
       <header className="dp-day-top">
         <div className="dp-day-heading-wrap">
-          <span className="dp-day-kicker">Today</span>
+          <span className="dp-day-kicker">{t('day.today')}</span>
           <h1 className="dp-day-serif">
             {checkupDone
-              ? 'Morning. How much do you have today, honestly?'
-              : 'Ready to size today to what you actually have?'}
+              ? t('day.headingDone')
+              : t('day.headingOpen')}
           </h1>
           <div className="dp-day-answer-line">
-            <span>
+            <span dir="auto">
               {checkupAnswer
-                ? `“${checkupAnswer}” — ${balanceSet} energy set`
-                : 'No check-up yet today — start with one quick question.'}
+                ? t('day.answerSummary', { answer: checkupAnswer, balance: balanceSet })
+                : t('day.noCheckupYet')}
             </span>
             <svg className="dp-clay-underline" viewBox="0 0 210 8" fill="none" aria-hidden="true">
               <path
@@ -214,7 +218,7 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
               className="dp-quiet-word-btn"
               onClick={() => setMode('checkup')}
             >
-              {checkupDone ? 'Adjust check-up' : 'Morning check-up'}
+              {checkupDone ? t('day.adjustCheckup') : t('day.morningCheckup')}
             </button>
             <button
               type="button"
@@ -222,14 +226,14 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
               disabled={busy}
               onClick={handleToggleFocusMode}
             >
-              {focusOn ? 'Focus mode: On' : 'Focus mode: Off'}
+              {focusOn ? t('day.focusModeOn') : t('day.focusModeOff')}
             </button>
             <button
               type="button"
               className="dp-quiet-word-btn dp-quiet-word-btn--muted"
               onClick={() => setMode('closeout')}
             >
-              Close day
+              {t('day.closeDay')}
             </button>
           </div>
           <DopaPalOrb
@@ -245,8 +249,8 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
       {/* ── Delivered Hard-Deadline Interrupt (FR-INT-03, FR-INT-04, FR-INT-07) ── */}
       {hardInterrupt && !focusOn && (
         <div className="dp-proposal-banner">
-          <h2 className="dp-proposal-title">Hard deadline: {hardInterrupt.title}</h2>
-          <p className="dp-ritual-sub" style={{ textAlign: 'left' }}>{hardInterrupt.message}</p>
+          <h2 className="dp-proposal-title">{t('day.hardDeadlineTitle', { title: hardInterrupt.title })}</h2>
+          <p className="dp-ritual-sub" style={{ textAlign: 'start' }}>{hardInterrupt.message}</p>
           <div className="dp-closeout-actions" style={{ justifyContent: 'flex-start' }}>
             <button
               type="button"
@@ -257,7 +261,7 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
                 setHardInterrupt(null);
               }}
             >
-              Start it now
+              {t('day.startItNow')}
             </button>
             <button
               type="button"
@@ -270,7 +274,7 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
                 if (onTasksChanged) onTasksChanged();
               }}
             >
-              Move to tomorrow
+              {t('day.moveToTomorrow')}
             </button>
           </div>
         </div>
@@ -280,11 +284,11 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
       {syncSummary && (syncSummary.total_count > 0 || syncSummary.failure_count > 0) && onOpenSyncQueue && (
         <div className="dp-today-sync-strip">
           <span>
-            Sync queue · {syncSummary.total_count} {syncSummary.total_count === 1 ? 'item' : 'items'} found today
-            {syncSummary.failure_count > 0 ? ` · ${syncSummary.failure_count} service needs attention` : ''}
+            {t('day.syncQueueStrip', { itemsPhrase: tp('plural.items', syncSummary.total_count) })}
+            {syncSummary.failure_count > 0 ? t('day.serviceNeedsAttention', { count: syncSummary.failure_count }) : ''}
           </span>
           <button type="button" className="dp-quiet-word-btn" onClick={onOpenSyncQueue}>
-            Open queue
+            {t('day.openQueue')}
           </button>
         </div>
       )}
@@ -297,7 +301,7 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
             {pendingProposal.proposed_moves.map(m => (
               <li key={m.task_id}>
                 <span dir="auto">{m.title}</span>
-                <span>{m.energy_price} energy → {m.proposed_date}</span>
+                <span>{m.energy_price} {t('common.energy')} → {m.proposed_date}</span>
               </li>
             ))}
           </ul>
@@ -308,7 +312,7 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
               disabled={busy}
               onClick={() => handleConfirmProposal(pendingProposal.id)}
             >
-              Apply smaller day
+              {t('day.applySmallerDay')}
             </button>
             <button
               type="button"
@@ -316,7 +320,7 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
               disabled={busy}
               onClick={() => handleCancelProposal(pendingProposal.id)}
             >
-              Keep today as is
+              {t('day.keepTodayAsIs')}
             </button>
           </div>
         </div>
@@ -326,60 +330,60 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
       <div className="dp-day-grid">
         {/* Left: Plum Balance Card + Scratch-note Arithmetic + Ranking Weights */}
         <div className="dp-day-left">
-          <section className="dp-balance-card" aria-label="Energy balance">
-            <span className="dp-balance-kicker">Today&apos;s balance</span>
+          <section className="dp-balance-card" aria-label={t('day.todaysBalance')}>
+            <span className="dp-balance-kicker">{t('day.todaysBalance')}</span>
             <div className="dp-balance-figure">
               <span className="dp-balance-num">{balanceRemaining}</span>
-              <span className="dp-balance-of">of {balanceSet} energy</span>
+              <span className="dp-balance-of">{t('day.ofEnergy', { balance: balanceSet })}</span>
             </div>
             <div className="dp-balance-well" role="progressbar" aria-valuenow={balanceRemaining} aria-valuemax={balanceSet}>
               <div className="dp-balance-fill" style={{ width: `${balancePct}%` }} />
             </div>
             <p className="dp-balance-caption">
               {balanceRemaining <= 0
-                ? 'Today’s balance is spent — ready to close out whenever you are.'
+                ? t('day.balanceSpentCaption')
                 : arith
                   ? (arith.fits_top
-                    ? `“${arith.top_task_title}” costs ${arith.top_task_price} energy, and it fits.`
-                    : `“${arith.top_task_title}” costs ${arith.top_task_price} energy — heavier than what is left.`)
-                  : `${dayData?.affordable_count ?? 0} open item(s) fit inside today.`}
+                    ? t('day.fitsTopCaption', { title: arith.top_task_title, price: arith.top_task_price })
+                    : t('day.overTopCaption', { title: arith.top_task_title, price: arith.top_task_price }))
+                  : t('day.affordableCountCaption', { itemsPhrase: tp('plural.items', dayData?.affordable_count ?? 0) })}
             </p>
           </section>
 
           {arith && (
-            <aside className="dp-scratch-card" aria-label="If you do the top task">
+            <aside className="dp-scratch-card" aria-label={t('day.ifTopTask')}>
               <span className="dp-scratch-tape" aria-hidden="true" />
-              <span className="dp-scratch-kicker">If you do the top task</span>
+              <span className="dp-scratch-kicker">{t('day.ifTopTask')}</span>
               <div className="dp-scratch-big">
                 {arith.after_top_remaining >= 0
-                  ? `${arith.after_top_remaining} left`
-                  : `${Math.abs(arith.after_top_remaining)} over`}
+                  ? t('day.energyLeft', { value: arith.after_top_remaining })
+                  : t('day.energyOver', { value: Math.abs(arith.after_top_remaining) })}
               </div>
               <p className="dp-scratch-math">
                 {arith.balance_remaining} − {arith.top_task_price} = {arith.after_top_remaining}.
                 {arith.second_task_title
-                  ? ` Then “${arith.second_task_title}” is ${arith.second_task_price} more.`
+                  ? t('day.thenSecond', { title: arith.second_task_title, price: arith.second_task_price })
                   : ''}
               </p>
             </aside>
           )}
 
-          <section className="dp-weights-card" aria-label="Ranking weights">
+          <section className="dp-weights-card" aria-label={t('day.rankingWeights')}>
             <button
               type="button"
               className="dp-weights-toggle"
               onClick={() => setWeightsOpen(v => !v)}
             >
-              <span>Ranking weights</span>
-              <span>{weightsOpen ? 'Hide' : 'Tune'}</span>
+              <span>{t('day.rankingWeights')}</span>
+              <span>{weightsOpen ? t('day.hide') : t('day.tune')}</span>
             </button>
             {weightsOpen && (
               <div className="dp-weights-body">
                 {[
-                  { key: 'urgency', label: 'Urgency (deadlines)' },
-                  { key: 'feasibility', label: 'Feasibility (fits today)' },
-                  { key: 'effort', label: 'Lightness (smaller effort)' },
-                  { key: 'interest', label: 'Interest' },
+                  { key: 'urgency', label: t('day.weightUrgency') },
+                  { key: 'feasibility', label: t('day.weightFeasibility') },
+                  { key: 'effort', label: t('day.weightEffort') },
+                  { key: 'interest', label: t('day.weightInterest') },
                 ].map(({ key, label }) => (
                   <label key={key} className="dp-weight-row">
                     <div className="dp-weight-head">
@@ -411,7 +415,7 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
         <div className="dp-day-right">
           <div className="dp-day-list-head">
             <span className="dp-day-list-title">
-              Ranked for today ({rankedTasks.length})
+              {t('day.rankedForToday', { count: rankedTasks.length })}
             </span>
             {onOpenAddModal && (
               <button
@@ -419,17 +423,17 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
                 className="dp-quiet-word-btn"
                 onClick={onOpenAddModal}
               >
-                + Capture task
+                {t('day.captureTask')}
               </button>
             )}
           </div>
 
           {loading ? (
-            <p className="dp-ritual-sub">Reading today&apos;s balance…</p>
+            <p className="dp-ritual-sub">{t('day.readingBalance')}</p>
           ) : rankedTasks.length === 0 ? (
             <div className="dp-closeout-card">
               <p className="dp-ritual-sub" style={{ textAlign: 'inherit' }}>
-                No open tasks right now. Capture something when it comes up, or close out the day.
+                {t('day.noOpenTasks')}
               </p>
             </div>
           ) : (
@@ -445,7 +449,7 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
                       <button
                         type="button"
                         className="dp-ring-btn"
-                        aria-label={`Complete ${item.title}`}
+                        aria-label={`${t('day.markDone')}: ${item.title}`}
                         disabled={busy}
                         onClick={() => {
                           if (isCompleting) {
@@ -462,30 +466,30 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
                       <div className="dp-day-row-body">
                         <div className="dp-day-row-title-line">
                           <span className="dp-day-row-title" dir="auto">{item.title}</span>
-                          {item.due_today && <span className="dp-due-today-tag">Due today</span>}
+                          {item.due_today && <span className="dp-due-today-tag">{t('day.dueToday')}</span>}
                         </div>
                         <div className="dp-day-row-meta">
-                          {formatHours(item.estimated_hours)} · {formatShortDeadline(item.deadline)}
-                          {item.intensity_class ? ` · ${item.intensity_class.replace(/_/g, ' ')}` : ''}
+                          {formatHours(item.estimated_hours)} · {formatShortDeadline(item.deadline, lang, t)}
+                          {item.intensity_class ? ` · ${t(`draft.intensity.${item.intensity_class}`)}` : ''}
                         </div>
                         <div className="dp-day-row-reason">{item.rank_reason}</div>
                       </div>
 
                       <span className={`dp-energy-chip${!item.fits_today ? ' dp-energy-chip--over' : ''}`}>
-                        {item.energy_price} energy
+                        {item.energy_price} {t('common.energy')}
                       </span>
                     </div>
 
                     {isCompleting && (
                       <div className="dp-cost-bar">
-                        <span>How much energy did this actually take? (estimated {item.energy_price})</span>
+                        <span>{t('day.actualCostPrompt', { price: item.energy_price })}</span>
                         <div className="dp-cost-controls">
                           <input
                             type="number"
                             min="1"
                             max="500"
                             className="dp-cost-input"
-                            aria-label="Actual energy cost"
+                            aria-label={t('day.actualCostPrompt', { price: item.energy_price })}
                             value={actualCostInput}
                             onChange={e => setActualCostInput(e.target.value)}
                           />
@@ -496,14 +500,14 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
                             disabled={busy}
                             onClick={() => handleCompleteTask(item)}
                           >
-                            Mark done
+                            {t('day.markDone')}
                           </button>
                           <button
                             type="button"
                             className="dp-quiet-word-btn dp-quiet-word-btn--muted"
                             onClick={() => setCompletingTaskId(null)}
                           >
-                            Cancel
+                            {t('common.cancel')}
                           </button>
                         </div>
                       </div>
@@ -516,7 +520,7 @@ export default function TodayView({ onTasksChanged, onOpenAddModal, onOpenSyncQu
 
           {dayData?.top_reason && (
             <div className="dp-day-order-reason">
-              Why this order: {dayData.top_reason}
+              {t('day.whyThisOrder', { reason: dayData.top_reason })}
             </div>
           )}
         </div>

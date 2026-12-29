@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Sparkles, Code, BrainCircuit, Globe } from 'lucide-react';
 import api from '../../services/api';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { LOCALE_META } from '../../i18n/localeCatalog';
 
 const TAG_ICONS = {
   cybersecurity: <Code className="w-5 h-5" />,
@@ -18,10 +20,12 @@ const TAG_LABELS = {
 };
 
 const InterestVault = () => {
+  const { t, lang, dir } = useLanguage();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const bcp47 = LOCALE_META[lang]?.bcp47 || undefined;
     api.getVaultDrops()
       .then(drops => {
         setItems(drops.map(d => ({
@@ -29,34 +33,34 @@ const InterestVault = () => {
           tag: d.metadata_json?.tag || 'general',
           icon: TAG_ICONS[d.metadata_json?.tag] || <Sparkles className="w-5 h-5" />,
           content: d.metadata_json?.fact || '',
-          date: d.unlocked_at ? new Date(d.unlocked_at).toLocaleDateString() : '',
+          date: d.unlocked_at ? new Date(d.unlocked_at).toLocaleDateString(bcp47) : '',
           label: TAG_LABELS[d.metadata_json?.tag] || d.metadata_json?.tag || 'General',
         })));
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, []);
+  }, [lang]);
 
   if (loading) {
     return (
-      <div className="max-w-4xl space-y-8">
+      <div className="max-w-4xl space-y-8" dir={dir}>
         <div className="bg-gradient-to-br from-purple-500/10 to-accent/10 border border-accent/20 rounded-2xl p-8 relative overflow-hidden">
-          <h2 className="text-2xl font-semibold text-text-primary mb-2">The Interest Vault</h2>
-          <p className="text-text-secondary">Loading vault drops...</p>
+          <h2 className="text-2xl font-semibold text-text-primary mb-2">{t('vault.title')}</h2>
+          <p className="text-text-secondary">{t('vault.loading')}</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="max-w-4xl space-y-8">
+    <div className="max-w-4xl space-y-8" dir={dir}>
       <div className="bg-gradient-to-br from-purple-500/10 to-accent/10 border border-accent/20 rounded-2xl p-8 relative overflow-hidden">
         <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
           <Sparkles className="w-32 h-32 text-accent" />
         </div>
-        <h2 className="text-2xl font-semibold text-text-primary mb-2">The Interest Vault</h2>
+        <h2 className="text-2xl font-semibold text-text-primary mb-2">{t('vault.title')}</h2>
         <p className="text-text-secondary max-w-2xl">
-          Rewards collected from completing focus blocks. Because dopamine shouldn't only come from checking boxes.
+          {t('vault.subtitle')}
         </p>
       </div>
 
@@ -76,7 +80,7 @@ const InterestVault = () => {
               </div>
               <span className="text-xs text-text-secondary">{item.date}</span>
             </div>
-            <p className="text-text-primary leading-relaxed text-sm group-hover:text-white transition-colors">
+            <p className="text-text-primary leading-relaxed text-sm group-hover:text-white transition-colors" dir="auto">
               {item.content}
             </p>
           </motion.div>

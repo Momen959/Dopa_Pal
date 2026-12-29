@@ -1,12 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import './Tasks.css';
 import api from '../../services/api';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { LOCALE_META } from '../../i18n/localeCatalog';
 
-function formatShortDate(iso) {
-  if (!iso) return 'No deadline';
+function formatShortDate(iso, lang, noDeadlineLabel) {
+  if (!iso) return noDeadlineLabel;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const bcp47 = LOCALE_META[lang]?.bcp47 || undefined;
+  return d.toLocaleDateString(bcp47, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 /**
@@ -22,6 +25,7 @@ function formatShortDate(iso) {
  * - External propagation failures surface explicitly with Retry (FR-TSK-10, 11)
  */
 export default function TasksView({ onOpenAddTask, onTasksChanged }) {
+  const { t, tp, lang, dir } = useLanguage();
   const [view, setView] = useState('open'); // 'open' | 'completed'
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -280,17 +284,17 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
   };
 
   return (
-    <div className="dp-tsk-root fade-in">
+    <div className="dp-tsk-root fade-in" dir={dir}>
       <div className="dp-tsk-header">
         <div>
-          <h1 className="dp-tsk-title">Tasks</h1>
+          <h1 className="dp-tsk-title">{t('tasks.title')}</h1>
           <p className="dp-tsk-subtitle">
-            Open work stays separate from completed history. Every spread change previews before anything moves.
+            {t('tasks.subtitle')}
           </p>
         </div>
         {onOpenAddTask && (
           <button type="button" className="dp-tsk-btn dp-tsk-btn--primary" onClick={onOpenAddTask}>
-            + Capture task
+            {t('day.captureTask')}
           </button>
         )}
       </div>
@@ -302,7 +306,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
       )}
 
       <div className="dp-tsk-controls">
-        <div className="dp-tsk-tabs" role="tablist" aria-label="Task list views">
+        <div className="dp-tsk-tabs" role="tablist" aria-label={t('tasks.title')}>
           <button
             type="button"
             role="tab"
@@ -310,7 +314,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
             className={`dp-tsk-tab${view === 'open' ? ' active' : ''}`}
             onClick={() => { setView('open'); setPage(1); setSelectedId(null); setDetail(null); }}
           >
-            Open
+            {t('tasks.tabOpen')}
           </button>
           <button
             type="button"
@@ -319,14 +323,14 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
             className={`dp-tsk-tab${view === 'completed' ? ' active' : ''}`}
             onClick={() => { setView('completed'); setPage(1); setSelectedId(null); setDetail(null); }}
           >
-            Completed History
+            {t('tasks.tabCompleted')}
           </button>
         </div>
 
         <div className="dp-tsk-filters">
           <input
             className="dp-tsk-input"
-            placeholder="Filter by title…"
+            placeholder={t('tasks.filterTitlePlaceholder')}
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(1); }}
           />
@@ -335,7 +339,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
             value={providerFilter}
             onChange={e => { setProviderFilter(e.target.value); setPage(1); }}
           >
-            <option value="">All sources</option>
+            <option value="">{t('tasks.allSources')}</option>
             <option value="google">Google</option>
             <option value="notion">Notion</option>
             <option value="jira">Jira</option>
@@ -346,7 +350,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
               className={`dp-tsk-btn${hardOnly ? ' dp-tsk-btn--primary' : ''}`}
               onClick={() => { setHardOnly(v => !v); setPage(1); }}
             >
-              Hard deadlines
+              {t('tasks.hardDeadlines')}
             </button>
           )}
         </div>
@@ -356,12 +360,12 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
         {/* Left: paginated task list (FR-TSK-01, 15, 16) */}
         <div>
           {loading ? (
-            <div className="dp-tsk-detail">Loading tasks…</div>
+            <div className="dp-tsk-detail">{t('tasks.loading')}</div>
           ) : listData.items.length === 0 ? (
             <div className="dp-tsk-detail">
               {view === 'open'
-                ? 'No open tasks match this filter.'
-                : 'No completed tasks recorded in history yet.'}
+                ? t('tasks.emptyOpen')
+                : t('tasks.emptyCompleted')}
             </div>
           ) : (
             <div className="dp-tsk-list">
@@ -372,37 +376,37 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                   onClick={() => setSelectedId(task.id)}
                 >
                   <div className="dp-tsk-row-top">
-                    <h3 className="dp-tsk-row-title">{task.title}</h3>
-                    {task.hard_deadline && <span className="dp-tsk-chip dp-tsk-chip--clay">Hard</span>}
+                    <h3 className="dp-tsk-row-title" dir="auto">{task.title}</h3>
+                    {task.hard_deadline && <span className="dp-tsk-chip dp-tsk-chip--clay">{t('tasks.hardBadge')}</span>}
                   </div>
 
                   {/* FR-TSK-15: deadline, price, and progress visible without opening */}
                   <div className="dp-tsk-meta-strip">
-                    <span className="dp-tsk-chip">{formatShortDate(task.deadline)}</span>
+                    <span className="dp-tsk-chip">{formatShortDate(task.deadline, lang, t('tasks.noDeadline'))}</span>
                     <span className="dp-tsk-chip dp-tsk-chip--plum">
-                      {task.price != null ? `${task.price} energy` : 'No price yet'}
+                      {task.price != null ? `${task.price} ${t('common.energy')}` : t('tasks.noPriceYet')}
                     </span>
                     {view === 'completed' && (
                       <>
                         {task.actual_cost_total != null && (
-                          <span className="dp-tsk-chip dp-tsk-chip--green">Cost: {task.actual_cost_total}</span>
+                          <span className="dp-tsk-chip dp-tsk-chip--green">{t('tasks.costLabel', { value: task.actual_cost_total })}</span>
                         )}
                         {task.pp_awarded > 0 && (
                           <span className="dp-tsk-chip dp-tsk-chip--plum">+{task.pp_awarded} PP</span>
                         )}
                         {task.completed_at && (
-                          <span className="dp-tsk-chip">Finished {formatShortDate(task.completed_at)}</span>
+                          <span className="dp-tsk-chip">{t('tasks.finishedLabel', { date: formatShortDate(task.completed_at, lang, t('tasks.noDeadline')) })}</span>
                         )}
                       </>
                     )}
                     {task.moved_from_date && (
-                      <span className="dp-tsk-chip">Moved from {task.moved_from_date}</span>
+                      <span className="dp-tsk-chip">{t('tasks.movedFromLabel', { date: task.moved_from_date })}</span>
                     )}
                     {(task.linked_services || []).map((l, i) => (
                       <span key={i} className="dp-tsk-chip">{l.provider}</span>
                     ))}
                     {task.has_propagation_divergence && (
-                      <span className="dp-tsk-chip dp-tsk-chip--clay">Sync retry needed</span>
+                      <span className="dp-tsk-chip dp-tsk-chip--clay">{t('tasks.syncRetryNeeded')}</span>
                     )}
                   </div>
 
@@ -414,7 +418,11 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                       />
                     </div>
                     <span className="dp-tsk-progress-label">
-                      {task.progress?.completed_blocks || 0}/{task.progress?.total_blocks || 0} blocks ({task.progress?.percent || 0}%)
+                      {t('tasks.blocksProgress', {
+                        done: task.progress?.completed_blocks || 0,
+                        total: task.progress?.total_blocks || 0,
+                        pct: task.progress?.percent || 0,
+                      })}
                     </span>
                   </div>
                 </div>
@@ -424,7 +432,11 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
 
           <div className="dp-tsk-pager">
             <span>
-              Page {listData.page} of {listData.total_pages} · {listData.total} task(s)
+              {t('tasks.pageSummary', {
+                page: listData.page,
+                totalPages: listData.total_pages,
+                tasksPhrase: tp('plural.tasks', listData.total),
+              })}
             </span>
             <div style={{ display: 'flex', gap: 8 }}>
               <button
@@ -433,7 +445,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                 disabled={!listData.has_prev}
                 onClick={() => setPage(p => Math.max(1, p - 1))}
               >
-                Previous
+                {t('common.previous')}
               </button>
               <button
                 type="button"
@@ -441,7 +453,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                 disabled={!listData.has_next}
                 onClick={() => setPage(p => p + 1)}
               >
-                Next
+                {t('common.next')}
               </button>
             </div>
           </div>
@@ -450,17 +462,17 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
         {/* Right: Task Detail & Work Controls */}
         <div className="dp-tsk-detail">
           {!selectedId ? (
-            <p className="dp-tsk-subtitle">Select a task on the left to inspect its blocks, deadline spread, or sync links.</p>
+            <p className="dp-tsk-subtitle">{t('tasks.selectPrompt')}</p>
           ) : detailLoading || !detail ? (
-            <p className="dp-tsk-subtitle">Loading task detail…</p>
+            <p className="dp-tsk-subtitle">{t('tasks.loadingDetail')}</p>
           ) : (
             <>
               <div>
-                <h2 style={{ margin: '0 0 6px', fontSize: '1.15rem' }}>{detail.title}</h2>
+                <h2 style={{ margin: '0 0 6px', fontSize: '1.15rem' }} dir="auto">{detail.title}</h2>
                 <div className="dp-tsk-meta-strip">
                   <span className="dp-tsk-chip">{detail.status}</span>
-                  <span className="dp-tsk-chip">{formatShortDate(detail.deadline)}</span>
-                  {detail.price != null && <span className="dp-tsk-chip dp-tsk-chip--plum">{detail.price} energy</span>}
+                  <span className="dp-tsk-chip">{formatShortDate(detail.deadline, lang, t('tasks.noDeadline'))}</span>
+                  {detail.price != null && <span className="dp-tsk-chip dp-tsk-chip--plum">{detail.price} {t('common.energy')}</span>}
                   {detail.pp_awarded > 0 && <span className="dp-tsk-chip dp-tsk-chip--green">+{detail.pp_awarded} PP</span>}
                 </div>
               </div>
@@ -474,7 +486,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                     disabled={busy}
                     onClick={() => handleCompleteTask(null)}
                   >
-                    Mark complete
+                    {t('tasks.markComplete')}
                   </button>
                   <button
                     type="button"
@@ -482,7 +494,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                     disabled={busy}
                     onClick={handleMoveTomorrow}
                   >
-                    Move to tomorrow
+                    {t('tasks.moveToTomorrow')}
                   </button>
                   <button
                     type="button"
@@ -490,7 +502,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                     disabled={busy}
                     onClick={() => setConfirmLocalDelete(v => !v)}
                   >
-                    Delete in DopaPal
+                    {t('tasks.deleteInApp')}
                   </button>
                 </div>
               )}
@@ -498,7 +510,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
               {/* FR-TSK-05: Prompt when completing a task that still has unmarked blocks */}
               {completePrompt && (
                 <div className="dp-tsk-preview dp-tsk-preview--warn">
-                  <strong style={{ display: 'block', marginBottom: 6 }}>Unmarked blocks remain</strong>
+                  <strong style={{ display: 'block', marginBottom: 6 }}>{t('tasks.unmarkedBlocksTitle')}</strong>
                   <p className="dp-tsk-subtitle" style={{ marginBottom: 10 }}>{completePrompt.prompt}</p>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button
@@ -507,7 +519,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                       disabled={busy}
                       onClick={() => handleCompleteTask(true)}
                     >
-                      Mark all {completePrompt.pending_block_count} done too
+                      {t('tasks.markAllBlocksDone', { count: completePrompt.pending_block_count })}
                     </button>
                     <button
                       type="button"
@@ -515,7 +527,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                       disabled={busy}
                       onClick={() => handleCompleteTask(false)}
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </button>
                   </div>
                 </div>
@@ -525,10 +537,10 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
               {confirmLocalDelete && (
                 <div className="dp-tsk-preview dp-tsk-preview--warn">
                   <strong style={{ display: 'block', color: '#C4643C', marginBottom: 6 }}>
-                    Delete only in DopaPal?
+                    {t('tasks.deleteLocalTitle')}
                   </strong>
                   <p className="dp-tsk-subtitle" style={{ marginBottom: 10 }}>
-                    This removes only your DopaPal copy, leaves any linked Google/Notion/Jira item untouched, and records a dismissal so it will not be imported again. To delete the item in the external service too, ask the Assistant in Chat.
+                    {t('tasks.deleteLocalDesc')}
                   </p>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button
@@ -537,10 +549,10 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                       disabled={busy}
                       onClick={handleInAppDelete}
                     >
-                      Delete DopaPal copy
+                      {t('tasks.deleteLocalConfirm')}
                     </button>
                     <button type="button" className="dp-tsk-btn" onClick={() => setConfirmLocalDelete(false)}>
-                      Cancel
+                      {t('common.cancel')}
                     </button>
                   </div>
                 </div>
@@ -549,7 +561,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
               {/* FR-TSK-02 & FR-TSK-03: Change deadline with preview-before-apply */}
               {detail.status !== 'completed' && (
                 <div className="dp-tsk-detail-section">
-                  <div className="dp-tsk-section-label">Change deadline (previews new spread first)</div>
+                  <div className="dp-tsk-section-label">{t('tasks.changeDeadlineLabel')}</div>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <input
                       type="date"
@@ -563,7 +575,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                       disabled={busy || !newDeadline}
                       onClick={handleProposeDeadline}
                     >
-                      Preview new spread
+                      {t('tasks.previewNewSpread')}
                     </button>
                   </div>
                 </div>
@@ -573,16 +585,16 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
               {activeSpread && activeSpread.state === 'pending' && (
                 <div className="dp-tsk-preview">
                   <strong style={{ display: 'block', marginBottom: 6 }}>
-                    Proposed spread ({activeSpread.cause}) — nothing applied yet
+                    {t('tasks.proposedSpreadHead', { cause: activeSpread.cause })}
                   </strong>
                   {activeSpread.proposed_deadline && activeSpread.proposed_deadline !== activeSpread.old_deadline && (
                     <p className="dp-tsk-subtitle" style={{ marginBottom: 8 }}>
-                      Deadline: {formatShortDate(activeSpread.old_deadline)} → <strong>{formatShortDate(activeSpread.proposed_deadline)}</strong>
+                      {t('draft.deadline')}: {formatShortDate(activeSpread.old_deadline, lang, t('tasks.noDeadline'))} → <strong>{formatShortDate(activeSpread.proposed_deadline, lang, t('tasks.noDeadline'))}</strong>
                     </p>
                   )}
                   {(activeSpread.blocks || []).map(b => (
                     <div key={b.id} className="dp-tsk-spread-row">
-                      <span>#{b.sequence} {b.title} ({b.duration_minutes}m)</span>
+                      <span dir="auto">#{b.sequence} {b.title} ({b.duration_minutes}m)</span>
                       <span>
                         {b.old_scheduled_date && b.old_scheduled_date !== b.scheduled_date
                           ? `${b.old_scheduled_date} → `
@@ -598,7 +610,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                       disabled={busy}
                       onClick={handleConfirmSpread}
                     >
-                      Confirm spread
+                      {t('tasks.confirmSpread')}
                     </button>
                     <button
                       type="button"
@@ -606,7 +618,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                       disabled={busy}
                       onClick={handleCancelSpread}
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </button>
                   </div>
                 </div>
@@ -614,17 +626,17 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
 
               {/* Blocks list (FR-TSK-04, 06, 07) */}
               <div className="dp-tsk-detail-section">
-                <div className="dp-tsk-section-label">Blocks ({(detail.sub_blocks || []).length})</div>
+                <div className="dp-tsk-section-label">{t('tasks.blocksHeading', { count: (detail.sub_blocks || []).length })}</div>
                 {(detail.sub_blocks || []).map(blk => (
                   <div key={blk.id} className="dp-tsk-block">
                     <div className="dp-tsk-block-head">
                       <div>
-                        <strong style={{ fontSize: '0.88rem' }}>
+                        <strong style={{ fontSize: '0.88rem' }} dir="auto">
                           #{blk.sequence} {blk.title}
                         </strong>
                         <div className="dp-tsk-subtitle">
-                          {blk.duration_minutes} min · {blk.scheduled_date} · {blk.status}
-                          {blk.actual_cost != null ? ` · cost ${blk.actual_cost}` : ''}
+                          {blk.duration_minutes} {t('common.minShort')} · {blk.scheduled_date} · {blk.status}
+                          {blk.actual_cost != null ? ` · ${t('tasks.costLabel', { value: blk.actual_cost })}` : ''}
                         </div>
                       </div>
                       {blk.status !== 'completed' && detail.status !== 'completed' && (
@@ -642,7 +654,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                               }
                             }}
                           >
-                            Edit
+                            {t('common.edit')}
                           </button>
                           <button
                             type="button"
@@ -650,7 +662,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                             disabled={busy}
                             onClick={() => handleCompleteBlock(blk.id)}
                           >
-                            Done
+                            {t('common.done')}
                           </button>
                         </div>
                       )}
@@ -666,14 +678,14 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                           style={{ width: 90 }}
                           value={blockDuration}
                           onChange={e => setBlockDuration(e.target.value)}
-                          aria-label="Block minutes"
+                          aria-label={t('common.minShort')}
                         />
                         <input
                           type="date"
                           className="dp-tsk-input"
                           value={blockDate}
                           onChange={e => setBlockDate(e.target.value)}
-                          aria-label="Block date"
+                          aria-label={t('assistant.targetDate')}
                         />
                         <button
                           type="button"
@@ -681,7 +693,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                           disabled={busy}
                           onClick={() => handleProposeBlockEdit(blk.id)}
                         >
-                          Preview re-spread
+                          {t('tasks.previewRespread')}
                         </button>
                       </div>
                     )}
@@ -692,7 +704,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
               {/* Linked services & propagation status (FR-TSK-10, 11) */}
               {(detail.linked_services || []).length > 0 && (
                 <div className="dp-tsk-detail-section">
-                  <div className="dp-tsk-section-label">Linked Services & Propagation</div>
+                  <div className="dp-tsk-section-label">{t('tasks.linkedServices')}</div>
                   <div className="dp-tsk-meta-strip">
                     {detail.linked_services.map((l, i) => (
                       <span key={i} className="dp-tsk-chip">
@@ -703,11 +715,11 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                   {(detail.propagation_failures || []).length > 0 && (
                     <div className="dp-tsk-preview dp-tsk-preview--warn" style={{ marginTop: 8 }}>
                       <strong style={{ display: 'block', color: '#C4643C', marginBottom: 4 }}>
-                        External propagation failed
+                        {t('tasks.propagationFailed')}
                       </strong>
                       {detail.propagation_failures.map(f => (
                         <div key={f.job_id} className="dp-tsk-subtitle">
-                          {f.provider} ({f.external_id}): {f.last_error} (attempts: {f.attempts})
+                          {f.provider} ({f.external_id}): {f.last_error} ({f.attempts})
                         </div>
                       ))}
                       <button
@@ -717,7 +729,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                         disabled={busy}
                         onClick={() => handleRetryPropagation(detail.id)}
                       >
-                        Retry propagation now
+                        {t('tasks.retryPropagation')}
                       </button>
                     </div>
                   )}
@@ -727,10 +739,10 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
               {/* Move history (FR-TSK-14) */}
               {(detail.move_history || []).length > 0 && (
                 <div className="dp-tsk-detail-section">
-                  <div className="dp-tsk-section-label">Move History</div>
+                  <div className="dp-tsk-section-label">{t('tasks.moveHistory')}</div>
                   {detail.move_history.map(m => (
                     <div key={m.move_id} className="dp-tsk-subtitle">
-                      Moved from <strong>{m.from_date}</strong> to <strong>{m.to_date}</strong> ({m.reason})
+                      {t('tasks.movedHistoryRow', { from: m.from_date, to: m.to_date, reason: m.reason })}
                     </div>
                   ))}
                 </div>

@@ -1,15 +1,20 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
 import { LANGUAGE_OPTIONS, translations } from '../locales';
-import { getBcp47ForLang, getFirstDayOfWeek } from '../i18n/localeCatalog';
+import {
+  formatPluralForLang,
+  getBcp47ForLang,
+  getFirstDayOfWeek,
+  interpolateTemplate,
+  textDirectionForLocale,
+} from '../i18n/localeCatalog';
 
 const LanguageContext = createContext();
-const RTL_LANGS = new Set(['ar', 'fa', 'ur', 'he']);
 const SUPPORTED_CODES = new Set(LANGUAGE_OPTIONS.map(o => o.code));
 
 /**
  * FR-LOC-10 / AC-ACC-10: detect the OS/browser system locale synchronously on frame 1
- * so client and server agree before the language question is drawn (never flashing Arabic -> English).
+ * so client and server agree before the language question is drawn.
  */
 export function detectSystemLanguage() {
   if (typeof navigator === 'undefined') return 'en';
@@ -43,8 +48,18 @@ export function LanguageProvider({ children }) {
 
   const loggedMissingRef = useRef(new Set());
 
-  // Sync from backend only after language has been explicitly settled so a fresh install
-  // never flashes detected system locale and flips to backend defaults (AC-ACC-10).
+  const logMissingOnce = useCallback((targetLang, key) => {
+    const logKey = `${targetLang}:${key}`;
+    if (!loggedMissingRef.current.has(logKey)) {
+      loggedMissingRef.current.add(logKey);
+      console.debug(`[i18n-missing] lang=${targetLang} key=${key}`);
+      if (typeof api.logMissingTranslationKey === 'function') {
+        api.logMissingTranslationKey(targetLang, key, 'client').catch(() => {});
+      }
+    }
+  }, []);
+
+  // Sync from backend only after language has been explicitly settled (AC-ACC-10).
   useEffect(() => {
     let chosen = false;
     try { chosen = localStorage.getItem('dopapal_lang_chosen') === '1'; } catch {}
@@ -63,9 +78,9 @@ export function LanguageProvider({ children }) {
       .catch(() => {});
   }, []);
 
-  // FR-ONB-17 / FR-LOC-03: apply mirrored RTL/LTR direction and lang attribute immediately on every change
+  // FR-ONB-17 / FR-LOC-03: apply mirrored RTL/LTR direction identically for ar, fa, ur, he.
   useEffect(() => {
-    const dir = RTL_LANGS.has(lang) ? 'rtl' : 'ltr';
+    const dir = textDirectionForLocale(lang);
     document.documentElement.setAttribute('dir', dir);
     document.documentElement.setAttribute('lang', lang);
   }, [lang]);
@@ -74,7 +89,6 @@ export function LanguageProvider({ children }) {
     const safeLang = SUPPORTED_CODES.has(newLang) ? newLang : 'en';
     const prevLang = lang;
     setLang(safeLang);
-    // FR-ONB-17: voice follows interface language immediately unless user explicitly decoupled spokenLang
     if (spokenLang === null || spokenLang === prevLang) {
       setSpokenLang(safeLang);
       try { localStorage.setItem('dopapal_spoken_lang', safeLang); } catch {}
@@ -103,31 +117,39 @@ export function LanguageProvider({ children }) {
     }
   }, [lang]);
 
-  // FR-LOC-09 / AC-ACC-09: ALWAYS fall back to English (NEVER return a raw key name if English has it)
-  // and log missing keys ONCE for translators rather than showing them to the user.
-  const t = useCallback((key, fallback) => {
+  /**
+   * FR-LOC-09 / AC-ACC-09: Unified 11-language lookup.
+   * - ALWAYS falls back to English (never returns a raw key name if English defines it).
+   * - Logs missing keys ONCE for translators.
+   * - Accepts optional `{ param: value }` interpolation object OR fallback string.
+   */
+  const t = useCallback((key, paramsOrFallback) => {
+    const isParams = paramsOrFallback && typeof paramsOrFallback === 'object';
+    const fallbackStr = typeof paramsOrFallback === 'string' ? paramsOrFallback : '';
     const dict = translations[lang];
+    let raw = null;
     if (dict && Object.prototype.hasOwnProperty.call(dict, key) && dict[key]) {
-      return dict[key];
-    }
-    if (lang !== 'en') {
-      const logKey = `${lang}:${key}`;
-      if (!loggedMissingRef.current.has(logKey)) {
-        loggedMissingRef.current.add(logKey);
-        console.debug(`[i18n-missing] lang=${lang} key=${key}`);
-        if (typeof api.logMissingTranslationKey === 'function') {
-          api.logMissingTranslationKey(lang, key, 'client').catch(() => {});
-        }
+      raw = dict[key];
+    } else {
+      if (lang !== 'en') logMissingOnce(lang, key);
+      if (translations.en && Object.prototype.hasOwnProperty.call(translations.en, key) && translations.en[key]) {
+        raw = translations.en[key];
+      } else {
+        raw = fallbackStr;
       }
     }
-    if (translations.en && Object.prototype.hasOwnProperty.call(translations.en, key) && translations.en[key]) {
-      return translations.en[key];
-    }
-    return fallback ?? '';
-  }, [lang]);
+    return isParams ? interpolateTemplate(raw, paramsOrFallback) : raw;
+  }, [lang, logMissingOnce]);
+
+  /**
+   * CLDR cardinal pluralizer backed by native `Intl.PluralRules(bcp47)` (zero English-only assumptions).
+   */
+  const tp = useCallback((baseKey, count, params = {}) => (
+    formatPluralForLang(lang, baseKey, count, params, logMissingOnce)
+  ), [lang, logMissingOnce]);
 
   const effectiveSpokenLang = spokenLang || lang;
-  const direction = RTL_LANGS.has(lang) ? 'rtl' : 'ltr';
+  const direction = textDirectionForLocale(lang);
 
   return (
     <LanguageContext.Provider
@@ -143,6 +165,7 @@ export function LanguageProvider({ children }) {
         changeLanguage,
         changeSpokenLanguage,
         t,
+        tp,
       }}
     >
       {children}

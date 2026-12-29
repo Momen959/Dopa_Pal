@@ -24,6 +24,7 @@ from app.models.day import (
 from app.models.state import StateLog
 from app.models.task import SubBlock, Task
 from app.models.user import User
+from app.services import locale_service
 
 # Interim configurable per-class energy rates (units per hour, TBD-09).
 # Unconstrained data — NOT fixed in schema — and calibrated per account on completion (FR-DAY-07).
@@ -440,29 +441,17 @@ def _build_rank_reason(
     interest_score: Optional[float],
     language: str = "en",
 ) -> str:
-    is_ar = (language or "en").lower().startswith("ar")
-    if is_ar:
-        if due_today and fits_today:
-            return f"معاده النهارده ومناسب لطاقتك الباقية ({price} من {balance_remaining})."
-        if due_today and not fits_today:
-            return f"معاده النهارده، لكنه محتاج {price} طاقة وأكبر من الباقي ({balance_remaining})."
-        if fits_today and deadline is not None:
-            return f"يناسب الباقي من يومك ({price} طاقة) وله ميعاد قريب."
-        if fits_today:
-            return f"يناسب الباقي من يومك ({price} طاقة) وممكن تخلصه بهدوء."
-        return f"محتاج {price} طاقة — أكبر من الباقي النهارده ({balance_remaining})."
-
     if due_today and fits_today:
-        return f"Due today, and it fits inside the {balance_remaining} energy you have left ({price} energy)."
+        return locale_service.translate_server(language, "day.rank_due_fits", price=price, remaining=balance_remaining)
     if due_today and not fits_today:
-        return f"Due today, but costs {price} energy — more than the {balance_remaining} left today."
+        return locale_service.translate_server(language, "day.rank_due_over", price=price, remaining=balance_remaining)
     if fits_today and interest_known and (interest_score or 0) >= 0.7:
-        return f"Fits today's remaining balance ({price} of {balance_remaining}) and matches your interests."
+        return locale_service.translate_server(language, "day.rank_fits_interest", price=price, remaining=balance_remaining)
     if fits_today and deadline is not None:
-        return f"Fits inside what is left today ({price} of {balance_remaining}) with an upcoming deadline."
+        return locale_service.translate_server(language, "day.rank_fits_deadline", price=price, remaining=balance_remaining)
     if fits_today:
-        return f"Fits comfortably inside today's remaining {balance_remaining} energy."
-    return f"Costs {price} energy, which exceeds the {balance_remaining} remaining today."
+        return locale_service.translate_server(language, "day.rank_fits_plain", price=price, remaining=balance_remaining)
+    return locale_service.translate_server(language, "day.rank_over", price=price, remaining=balance_remaining)
 
 
 def rank_tasks_for_day(
@@ -573,9 +562,7 @@ def rank_tasks_for_day(
     affordable = [it for it in ranked_items if it["fits_today"]]
     top = ranked_items[0] if ranked_items else None
     second = ranked_items[1] if len(ranked_items) > 1 else None
-    top_reason = top["rank_reason"] if top else (
-        "No open tasks waiting right now." if not (language or "en").startswith("ar") else "مافيش مهام مفتوحة دلوقتي."
-    )
+    top_reason = top["rank_reason"] if top else locale_service.translate_server(language, "day.no_open_tasks")
 
     arithmetic_preview = None
     if top is not None:
@@ -684,21 +671,28 @@ def _classify_checkup_answer(answer_text: Optional[str], level: Optional[str]) -
 def get_checkup_prompt(db: Session, account_id: int, user: User, day: Optional[datetime.date] = None) -> dict[str, Any]:
     target_day = day or datetime.date.today()
     record = get_or_create_day_record(db, account_id, target_day, user=user)
-    is_ar = (user.language or "en").lower().startswith("ar")
-    question = "إنت عندك قد إيه النهارده؟" if is_ar else "Morning. How much do you have today, honestly?"
-    choices = (
-        [
-            {"id": "low", "label": "مش كتير", "hint": "نخلّي اليوم خفيف على قدّك", "balance": 35},
-            {"id": "medium", "label": "كام ساعة كويسة", "hint": "يوم متوازن بدون ضغط", "balance": 70},
-            {"id": "high", "label": "يوم كامل تقريباً", "hint": "عندك مساحة كويسة النهارده", "balance": 100},
-        ]
-        if is_ar
-        else [
-            {"id": "low", "label": "Not much today", "hint": "Keep the day light and gentle", "balance": 35},
-            {"id": "medium", "label": "A few good hours", "hint": "A steady, realistic day", "balance": 70},
-            {"id": "high", "label": "Pretty full tank", "hint": "Room for heavier work today", "balance": 100},
-        ]
-    )
+    lang = locale_service.normalize_locale_code(user.language) or "en"
+    question = locale_service.translate_server(lang, "checkup.open_prompt")
+    choices = [
+        {
+            "id": "low",
+            "label": locale_service.translate_server(lang, "checkup.choice.low"),
+            "hint": locale_service.translate_server(lang, "checkup.choice.low_hint"),
+            "balance": 35,
+        },
+        {
+            "id": "medium",
+            "label": locale_service.translate_server(lang, "checkup.choice.medium"),
+            "hint": locale_service.translate_server(lang, "checkup.choice.medium_hint"),
+            "balance": 70,
+        },
+        {
+            "id": "high",
+            "label": locale_service.translate_server(lang, "checkup.choice.high"),
+            "hint": locale_service.translate_server(lang, "checkup.choice.high_hint"),
+            "balance": 100,
+        },
+    ]
     pending_proposal = (
         db.query(DayResizeProposal)
         .filter(
@@ -752,7 +746,8 @@ def submit_checkup(
     tier, inferred_balance, mood_score = _classify_checkup_answer(answer_text, level)
     balance_set = max(10, min(150, int(balance_override))) if balance_override is not None else inferred_balance
 
-    is_ar = (user.language or "en").lower().startswith("ar")
+    lang = locale_service.normalize_locale_code(user.language) or "en"
+    lang_spec = locale_service.LANGUAGE_SPEC_BY_CODE[lang]
     driven_by = "scripted"
     reply: Optional[str] = None
     if use_llm and llm_client is not None and (answer_text or "").strip():
@@ -762,7 +757,7 @@ def submit_checkup(
                 f"User answer: {(answer_text or '').strip()!r}. "
                 f"Their daily energy balance is set to {balance_set}. "
                 "Reply in ONE warm, calm, non-judgmental sentence (no exclamation marks, no guilt, no follow-up questions). "
-                + ("Reply in warm Egyptian Arabic." if is_ar else "Reply in plain English.")
+                f"Reply naturally in {lang_spec.english_name} ({lang_spec.bcp47})."
             )
             generated = llm_client.chat(
                 messages=[{"role": "user", "content": prompt}],
@@ -776,18 +771,7 @@ def submit_checkup(
             reply = None
 
     if not reply:
-        if is_ar:
-            reply = {
-                "low": f"تمام، خلّينا اليوم على {balance_set} طاقة — هتمشي بهدوء ومن غير ضغط.",
-                "medium": f"حلو، يومك على {balance_set} طاقة. نبدأ بأكتر حاجة مناسبة دلوقتي.",
-                "high": f"جميل، يومك فيه {balance_set} طاقة النهارده.",
-            }[tier]
-        else:
-            reply = {
-                "low": f"Got it — setting today to {balance_set} energy so the day stays light.",
-                "medium": f"Steady day — balance is set to {balance_set} energy.",
-                "high": f"Solid tank today — balance is set to {balance_set} energy.",
-            }[tier]
+        reply = locale_service.translate_server(lang, f"checkup.done_{tier}", balance=balance_set)
 
     # Update single DayRecord row (FR-DAY-13, FR-DAY-14, AC-DAY-06)
     history = list((record.checkup_answers or {}).get("turns", [])) if isinstance(record.checkup_answers, dict) else []
@@ -911,10 +895,12 @@ def _create_resize_proposal_if_needed(
         old.status = "cancelled"
         old.resolved_at = _utcnow_naive()
 
-    reason = (
-        f"بما إن طاقتك النهارده {proposed_balance}، نقترح نأجل {len(proposed_moves)} مهام لبكرة."
-        if (language or "en").lower().startswith("ar")
-        else f"With {proposed_balance} energy today, we can lighten the day by moving {len(proposed_moves)} task(s) to tomorrow."
+    tasks_phrase = locale_service.translate_plural_server(language, "plural.tasks", len(proposed_moves))
+    reason = locale_service.translate_server(
+        language,
+        "day.resize_reason",
+        balance=proposed_balance,
+        tasks_phrase=tasks_phrase,
     )
     prop = DayResizeProposal(
         id=str(uuid.uuid4()),
@@ -1077,12 +1063,7 @@ def get_closeout_state(
     should_open, trigger = should_open_closeout(record, now=now)
     completed, remaining, pp_earned = _collect_day_completed_and_remaining(db, account_id, target_day)
 
-    is_ar = (user.language or "en").lower().startswith("ar")
-    verdict = (
-        "كفاية كده النهارده — عملت شغل كويس."
-        if is_ar
-        else "The day is done. You did enough today."
-    )
+    verdict = locale_service.translate_server(user.language, "closeout.verdict")
 
     # Order of summary sections strictly puts completed BEFORE remaining (FR-DAY-22 / AC-DAY-07)
     sections = [
@@ -1135,12 +1116,7 @@ def continue_day_from_closeout(
     db.commit()
     db.refresh(record)
 
-    is_ar = (user.language or "en").lower().startswith("ar")
-    message = (
-        f"تمام، زودنا رصيد النهارده لـ {record.balance_set} — كمّل على راحتك."
-        if is_ar
-        else f"Balance raised to {record.balance_set}. The day stays open."
-    )
+    message = locale_service.translate_server(user.language, "day.continue_msg", balance=record.balance_set)
     return {
         "closed": False,
         "added_energy": added,
@@ -1198,12 +1174,7 @@ def accept_closeout(
     db.commit()
     db.refresh(record)
 
-    is_ar = (user.language or "en").lower().startswith("ar")
-    message = (
-        "عملت كفاية النهارده وشغل كويس فعلاً. الباقي اتنقل لبكرة من غير ما حاجة تضيع."
-        if is_ar
-        else "You did enough today, and you did well. Everything left has moved quietly to tomorrow."
-    )
+    message = locale_service.translate_server(user.language, "closeout.accepted")
 
     return {
         "closed": True,

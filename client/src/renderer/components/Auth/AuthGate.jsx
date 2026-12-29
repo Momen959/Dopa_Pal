@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import './Auth.css';
 import api, { getAuthToken, clearAuthToken } from '../../services/api';
 import { useTheme } from '../../contexts/ThemeContext';
-import { detectSystemLanguage } from '../../contexts/LanguageContext';
+import { useLanguage, detectSystemLanguage } from '../../contexts/LanguageContext';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 import StorageChoiceScreen from '../Storage/StorageChoiceScreen';
 import OnboardingFlow from '../Onboarding/OnboardingFlow';
@@ -17,6 +17,7 @@ import OnboardingFlow from '../Onboarding/OnboardingFlow';
  */
 export default function AuthGate({ children }) {
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
+  const { t, dir } = useLanguage();
   const [checking, setChecking] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
   const [accountInfo, setAccountInfo] = useState(null);
@@ -143,7 +144,7 @@ export default function AuthGate({ children }) {
 
   if (checking) {
     return (
-      <div className="dp-auth-shell">
+      <div className="dp-auth-shell" dir={dir}>
         <div className="dp-auth-card" style={{ textAlign: 'center' }}>
           <DopaPalOrb
             state="thinking"
@@ -152,7 +153,7 @@ export default function AuthGate({ children }) {
             size={76}
             reducedMotion={reducedMotion}
           />
-          <p className="dp-auth-sub" style={{ marginTop: 14 }}>Checking your session…</p>
+          <p className="dp-auth-sub" style={{ marginTop: 14 }}>{t('auth.checkingSession')}</p>
         </div>
       </div>
     );
@@ -200,10 +201,10 @@ export default function AuthGate({ children }) {
       !window.electronAPI?.localStoreStatus
     ) {
       return (
-        <div className="dp-auth-shell">
+        <div className="dp-auth-shell" dir={dir}>
           <div className="dp-auth-card">
             <div className="dp-auth-hero">
-              <h1 className="dp-auth-title">Your data is on another device</h1>
+              <h1 className="dp-auth-title">{t('auth.otherDeviceTitle')}</h1>
               <p className="dp-auth-sub">{accountInfo.second_device_local_notice}</p>
             </div>
             <button
@@ -212,7 +213,7 @@ export default function AuthGate({ children }) {
               style={{ width: '100%' }}
               onClick={() => setSecondDeviceNoticeAck(true)}
             >
-              Continue (import export or manage storage in Settings)
+              {t('auth.otherDeviceContinue')}
             </button>
           </div>
         </div>
@@ -223,7 +224,7 @@ export default function AuthGate({ children }) {
   }
 
   return (
-    <div className="dp-auth-shell">
+    <div className="dp-auth-shell" dir={dir}>
       <div className="dp-auth-card">
         <div className="dp-auth-hero">
           <DopaPalOrb
@@ -233,9 +234,9 @@ export default function AuthGate({ children }) {
             size={74}
             reducedMotion={reducedMotion}
           />
-          <h1 className="dp-auth-title">Welcome to DopaPal</h1>
+          <h1 className="dp-auth-title">{t('auth.welcomeTitle')}</h1>
           <p className="dp-auth-sub">
-            Sign in with your email and password so your tasks, blocks, drafts, and energy history stay strictly yours.
+            {t('auth.welcomeSub')}
           </p>
         </div>
 
@@ -248,7 +249,7 @@ export default function AuthGate({ children }) {
               className={`dp-auth-tab${mode === 'claim' ? ' active' : ''}`}
               onClick={() => { setMode('claim'); setError(''); }}
             >
-              Finish setup
+              {t('auth.tabClaim')}
             </button>
           )}
           <button
@@ -258,7 +259,7 @@ export default function AuthGate({ children }) {
             className={`dp-auth-tab${mode === 'login' ? ' active' : ''}`}
             onClick={() => { setMode('login'); setError(''); }}
           >
-            Sign in
+            {t('auth.tabLogin')}
           </button>
           <button
             type="button"
@@ -267,26 +268,26 @@ export default function AuthGate({ children }) {
             className={`dp-auth-tab${mode === 'register' ? ' active' : ''}`}
             onClick={() => { setMode('register'); setError(''); }}
           >
-            Create account
+            {t('auth.tabRegister')}
           </button>
         </div>
 
         {mode === 'claim' && migrationInfo?.has_unclaimed_migrated_account && (
           <div className="dp-auth-banner">
-            Your existing tasks, sub-blocks, and drafts were preserved. Enter your migrated account email and choose a password once to lock and claim it.
+            {t('auth.claimBanner')}
           </div>
         )}
 
         <form className="dp-auth-form" onSubmit={handleSubmit}>
           {(mode === 'register' || mode === 'claim') && (
             <label className="dp-auth-field">
-              <span className="dp-auth-label">Display name</span>
+              <span className="dp-auth-label">{t('settings.displayName')}</span>
               <input
                 className="dp-auth-input"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Your name"
+                placeholder={t('settings.namePlaceholder')}
                 required={mode === 'register'}
               />
             </label>
@@ -294,7 +295,7 @@ export default function AuthGate({ children }) {
 
           <label className="dp-auth-field">
             <span className="dp-auth-label">
-              {mode === 'claim' ? 'Existing migrated account email' : 'Email'}
+              {mode === 'claim' ? t('auth.existingEmail') : t('auth.email')}
             </span>
             <input
               className="dp-auth-input"
@@ -309,38 +310,38 @@ export default function AuthGate({ children }) {
 
           {mode === 'claim' && (
             <label className="dp-auth-field">
-              <span className="dp-auth-label">New email (optional)</span>
+              <span className="dp-auth-label">{t('auth.newEmail')}</span>
               <input
                 className="dp-auth-input"
                 type="email"
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="Keep existing or switch to your email"
+                placeholder="you@example.com"
               />
             </label>
           )}
 
           {mode === 'claim' && (
             <label className="dp-auth-field">
-              <span className="dp-auth-label">One-time startup claim token (if not on localhost)</span>
+              <span className="dp-auth-label">{t('auth.claimToken')}</span>
               <input
                 className="dp-auth-input"
                 type="text"
                 value={claimToken}
                 onChange={(e) => setClaimToken(e.target.value)}
-                placeholder="Optional on localhost; required from remote hosts"
+                placeholder="localhost"
               />
             </label>
           )}
 
           <label className="dp-auth-field">
-            <span className="dp-auth-label">Password</span>
+            <span className="dp-auth-label">{t('auth.password')}</span>
             <input
               className="dp-auth-input"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={mode === 'login' ? 'Your password' : 'At least 10 characters (letter + number)'}
+              placeholder={t('auth.password')}
               required
               minLength={mode === 'login' ? 1 : 10}
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
@@ -349,13 +350,13 @@ export default function AuthGate({ children }) {
 
           {(mode === 'register' || mode === 'claim') && (
             <label className="dp-auth-field">
-              <span className="dp-auth-label">Confirm password</span>
+              <span className="dp-auth-label">{t('auth.confirmPassword')}</span>
               <input
                 className="dp-auth-input"
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter password"
+                placeholder={t('auth.confirmPassword')}
                 required
                 minLength={10}
                 autoComplete="new-password"
@@ -367,17 +368,17 @@ export default function AuthGate({ children }) {
 
           <button type="submit" className="dp-auth-submit" disabled={busy}>
             {busy
-              ? 'Please wait…'
+              ? t('auth.pleaseWait')
               : mode === 'login'
-                ? 'Sign in'
+                ? t('auth.tabLogin')
                 : mode === 'register'
-                  ? 'Create account'
-                  : 'Set password & continue'}
+                  ? t('auth.tabRegister')
+                  : t('auth.setPasswordContinue')}
           </button>
         </form>
 
         <div className="dp-auth-note">
-          Email and password are always your base sign-in. Google, Notion, and Jira link optionally inside Settings after sign-in.
+          {t('auth.baseSigninNote')}
         </div>
       </div>
     </div>

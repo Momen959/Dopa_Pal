@@ -2,14 +2,15 @@ import React, { useState } from 'react';
 import '../Auth/Auth.css';
 import api from '../../services/api';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useLanguage } from '../../contexts/LanguageContext';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 
-const CONSEQUENCES = [
-  'One device only: your tasks, blocks, history, and profile live on this device. Signing in on a second device starts empty.',
-  'No server restore: if this device is lost or wiped, the server cannot restore your local data.',
-  'Export is the only recovery: keep a current export file to restore or move your account to a clean device.',
-  'Assistant, check-up, voice transcription, and Audio Lab remain server-side in both modes (request payloads are used transiently and never saved on the server).',
-  'Focus Orb limitation: the hardware Focus Orb talks to the server and cannot read or modify device-only tasks, blocks, or day balance while local mode is active.',
+const CONSEQUENCE_KEYS = [
+  'storage.consequence1',
+  'storage.consequence2',
+  'storage.consequence3',
+  'storage.consequence4',
+  'storage.consequence5',
 ];
 
 /**
@@ -20,6 +21,7 @@ const CONSEQUENCES = [
  */
 export default function StorageChoiceScreen({ account, onChosen }) {
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
+  const { t, dir } = useLanguage();
   const [selected, setSelected] = useState('server'); // 'server' | 'device'
   const [acknowledged, setAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -28,7 +30,7 @@ export default function StorageChoiceScreen({ account, onChosen }) {
   const handleConfirm = async () => {
     setError('');
     if (selected === 'device' && !acknowledged) {
-      setError('Please confirm that you understand the local storage consequences before continuing.');
+      setError(t('storage.ackCheckbox'));
       return;
     }
     setBusy(true);
@@ -47,14 +49,14 @@ export default function StorageChoiceScreen({ account, onChosen }) {
       onChosen?.(res);
     } catch (err) {
       const detail = err?.response?.data?.detail || err?.message;
-      setError(typeof detail === 'string' ? detail : 'Could not save storage choice.');
+      setError(typeof detail === 'string' ? detail : t('storage.savingChoice'));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="dp-auth-shell">
+    <div className="dp-auth-shell" dir={dir}>
       <div className="dp-auth-card" style={{ maxWidth: 620 }}>
         <div className="dp-auth-hero">
           <DopaPalOrb
@@ -64,10 +66,9 @@ export default function StorageChoiceScreen({ account, onChosen }) {
             size={68}
             reducedMotion={reducedMotion}
           />
-          <h1 className="dp-auth-title">Choose where your data is saved</h1>
+          <h1 className="dp-auth-title">{t('storage.choiceTitle')}</h1>
           <p className="dp-auth-sub">
-            There is always a DopaPal server for the assistant, check-up, voice, and Audio Lab.
-            This choice only decides where your own tasks, blocks, profile, and history are stored.
+            {t('storage.choiceSub')}
           </p>
         </div>
 
@@ -76,7 +77,7 @@ export default function StorageChoiceScreen({ account, onChosen }) {
             type="button"
             onClick={() => { setSelected('server'); setError(''); }}
             style={{
-              textAlign: 'left',
+              textAlign: 'start',
               padding: 14,
               borderRadius: 14,
               cursor: 'pointer',
@@ -84,9 +85,9 @@ export default function StorageChoiceScreen({ account, onChosen }) {
               background: selected === 'server' ? '#fbf3e6' : '#faf8f3',
             }}
           >
-            <strong style={{ display: 'block', marginBottom: 6 }}>Server storage (default)</strong>
-            <span style={{ fontSize: '0.83rem', color: '#625b52', lineHeight: 1.45, display: 'block' }}>
-              Saved on the DopaPal server. Sign in on any device to see the same tasks and day balance, and use the Focus Orb directly.
+            <strong style={{ display: 'block', marginBottom: 6 }}>{t('storage.serverTitle')}</strong>
+            <span style={{ fontSize: '0.83rem', color: '#625b52', lineHeight: 1.45, display: 'block', overflowWrap: 'anywhere' }}>
+              {t('storage.serverDesc')}
             </span>
           </button>
 
@@ -94,7 +95,7 @@ export default function StorageChoiceScreen({ account, onChosen }) {
             type="button"
             onClick={() => { setSelected('device'); setError(''); }}
             style={{
-              textAlign: 'left',
+              textAlign: 'start',
               padding: 14,
               borderRadius: 14,
               cursor: 'pointer',
@@ -102,20 +103,20 @@ export default function StorageChoiceScreen({ account, onChosen }) {
               background: selected === 'device' ? '#fbf3e6' : '#faf8f3',
             }}
           >
-            <strong style={{ display: 'block', marginBottom: 6 }}>This device (encrypted)</strong>
-            <span style={{ fontSize: '0.83rem', color: '#625b52', lineHeight: 1.45, display: 'block' }}>
-              AES-256-GCM encrypted SQLite database on this device unlocked with your OS platform keystore key. The server never stores your tasks or holds the key.
+            <strong style={{ display: 'block', marginBottom: 6 }}>{t('storage.deviceTitle')}</strong>
+            <span style={{ fontSize: '0.83rem', color: '#625b52', lineHeight: 1.45, display: 'block', overflowWrap: 'anywhere' }}>
+              {t('storage.deviceDesc')}
             </span>
           </button>
         </div>
 
-        <div className="dp-auth-banner" role="region" aria-label="Local storage consequences">
+        <div className="dp-auth-banner" role="region" aria-label={t('storage.beforeYouChoose')}>
           <strong style={{ display: 'block', marginBottom: 6 }}>
-            Before you choose — what local device storage means:
+            {t('storage.beforeYouChoose')}
           </strong>
-          <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5 }}>
-            {CONSEQUENCES.map((line, idx) => (
-              <li key={idx}>{line}</li>
+          <ul style={{ margin: 0, paddingInlineStart: 18, display: 'flex', flexDirection: 'column', gap: 5 }}>
+            {CONSEQUENCE_KEYS.map((key) => (
+              <li key={key}>{t(key)}</li>
             ))}
           </ul>
         </div>
@@ -137,9 +138,7 @@ export default function StorageChoiceScreen({ account, onChosen }) {
               onChange={(e) => setAcknowledged(e.target.checked)}
               style={{ marginTop: 3 }}
             />
-            <span>
-              I understand this data stays on one device only, cannot be restored by the server, requires my export file for recovery, keeps assistant/voice/Audio Lab server-side, and cannot be read directly by the hardware Focus Orb.
-            </span>
+            <span>{t('storage.ackCheckbox')}</span>
           </label>
         )}
 
@@ -153,10 +152,10 @@ export default function StorageChoiceScreen({ account, onChosen }) {
           onClick={handleConfirm}
         >
           {busy
-            ? 'Saving choice…'
+            ? t('storage.savingChoice')
             : selected === 'server'
-              ? 'Save on server & continue'
-              : 'Save on this device (encrypted) & continue'}
+              ? t('storage.saveServerContinue')
+              : t('storage.saveDeviceContinue')}
         </button>
       </div>
     </div>

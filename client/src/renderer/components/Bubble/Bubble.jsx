@@ -68,7 +68,7 @@ const PlayIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="cur
 
 /* ─── Main Bubble ───────────────────────────────────────── */
 export default function Bubble() {
-  const { t } = useLanguage();
+  const { t, tp } = useLanguage();
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
   const [view, setView] = useState('icon'); // icon|panel|addMenu|voice|aiSummary|manual|draft|play|task|mood|reward|empty
   const [panelAnim, setPanelAnim] = useState('');
@@ -139,7 +139,7 @@ export default function Bubble() {
   const currentBlock = bubbleTask?.primary_block || null;
   const bonusBlock = bubbleTask?.bonus_blocks?.[0] || null;
   const taskCategory = stateTier === 'low' ? 'coral' : stateTier === 'mid' ? 'blue' : 'amber';
-  const taskCategoryLabel = stateTier === 'low' ? 'Needs a nudge' : stateTier === 'mid' ? 'Focus task' : 'Momentum task';
+  const taskCategoryLabel = stateTier === 'low' ? t('bubble.needsNudge') : stateTier === 'mid' ? t('bubble.focusTask') : t('bubble.momentumTask');
 
   const saveMood = async (level) => {
     const today = new Date().toISOString().slice(0, 10);
@@ -167,9 +167,9 @@ export default function Bubble() {
     try {
       await api.completeSubBlock(currentBlock.sub_block_id);
       setRewardCopy([
-        'Done. Anchor is reshuffling the next step.',
-        'Nice. The next move is being queued quietly.',
-        'Complete. The load just got lighter.',
+        t('bubble.rewardLine1'),
+        t('bubble.rewardLine2'),
+        t('bubble.rewardLine3'),
       ][Math.floor(Math.random() * 3)]);
       goTo('reward');
       setTimeout(async () => {
@@ -802,7 +802,7 @@ export default function Bubble() {
       setSummaryData(res);
     } catch (e) {
       console.error("Failed to get summary:", e);
-      setSummaryData({ text: "عذراً، حدث خطأ أثناء الاتصال بالـ AI." });
+      setSummaryData({ text: t('bubble.summaryError') });
     } finally {
       setIsLoading(false);
     }
@@ -922,15 +922,15 @@ export default function Bubble() {
         <div className="b-panel b-panel--tall b-panel--mood" data-no-drag>
           <div className="b-status-row">
             <span className={stateDotClass} />
-            <span>Morning check-up</span>
+            <span>{t('bubble.morningCheckup')}</span>
             <button className="b-close" onClick={() => goTo(currentBlock ? 'task' : 'empty')}><CloseIcon /></button>
           </div>
-          <div className="b-menu-title">How much do you have today, honestly?</div>
+          <div className="b-menu-title">{t('bubble.checkupQuestion')}</div>
           <div className="b-menu-options">
             {[
-              { id: 'low', label: 'Not much today', desc: 'Light day · 35 energy' },
-              { id: 'medium', label: 'A few good hours', desc: 'Steady day · 70 energy' },
-              { id: 'high', label: 'Pretty full tank', desc: 'Full day · 100 energy' },
+              { id: 'low', label: t('bubble.energyLow'), desc: t('bubble.energyLowDesc') },
+              { id: 'medium', label: t('bubble.energyMedium'), desc: t('bubble.energyMediumDesc') },
+              { id: 'high', label: t('bubble.energyHigh'), desc: t('bubble.energyHighDesc') },
             ].map(opt => (
               <button key={opt.id} className="b-menu-btn" onClick={() => saveMood(opt.id)}>
                 <div className="b-menu-text">
@@ -940,7 +940,7 @@ export default function Bubble() {
               </button>
             ))}
           </div>
-          <button className="b-text-link" onClick={() => goTo(currentBlock ? 'task' : 'empty')}>Skip for now</button>
+          <button className="b-text-link" onClick={() => goTo(currentBlock ? 'task' : 'empty')}>{t('bubble.skipForNow')}</button>
         </div>
       )}
 
@@ -949,25 +949,25 @@ export default function Bubble() {
         <div className="b-panel b-panel--tall b-panel--task" data-no-drag>
           <div className="b-status-row">
             <span className={stateDotClass} />
-            <span>Right now</span>
+            <span>{t('bubble.rightNow')}</span>
             <button className="b-close" onClick={() => goTo('icon')}><CloseIcon /></button>
           </div>
           <div className={`b-category-chip b-category-chip--${taskCategory}`}>
             <span className="b-category-chip-dot" />
             <span>{taskCategoryLabel}</span>
           </div>
-          <div className="b-task-sentence">{currentBlock.block_title || currentBlock.task_title}</div>
-          <div className="b-task-meta">⏱ {currentBlock.duration_minutes} min</div>
-          <button className="b-task-complete" onClick={completeCurrentBlock} disabled={isLoading}>Complete</button>
+          <div className="b-task-sentence" dir="auto">{currentBlock.block_title || currentBlock.task_title}</div>
+          <div className="b-task-meta">⏱ {tp('plural.minutes', currentBlock.duration_minutes)}</div>
+          <button className="b-task-complete" onClick={completeCurrentBlock} disabled={isLoading}>{t('bubble.complete')}</button>
           {stateTier === 'high' && bonusBlock && (
             <div className="b-bonus-row">
-              <span className="b-bonus-label">Bonus</span>
-              <span className="b-bonus-text">{bonusBlock.block_title || bonusBlock.task_title}</span>
+              <span className="b-bonus-label">{t('bubble.bonus')}</span>
+              <span className="b-bonus-text" dir="auto">{bonusBlock.block_title || bonusBlock.task_title}</span>
             </div>
           )}
           <div className="b-intake-row">
-            <button className="b-mini-action" onClick={() => goTo('voice')}>Voice</button>
-            <button className="b-mini-action" onClick={() => goTo('addMenu')}>Highlight</button>
+            <button className="b-mini-action" onClick={() => goTo('voice')}>{t('bubble.voice')}</button>
+            <button className="b-mini-action" onClick={() => goTo('addMenu')}>{t('bubble.highlight')}</button>
             <button className="b-mini-action" disabled={isLoading} onClick={async () => {
               setIsLoading(true);
               try {
@@ -977,7 +977,7 @@ export default function Bubble() {
               } finally {
                 setIsLoading(false);
               }
-            }}>I&apos;m Stuck</button>
+            }}>{t('bubble.imStuck')}</button>
           </div>
           {doorAlertBanner && (
             <div style={{ marginTop: 6, padding: '6px 9px', borderRadius: 8, background: 'rgba(245, 158, 11, 0.16)', border: '1px solid rgba(245, 158, 11, 0.45)', color: '#fbbf24', fontSize: 11, fontWeight: 600 }}>
@@ -1001,7 +1001,7 @@ export default function Bubble() {
                 } catch { }
               }}
             >
-              {focusMode ? 'Focus Mode: On' : 'Focus Mode'}
+              {focusMode ? t('bubble.focusModeOn') : t('bubble.focusModeOff')}
             </button>
             {/* Bubble mini-player: only visible when audio is playing */}
             {activeMusic && activeMusic !== 'none' && (
@@ -1009,9 +1009,9 @@ export default function Bubble() {
                 <button onClick={() => { /* no play/skip here, just show and stop */ }} style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'default' }}><SpeakerIcon /></button>
                 <button onClick={() => { goTo('icon'); if (IS_ELECTRON) window.electronAPI.openDashboard(); }} style={{ background: 'transparent', border: 'none', color: 'var(--text)', cursor: 'pointer' }}>{(() => {
                   const builtinNames = {
-                    'music-brown-noise': 'Deep Brown Noise',
-                    'music-lofi': 'Lo-fi Focus Loop',
-                    'music-rain': 'Rain Desk'
+                    'music-brown-noise': t('audioLab.sound.brownNoise'),
+                    'music-lofi': t('audioLab.sound.lofi'),
+                    'music-rain': t('audioLab.sound.rain'),
                   };
                   const getMixLabel = () => {
                     if (typeof activeMusic === 'string' && activeMusic.startsWith('mix:')) {
@@ -1028,7 +1028,7 @@ export default function Bubble() {
                   const label = builtinNames[activeMusic] || getMixLabel();
                   return (label || '').length > 18 ? (label || '').slice(0, 17) + '…' : (label || '');
                 })()}</button>
-                <button onClick={() => { setActiveMusic('none'); localStorage.setItem('dopapal_active_music_v1', 'none'); }} style={{ background: 'transparent', border: 'none', color: 'var(--text3)', cursor: 'pointer' }} title="Stop">■</button>
+                <button onClick={() => { setActiveMusic('none'); localStorage.setItem('dopapal_active_music_v1', 'none'); }} style={{ background: 'transparent', border: 'none', color: 'var(--text3)', cursor: 'pointer' }} title={t('common.stop')}>■</button>
               </div>
             )}
           </div>
@@ -1038,7 +1038,7 @@ export default function Bubble() {
       {view === 'reward' && (
         <div className="b-panel b-panel--tall b-panel--reward" data-no-drag>
           <div className="b-reward-glow">✓</div>
-          <div className="b-menu-title">Completed</div>
+          <div className="b-menu-title">{t('bubble.completedTitle')}</div>
           <div className="b-menu-sub">{rewardCopy}</div>
         </div>
       )}
@@ -1047,23 +1047,23 @@ export default function Bubble() {
         <div className="b-panel b-panel--tall b-panel--empty" data-no-drag>
           <div className="b-status-row">
             <span className="b-state-dot b-state-dot--low" />
-            <span>Needs a nudge</span>
+            <span>{t('bubble.needsNudge')}</span>
             <button className="b-close" onClick={() => goTo('icon')}><CloseIcon /></button>
           </div>
           <div className="b-category-chip b-category-chip--coral">
             <span className="b-category-chip-dot" />
-            <span>Ambient suggestion</span>
+            <span>{t('bubble.ambientSuggestion')}</span>
           </div>
-          <div className="b-task-sentence">Your queue is empty. Want me to turn something passive into a plan?</div>
-          <button className="b-task-complete" onClick={() => goTo('addMenu')}>Add from voice or highlight</button>
+          <div className="b-task-sentence">{t('bubble.emptyQueuePrompt')}</div>
+          <button className="b-task-complete" onClick={() => goTo('addMenu')}>{t('bubble.addFromVoiceOrHighlight')}</button>
         </div>
       )}
 
       {(view === 'panel') && (
         <div className={`b-ow b-ow--${panelSide} b-ow--${panelAnim}`} data-no-drag>
-          <button className="b-ob b-ob--0" data-label="Home" id="btn-home" onClick={() => { goTo('icon'); if (IS_ELECTRON) window.electronAPI.openDashboard(); }}><HomeIcon /></button>
-          <button className="b-ob b-ob--1" data-label="Add Task" id="btn-add-task" onClick={() => goTo('addMenu')}><PlusIcon /></button>
-          <button className="b-ob b-ob--2 b-ob--play" data-label="Play" id="btn-play" onClick={startPlayMode}><PlayIcon /></button>
+          <button className="b-ob b-ob--0" data-label={t('bubble.orbitalHome')} id="btn-home" onClick={() => { goTo('icon'); if (IS_ELECTRON) window.electronAPI.openDashboard(); }}><HomeIcon /></button>
+          <button className="b-ob b-ob--1" data-label={t('bubble.orbitalAddTask')} id="btn-add-task" onClick={() => goTo('addMenu')}><PlusIcon /></button>
+          <button className="b-ob b-ob--2 b-ob--play" data-label={t('bubble.orbitalPlay')} id="btn-play" onClick={startPlayMode}><PlayIcon /></button>
         </div>
       )}
 
@@ -1115,8 +1115,8 @@ export default function Bubble() {
               >
                 <div className="b-menu-icon b-menu-icon--purple"><SparkleIcon /></div>
                 <div className="b-menu-text">
-                  <span className="b-menu-label">Resume open draft ({pendingDrafts.length})</span>
-                  <span className="b-menu-desc">{pendingDrafts[0].title}</span>
+                  <span className="b-menu-label">{t('bubble.resumeOpenDraft', { count: pendingDrafts.length })}</span>
+                  <span className="b-menu-desc" dir="auto">{pendingDrafts[0].title}</span>
                 </div>
               </button>
             )}
@@ -1148,8 +1148,8 @@ export default function Bubble() {
           <button className="b-back" onClick={() => goTo('addMenu')}><BackIcon /></button>
           <button className="b-close" onClick={() => goTo('icon')}><CloseIcon /></button>
 
-          <div className="b-menu-title">Voice Input</div>
-          <div className="b-menu-sub">Press &amp; hold to record</div>
+          <div className="b-menu-title">{t('bubble.voiceInputTitle')}</div>
+          <div className="b-menu-sub">{t('bubble.voiceInputSub')}</div>
 
           <button
             className={`b-voice-btn ${recording ? 'b-voice-btn--active' : ''}`}
@@ -1159,7 +1159,7 @@ export default function Bubble() {
             disabled={isLoading}
           >
             <MicIcon />
-            {isLoading ? <span>Processing AI...</span> : (recording ? <span>Recording…</span> : <span>Hold to speak</span>)}
+            {isLoading ? <span>{t('bubble.processingAi')}</span> : (recording ? <span>{t('bubble.recording')}</span> : <span>{t('bubble.holdToSpeak')}</span>)}
           </button>
         </div>
       )}
@@ -1171,13 +1171,13 @@ export default function Bubble() {
           <button className="b-close" onClick={() => goTo('icon')}><CloseIcon /></button>
 
           <div className="b-menu-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <SparkleIcon /> AI Summary
+            <SparkleIcon /> {t('bubble.aiSummary')}
           </div>
 
           <div style={{ flex: 1, overflowY: 'auto', padding: '10px 0', color: 'var(--text2)', fontSize: '14px', lineHeight: '1.6' }}>
             {isLoading ? (
               <div style={{ display: 'flex', justifyContent: 'center', padding: '20px' }}>
-                <div style={{ color: 'var(--accent)' }}>Generating summary…</div>
+                <div style={{ color: 'var(--accent)' }}>{t('bubble.generatingSummary')}</div>
               </div>
             ) : (
               <div style={{ background: 'rgba(var(--glass-rgb),0.05)', padding: '15px', borderRadius: '12px', border: '1px solid rgba(var(--glass-rgb),0.1)' }}>
@@ -1194,19 +1194,19 @@ export default function Bubble() {
           <button className="b-back" onClick={() => goTo('addMenu')}><BackIcon /></button>
           <button className="b-close" onClick={() => goTo('icon')}><CloseIcon /></button>
 
-          <div className="b-menu-title">Capture Thought</div>
-          <div className="b-menu-sub">Describe it in plain words — we’ll draft it first</div>
+          <div className="b-menu-title">{t('bubble.captureThought')}</div>
+          <div className="b-menu-sub">{t('bubble.captureThoughtSub')}</div>
 
           <textarea
             className="b-textarea"
-            placeholder="e.g. Finish the report by Friday at 5, takes 2 hours…"
+            placeholder={t('bubble.captureThoughtPlaceholder')}
             value={aiText}
             onChange={e => setAiText(e.target.value)}
             rows={4}
             autoFocus
           />
           <button className="b-submit-btn" onClick={() => submitTask('ai')} disabled={isLoading || !aiText.trim()}>
-            {isLoading ? "Drafting…" : <><SparkleIcon /> Review Draft</>}
+            {isLoading ? t('bubble.drafting') : <><SparkleIcon /> {t('bubble.reviewDraft')}</>}
           </button>
         </div>
       )}
@@ -1217,13 +1217,13 @@ export default function Bubble() {
           <button className="b-back" onClick={() => goTo('addMenu')}><BackIcon /></button>
           <button className="b-close" onClick={() => goTo('icon')}><CloseIcon /></button>
 
-          <div className="b-menu-title">New Task</div>
+          <div className="b-menu-title">{t('bubble.newTask')}</div>
 
           <div className="b-form">
             {/* Title */}
             <div className="b-field">
-              <label className="b-label">Task Title</label>
-              <input className="b-input" placeholder="What needs to be done?"
+              <label className="b-label">{t('bubble.taskTitle')}</label>
+              <input className="b-input" placeholder={t('bubble.taskPlaceholder')}
                 value={task.title}
                 onChange={e => setTask(t => ({ ...t, title: e.target.value }))}
                 autoFocus
@@ -1232,10 +1232,10 @@ export default function Bubble() {
 
             {/* Duration */}
             <div className="b-field">
-              <label className="b-label">Duration</label>
+              <label className="b-label">{t('bubble.duration')}</label>
               <input className="b-input"
                 list="duration-options"
-                placeholder="Select or type (e.g. 45m, 1.5h)"
+                placeholder={t('bubble.durationPlaceholder')}
                 value={task.duration}
                 onChange={e => setTask(t => ({ ...t, duration: e.target.value }))}
               />
@@ -1252,7 +1252,7 @@ export default function Bubble() {
 
             {/* Due date */}
             <div className="b-field">
-              <label className="b-label">Due Date</label>
+              <label className="b-label">{t('bubble.dueDate')}</label>
               <input className="b-input" type="date"
                 value={task.due}
                 min={new Date().toISOString().split('T')[0]}
@@ -1268,17 +1268,17 @@ export default function Bubble() {
                   {priorityMeta.label}
                 </span>
                 <span className="b-priority-note">
-                  {priority === 'focus' ? 'Immediate focus' :
-                    priority === 'flow' ? 'Upcoming flow' :
-                      'Future routine'}
+                  {priority === 'focus' ? t('bubble.priorityFocus') :
+                    priority === 'flow' ? t('bubble.priorityFlow') :
+                      t('bubble.priorityRoutine')}
                 </span>
               </div>
             )}
 
             {/* Notes */}
             <div className="b-field">
-              <label className="b-label">Notes <span style={{ color: 'var(--text3)' }}>optional</span></label>
-              <textarea className="b-input b-textarea-sm" placeholder="Any extra context…" rows={2}
+              <label className="b-label">{t('bubble.notes')} <span style={{ color: 'var(--text3)' }}>{t('common.optional')}</span></label>
+              <textarea className="b-input b-textarea-sm" placeholder={t('bubble.notesExtraPlaceholder')} rows={2}
                 value={task.notes}
                 onChange={e => setTask(t => ({ ...t, notes: e.target.value }))}
               />
@@ -1286,7 +1286,7 @@ export default function Bubble() {
 
             <button className="b-submit-btn" onClick={() => submitTask('manual')}
               disabled={isLoading || !task.title.trim()}>
-              {isLoading ? "Drafting…" : <><PlusIcon /> Review Draft</>}
+              {isLoading ? t('bubble.drafting') : <><PlusIcon /> {t('bubble.reviewDraft')}</>}
             </button>
           </div>
         </div>
@@ -1298,22 +1298,22 @@ export default function Bubble() {
           <button className="b-back" onClick={() => goTo('panel')}><BackIcon /></button>
           <button className="b-close" onClick={() => { closePlayMode(); goTo('icon'); }}><CloseIcon /></button>
 
-          <div className="b-menu-title">Play Mode</div>
+          <div className="b-menu-title">{t('bubble.playModeTitle')}</div>
           <div className="b-menu-sub">
             {playSession?.stage === 'setup'
-              ? 'Review the queue, adjust durations, and start the sprint.'
-              : 'Single-focus session, one block at a time'}
+              ? t('bubble.playSetupSub')
+              : t('bubble.playRunSub')}
           </div>
 
           {playSession?.stage === 'setup' && playSession.queue?.length ? (
             <>
               <div className="b-play-clock-grid">
                 <div className="b-play-clock-tile">
-                  <span className="b-play-clock-label">Blocks</span>
+                  <span className="b-play-clock-label">{t('bubble.blocksLabel')}</span>
                   <strong>{playSession.queue.length}</strong>
                 </div>
                 <div className="b-play-clock-tile">
-                  <span className="b-play-clock-label">Total planned</span>
+                  <span className="b-play-clock-label">{t('bubble.totalPlanned')}</span>
                   <strong>{formatClock(playSession.overallSeconds)}</strong>
                 </div>
               </div>
@@ -1325,8 +1325,8 @@ export default function Bubble() {
                   return (
                     <div key={item.sub_block_id ?? index} className="b-play-queue-row b-play-queue-row--primary">
                       <div className="b-play-queue-main">
-                        <div className="b-play-queue-title">{item.block_title || item.task_title}</div>
-                        <div className="b-play-queue-meta">{item.block_title ? item.task_title : `Top Priority Block`}</div>
+                        <div className="b-play-queue-title" dir="auto">{item.block_title || item.task_title}</div>
+                        <div className="b-play-queue-meta" dir="auto">{item.block_title ? item.task_title : t('bubble.topPriorityBlock')}</div>
                       </div>
                       <div className="b-play-queue-controls">
                         <input
@@ -1337,7 +1337,7 @@ export default function Bubble() {
                           value={playDraftDurations[String(item.sub_block_id ?? index)] ?? item.original_minutes}
                           onChange={e => updatePlayDuration(item.sub_block_id ?? index, e.target.value)}
                         />
-                        <span className="b-play-queue-unit">min</span>
+                        <span className="b-play-queue-unit">{t('common.minShort')}</span>
                       </div>
                     </div>
                   );
@@ -1345,7 +1345,7 @@ export default function Bubble() {
               </div>
 
               <div className="b-play-actions">
-                <button className="b-submit-btn" onClick={beginPlayRun}>Start</button>
+                <button className="b-submit-btn" onClick={beginPlayRun}>{t('common.start')}</button>
               </div>
             </>
           ) : playSession?.current ? (
@@ -1363,48 +1363,48 @@ export default function Bubble() {
               </div>
 
               <div className="b-play-current" style={{ textAlign: 'center' }}>
-                <div className="b-play-current-title">{playSession.current.block_title || playSession.current.task_title}</div>
+                <div className="b-play-current-title" dir="auto">{playSession.current.block_title || playSession.current.task_title}</div>
                 <div className="b-play-current-meta" style={{ justifyContent: 'center' }}>
-                  <span>{playSession.current.block_title ? playSession.current.task_title + " · " : ""}{playSession.current.original_minutes} min</span>
+                  <span>{playSession.current.block_title ? playSession.current.task_title + " · " : ""}{tp('plural.minutes', playSession.current.original_minutes)}</span>
                 </div>
               </div>
 
               <div className="b-play-actions">
-                <button className="b-submit-btn" onClick={finishPlayBlock}>Done</button>
+                <button className="b-submit-btn" onClick={finishPlayBlock}>{t('common.done')}</button>
               </div>
             </>
           ) : playSummary ? (
             <>
               <div className="b-play-summary-card">
                 <div className="b-play-summary-stat">
-                  <span>Blocks</span>
+                  <span>{t('bubble.blocksLabel')}</span>
                   <strong>{playSummary.totalBlocks}</strong>
                 </div>
                 <div className="b-play-summary-stat">
-                  <span>Base EXP</span>
+                  <span>{t('bubble.baseExp')}</span>
                   <strong>{playSummary.totalBaseXp}</strong>
                 </div>
                 <div className="b-play-summary-stat">
-                  <span>Bonus / Penalty</span>
+                  <span>{t('bubble.bonusPenalty')}</span>
                   <strong>{playSummary.totalBonusXp - playSummary.totalPenalty}</strong>
                 </div>
                 <div className="b-play-summary-stat">
-                  <span>Net EXP</span>
+                  <span>{t('bubble.netExp')}</span>
                   <strong>{playSummary.netXp}</strong>
                 </div>
               </div>
               <div className="b-play-summary-list" style={{ textAlign: 'center', padding: '16px' }}>
-                <p style={{ color: 'var(--ink-primary, var(--text))', fontSize: '15px', fontWeight: 600 }}>Great job!</p>
-                <p style={{ color: 'var(--text3)', fontSize: '13px', marginTop: '4px' }}>You stayed focused and completed your session successfully.</p>
+                <p style={{ color: 'var(--ink-primary, var(--text))', fontSize: '15px', fontWeight: 600 }}>{t('bubble.greatJob')}</p>
+                <p style={{ color: 'var(--text3)', fontSize: '13px', marginTop: '4px' }}>{t('bubble.sessionDoneMsg')}</p>
               </div>
               <div className="b-play-actions">
-                <button className="b-submit-btn" onClick={() => { setPlaySummary(null); startPlayMode(); }}>Replay</button>
+                <button className="b-submit-btn" onClick={() => { setPlaySummary(null); startPlayMode(); }}>{t('bubble.replay')}</button>
               </div>
             </>
           ) : (
             <div className="b-play-empty">
-              <p>No active session yet.</p>
-              <button className="b-submit-btn" onClick={startPlayMode}>Load Next Session</button>
+              <p>{t('bubble.noActiveSession')}</p>
+              <button className="b-submit-btn" onClick={startPlayMode}>{t('bubble.loadNextSession')}</button>
             </div>
           )}
         </div>
@@ -1415,17 +1415,17 @@ export default function Bubble() {
         <div className={`b-panel b-panel--tall b-panel--${panelAnim}`} data-no-drag>
           <button className="b-back" onClick={() => goTo('panel')}><BackIcon /></button>
           <button className="b-close" onClick={() => goTo('icon')}><CloseIcon /></button>
-          <div className="b-menu-title">Waiting ({bubbleQueueItems.length})</div>
-          <div className="b-menu-sub">Held quietly until you open the bubble.</div>
+          <div className="b-menu-title">{t('bubble.waitingTitle', { count: bubbleQueueItems.length })}</div>
+          <div className="b-menu-sub">{t('bubble.waitingSub')}</div>
           {bubbleQueueItems.length === 0 ? (
-            <div className="b-menu-sub" style={{ padding: '12px 0' }}>Nothing waiting right now.</div>
+            <div className="b-menu-sub" style={{ padding: '12px 0' }}>{t('bubble.nothingWaiting')}</div>
           ) : (
             <div className="b-queue-list">
               {bubbleQueueItems.map(item => (
                 <div key={item.item_id} className="b-queue-item">
                   <div className="b-queue-item-body">
-                    <div className="b-queue-item-title">{item.title}</div>
-                    {item.body && <div className="b-queue-item-sub">{item.body}</div>}
+                    <div className="b-queue-item-title" dir="auto">{item.title}</div>
+                    {item.body && <div className="b-queue-item-sub" dir="auto">{item.body}</div>}
                   </div>
                   <button
                     type="button"
@@ -1436,7 +1436,7 @@ export default function Bubble() {
                       setBubbleQueueCount(c => Math.max(0, c - 1));
                     }}
                   >
-                    Dismiss
+                    {t('bubble.dismiss')}
                   </button>
                 </div>
               ))}
@@ -1452,7 +1452,7 @@ export default function Bubble() {
                 setBubbleQueueCount(0);
               }}
             >
-              Mark all seen
+              {t('bubble.markAllSeen')}
             </button>
           )}
         </div>
@@ -1467,10 +1467,10 @@ export default function Bubble() {
             goTo('icon');
           }}><CloseIcon /></button>
           <div className="b-status-row">
-            <span>Hard deadline</span>
+            <span>{t('bubble.hardDeadline')}</span>
           </div>
-          <div className="b-menu-title">{activeInterrupt.title}</div>
-          <div className="b-menu-sub">{activeInterrupt.message}</div>
+          <div className="b-menu-title" dir="auto">{activeInterrupt.title}</div>
+          <div className="b-menu-sub" dir="auto">{activeInterrupt.message}</div>
           <div className="b-intake-row">
             <button
               type="button"
@@ -1481,7 +1481,7 @@ export default function Bubble() {
                 startPlayMode();
               }}
             >
-              Start it now
+              {t('bubble.startItNow')}
             </button>
             <button
               type="button"
@@ -1492,7 +1492,7 @@ export default function Bubble() {
                 goTo('icon');
               }}
             >
-              Move
+              {t('bubble.move')}
             </button>
           </div>
         </div>
@@ -1519,7 +1519,7 @@ export default function Bubble() {
             type="button"
             className="b-queue-count"
             data-no-drag
-            title={`${bubbleQueueCount} waiting quietly in bubble queue`}
+            title={t('bubble.waitingTooltip', { count: bubbleQueueCount })}
             onClick={async (e) => {
               e.stopPropagation();
               try {

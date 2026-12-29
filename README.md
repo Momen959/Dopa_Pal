@@ -352,11 +352,15 @@ Copy the template below to create your local `.env` configuration in the root di
 
 ```ini
 # --- Database & Cache ---
-DATABASE_URL=postgresql://dopapal_user:dopapal_password@db:5432/dopapal_db
+POSTGRES_USER=dopapal_user
+POSTGRES_PASSWORD=<generate-strong-password>
+POSTGRES_DB=dopapal_db
+DATABASE_URL=postgresql://dopapal_user:<generate-strong-password>@db:5432/dopapal_db
 REDIS_URL=redis://redis:6379/0
 
-# --- Security ---
-SECRET_KEY=supersecretjwtkeyforauthenticatingclients
+# --- Security & Encrypted Backups ---
+SECRET_KEY=<generate-random-64-char-secret>
+BACKUP_ENCRYPTION_KEY=<generate-random-64-char-key>
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=1440
 

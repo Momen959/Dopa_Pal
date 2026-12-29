@@ -6,42 +6,29 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { LANGUAGE_OPTIONS } from '../../locales';
 import {
   ORB_SPOKEN_LANGUAGES,
-  SURFACE_LABELS,
   orderLanguagesForPicker,
 } from '../../i18n/localeCatalog';
 import { THEMES, ORB_MATERIALS, ORB_PALETTES, TEXT_SIZES } from '../../themes';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 
-const TONE_OPTIONS = [
-  { id: 'warm', title: 'Warm', desc: 'Gentle, steady support with calm wording.' },
-  { id: 'concise', title: 'Concise', desc: 'Short, low-friction sentences without fluff.' },
-  { id: 'direct', title: 'Direct', desc: 'Clear, matter-of-fact prompts and next steps.' },
-  { id: 'gentle', title: 'Calm & Gentle', desc: 'Soft, low-pressure wording without rush.' },
+const TONE_OPTION_KEYS = [
+  { id: 'warm', titleKey: 'settings.tone.warm', descKey: 'settings.tone.warmDesc' },
+  { id: 'concise', titleKey: 'settings.tone.concise', descKey: 'settings.tone.conciseDesc' },
+  { id: 'direct', titleKey: 'settings.tone.direct', descKey: 'settings.tone.directDesc' },
+  { id: 'gentle', titleKey: 'settings.tone.gentle', descKey: 'settings.tone.gentleDesc' },
 ];
 
-const INTERRUPT_CLASSES = [
-  {
-    key: 'checkup',
-    title: 'Morning & mid-day check-up',
-    desc: 'Prompts to set or rebalance your energy budget for the day.',
-  },
-  {
-    key: 'closeout',
-    title: 'End-of-day close-out',
-    desc: 'A calm wrap-up prompt when your day budget nears empty or finishes.',
-  },
-  {
-    key: 'hard_deadline',
-    title: 'Hard deadline approaching',
-    desc: 'An in-app interrupt when a marked hard deadline is within 24 hours.',
-  },
+const INTERRUPT_CLASS_KEYS = [
+  { key: 'checkup', titleKey: 'settings.int.checkup', descKey: 'settings.int.checkupDesc' },
+  { key: 'closeout', titleKey: 'settings.int.closeout', descKey: 'settings.int.closeoutDesc' },
+  { key: 'hard_deadline', titleKey: 'settings.int.hardDeadline', descKey: 'settings.int.hardDeadlineDesc' },
 ];
 
 const FOCUS_DURATIONS = [
-  { label: 'Until turned off', minutes: null },
-  { label: '25 min', minutes: 25 },
-  { label: '45 min', minutes: 45 },
-  { label: '60 min', minutes: 60 },
+  { labelKey: 'settings.focusUntilOff', minutes: null },
+  { minutes: 25 },
+  { minutes: 45 },
+  { minutes: 60 },
 ];
 
 const LIVE_PROVIDERS = [
@@ -73,7 +60,7 @@ export default function SettingsView({
   onAccountNameUpdated,
   onAccountDeleted,
 }) {
-  const { lang, spokenLang, changeLanguage, changeSpokenLanguage } = useLanguage();
+  const { lang, spokenLang, changeLanguage, changeSpokenLanguage, t, tp } = useLanguage();
   const [profileData, setProfileData] = useState(null);
   const [profileExportBusy, setProfileExportBusy] = useState(false);
   const {
@@ -456,9 +443,9 @@ export default function SettingsView({
     <div className="dp-set-root fade-in">
       <div className="dp-set-header">
         <div>
-          <h1 className="dp-set-title">Settings</h1>
+          <h1 className="dp-set-title">{t('settings.title')}</h1>
           <p className="dp-set-subtitle">
-            Every control here is persisted on the server and takes effect immediately without restarting.
+            {t('settings.subtitle')}
           </p>
         </div>
         {statusMsg && (
@@ -468,13 +455,13 @@ export default function SettingsView({
         )}
       </div>
 
-      <div className="dp-set-tabs" role="tablist" aria-label="Settings sections">
+      <div className="dp-set-tabs" role="tablist" aria-label={t('settings.title')}>
         {[
-          { id: 'general', label: 'Account & Language' },
-          { id: 'appearance', label: 'Appearance & Orb' },
-          { id: 'notifications', label: 'Interrupts & Focus' },
-          { id: 'services', label: 'Connected Services' },
-          { id: 'storage', label: 'Storage & Data' },
+          { id: 'general', label: t('settings.tabGeneral') },
+          { id: 'appearance', label: t('settings.tabAppearance') },
+          { id: 'notifications', label: t('settings.tabNotifications') },
+          { id: 'services', label: t('settings.tabServices') },
+          { id: 'storage', label: t('settings.tabStorage') },
         ].map(tab => (
           <button
             key={tab.id}
@@ -490,7 +477,7 @@ export default function SettingsView({
       </div>
 
       {loading && !settingsData ? (
-        <div className="dp-set-card">Loading settings…</div>
+        <div className="dp-set-card">{t('settings.loading')}</div>
       ) : (
         <div className="dp-set-stack">
           {/* ── 1. ACCOUNT, PROFILE & LANGUAGE (FR-SET-03, FR-SET-05, FR-SET-09) ── */}
@@ -498,23 +485,23 @@ export default function SettingsView({
             <>
               <form className="dp-set-card" onSubmit={handleSaveProfile}>
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Account & Morning Start</h2>
+                  <h2 className="dp-set-card-title">{t('settings.accountHeading')}</h2>
                 </div>
                 <p className="dp-set-help">
-                  Your display name and morning wake time are stored with your account ({settingsData?.email || 'default account'}).
+                  {t('settings.accountHelp', { email: settingsData?.email || 'default' })}
                 </p>
                 <div className="dp-set-grid-2">
                   <label className="dp-set-field">
-                    <span className="dp-set-label">Display name</span>
+                    <span className="dp-set-label">{t('settings.displayName')}</span>
                     <input
                       className="dp-set-input"
                       value={nameInput}
                       onChange={e => setNameInput(e.target.value)}
-                      placeholder="Your name"
+                      placeholder={t('settings.namePlaceholder')}
                     />
                   </label>
                   <label className="dp-set-field">
-                    <span className="dp-set-label">Usual wake time</span>
+                    <span className="dp-set-label">{t('settings.wakeTime')}</span>
                     <input
                       className="dp-set-input"
                       type="time"
@@ -525,22 +512,22 @@ export default function SettingsView({
                 </div>
                 <div className="dp-set-actions">
                   <button type="submit" className="dp-set-btn dp-set-btn--primary" disabled={saving}>
-                    {saving ? 'Saving…' : 'Save Account'}
+                    {saving ? t('common.saving') : t('settings.saveAccount')}
                   </button>
                 </div>
               </form>
 
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Sessions & Sign Out</h2>
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  <h2 className="dp-set-card-title">{t('settings.sessionsHeading')}</h2>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className="dp-set-btn"
                       disabled={sessionBusy}
                       onClick={handleSignOut}
                     >
-                      Sign out
+                      {t('settings.signOut')}
                     </button>
                     <button
                       type="button"
@@ -548,12 +535,12 @@ export default function SettingsView({
                       disabled={sessionBusy}
                       onClick={handleSignOutAll}
                     >
-                      Sign out all sessions
+                      {t('settings.signOutAll')}
                     </button>
                   </div>
                 </div>
                 <p className="dp-set-help">
-                  Signing out revokes your session token immediately on the server so it can no longer be used.
+                  {t('settings.sessionsHelp')}
                 </p>
                 {sessions.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
@@ -573,7 +560,7 @@ export default function SettingsView({
                         <div>
                           <strong>{s.label || 'desktop'}</strong>{' '}
                           <span style={{ opacity: 0.7 }}>
-                            · {s.active ? 'Active' : 'Revoked / Expired'}
+                            · {s.active ? t('settings.sessionActive') : t('settings.sessionRevoked')}
                           </span>
                         </div>
                         {s.active && (
@@ -583,7 +570,7 @@ export default function SettingsView({
                             disabled={sessionBusy}
                             onClick={() => handleRevokeSession(s.session_id)}
                           >
-                            Revoke
+                            {t('settings.revoke')}
                           </button>
                         )}
                       </div>
@@ -594,13 +581,13 @@ export default function SettingsView({
 
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Assistant & Orb Tone</h2>
+                  <h2 className="dp-set-card-title">{t('settings.toneHeading')}</h2>
                 </div>
                 <p className="dp-set-help">
-                  Stored in your shared profile so the Assistant and Focus Orb speak in the same tone.
+                  {t('settings.toneHelp')}
                 </p>
                 <div className="dp-set-choices">
-                  {TONE_OPTIONS.map(opt => (
+                  {TONE_OPTION_KEYS.map(opt => (
                     <button
                       key={opt.id}
                       type="button"
@@ -608,8 +595,8 @@ export default function SettingsView({
                       onClick={() => handleTonePick(opt.id)}
                       disabled={saving}
                     >
-                      <span className="dp-set-choice-title">{opt.title}</span>
-                      <span className="dp-set-choice-sub">{opt.desc}</span>
+                      <span className="dp-set-choice-title">{t(opt.titleKey)}</span>
+                      <span className="dp-set-choice-sub">{t(opt.descKey)}</span>
                     </button>
                   ))}
                 </div>
@@ -617,15 +604,15 @@ export default function SettingsView({
 
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Language &amp; Voice</h2>
+                  <h2 className="dp-set-card-title">{t('settings.languageHeading')}</h2>
                   {onOpenLanguageChooser && (
                     <button type="button" className="dp-set-btn" onClick={onOpenLanguageChooser}>
-                      Open language chooser
+                      {t('settings.openLanguageChooser')}
                     </button>
                   )}
                 </div>
                 <p className="dp-set-help">
-                  Changing language updates words, spoken voice, and layout direction (RTL/LTR) immediately without a restart (FR-ONB-17). Focus Orb voice &amp; speech capture support: <strong>{ORB_SPOKEN_LANGUAGES.map(c => c.toUpperCase()).join(', ')}</strong> (Arabic &amp; English). Only languages covering every shipped surface are marked complete (FR-LOC-11).
+                  {t('settings.languageHelp')}
                 </p>
                 <div className="dp-set-choices" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                   {orderLanguagesForPicker(detectSystemLanguage()).map(option => (
@@ -638,17 +625,19 @@ export default function SettingsView({
                     >
                       <span className="dp-set-choice-title">{option.native}</span>
                       <span className="dp-set-choice-sub" dir="ltr">{option.label}</span>
-                      <span className="dp-set-choice-sub" dir="ltr" style={{ fontSize: '0.72rem', opacity: 0.72 }}>
+                      <span className="dp-set-choice-sub" style={{ fontSize: '0.74rem', opacity: 0.8 }}>
                         {option.isComplete
-                          ? 'Complete'
-                          : `English on: ${option.uncoveredSurfaces.map(s => SURFACE_LABELS[s]?.en || s).join(', ')}`}
+                          ? t('locale.completeBadge')
+                          : option.allSurfacesCovered
+                            ? t('locale.coveredAwaitingBadge', { covered: option.coveredCount, total: option.totalSurfaces })
+                            : t('locale.fallbackNotice', { surfaces: option.uncoveredSurfaces.map(s => t(`surface.${s}`)).join(', ') })}
                       </span>
                     </button>
                   ))}
                 </div>
 
                 <div style={{ marginTop: 14 }}>
-                  <div className="dp-set-label" style={{ marginBottom: 6 }}>Spoken / Voice Language (FR-LOC-04)</div>
+                  <div className="dp-set-label" style={{ marginBottom: 6 }}>{t('settings.spokenLanguageLabel')}</div>
                   <div className="dp-set-pills">
                     {ORB_SPOKEN_LANGUAGES.map(code => {
                       const opt = LANGUAGE_OPTIONS.find(o => o.code === code);
@@ -659,7 +648,7 @@ export default function SettingsView({
                           className={`dp-set-pill${spokenLang === code ? ' active' : ''}`}
                           onClick={async () => {
                             await changeSpokenLanguage(code);
-                            flashStatus(`Spoken language set to ${opt?.label || code}.`);
+                            flashStatus(`${opt?.native || code} (${opt?.label || code})`);
                           }}
                         >
                           {opt ? `${opt.native} (${opt.label})` : code.toUpperCase()}
@@ -673,8 +662,8 @@ export default function SettingsView({
               {/* FR-ONB-06, 09, 10: Visible & exportable profile with field sources & 7-day provisional badges */}
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Your Profile</h2>
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  <h2 className="dp-set-card-title">{t('settings.profileHeading')}</h2>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className="dp-set-btn"
@@ -687,7 +676,7 @@ export default function SettingsView({
                         }
                       }}
                     >
-                      {profileData ? 'Refresh profile' : 'View profile fields'}
+                      {profileData ? t('settings.refreshProfile') : t('settings.viewProfile')}
                     </button>
                     <button
                       type="button"
@@ -698,7 +687,7 @@ export default function SettingsView({
                         try {
                           const exp = await api.exportProfile();
                           downloadJsonFile(exp, `dopapal-profile-${new Date().toISOString().slice(0, 10)}.json`);
-                          flashStatus(`Exported profile (${exp.format_version}).`);
+                          flashStatus(`${exp.format_version}`);
                         } catch {
                           flashStatus('Could not export profile.', true);
                         } finally {
@@ -706,12 +695,12 @@ export default function SettingsView({
                         }
                       }}
                     >
-                      {profileExportBusy ? 'Exporting…' : 'Export profile JSON'}
+                      {profileExportBusy ? t('settings.exporting') : t('settings.exportProfile')}
                     </button>
                   </div>
                 </div>
                 <p className="dp-set-help">
-                  Records only what you stated or what DopaPal observed — never inferred diagnoses or traits (FR-ONB-09). Initial ranking weights and energy baseline stay provisional for 7 days (FR-ONB-05).
+                  {t('settings.profileHelp')}
                 </p>
                 {profileData?.fields?.length > 0 && (
                   <ul className="dp-set-list">
@@ -719,8 +708,8 @@ export default function SettingsView({
                       <li key={f.facet}>
                         <strong>{f.facet.replace(/_/g, ' ')}:</strong>{' '}
                         <code>{typeof f.value === 'object' ? JSON.stringify(f.value) : String(f.value)}</code>{' '}
-                        <span className="dp-set-badge" style={{ marginInlineStart: 6 }}>source: {f.source}</span>
-                        {f.provisional && <span className="dp-set-badge dp-set-badge--warn" style={{ marginInlineStart: 6 }}>provisional (7d)</span>}
+                        <span className="dp-set-badge" style={{ marginInlineStart: 6 }}>{f.source}</span>
+                        {f.provisional && <span className="dp-set-badge dp-set-badge--warn" style={{ marginInlineStart: 6 }}>7d</span>}
                       </li>
                     ))}
                   </ul>
@@ -734,10 +723,10 @@ export default function SettingsView({
             <>
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Orb Material & Palette</h2>
+                  <h2 className="dp-set-card-title">{t('settings.orbAppearanceHeading')}</h2>
                 </div>
                 <p className="dp-set-help">
-                  Material and palette are independent axes. Changing material only changes the surface — shape, states, and physics stay identical.
+                  {t('settings.orbAppearanceHelp')}
                 </p>
 
                 <div className="dp-set-orb-preview">
@@ -749,15 +738,15 @@ export default function SettingsView({
                     reducedMotion={reducedMotion}
                   />
                   <div>
-                    <strong style={{ display: 'block', marginBottom: 4 }}>Live preview</strong>
+                    <strong style={{ display: 'block', marginBottom: 4 }}>{t('settings.livePreview')}</strong>
                     <span className="dp-set-help" style={{ margin: 0 }}>
-                      Material: <strong>{orbMaterial}</strong> · Palette: <strong>{orbPalette}</strong> · Motion: <strong>{reducedMotion ? 'Reduced' : 'Normal'}</strong>
+                      {t('settings.materialLabel')}: <strong>{orbMaterial}</strong> · {t('settings.paletteLabel')}: <strong>{orbPalette}</strong>
                     </span>
                   </div>
                 </div>
 
                 <div style={{ marginBottom: 14 }}>
-                  <div className="dp-set-label" style={{ marginBottom: 8 }}>Material</div>
+                  <div className="dp-set-label" style={{ marginBottom: 8 }}>{t('settings.materialLabel')}</div>
                   <div className="dp-set-choices">
                     {ORB_MATERIALS.map(mat => (
                       <button
@@ -766,7 +755,7 @@ export default function SettingsView({
                         className={`dp-set-choice${orbMaterial === mat.id ? ' active' : ''}`}
                         onClick={async () => {
                           await setOrbMaterial(mat.id);
-                          flashStatus(`Orb material set to ${mat.name}.`);
+                          flashStatus(mat.name);
                         }}
                       >
                         <span className="dp-set-choice-title">{mat.name}</span>
@@ -777,7 +766,7 @@ export default function SettingsView({
                 </div>
 
                 <div>
-                  <div className="dp-set-label" style={{ marginBottom: 8 }}>Palette</div>
+                  <div className="dp-set-label" style={{ marginBottom: 8 }}>{t('settings.paletteLabel')}</div>
                   <div className="dp-set-choices">
                     {ORB_PALETTES.map(pal => (
                       <button
@@ -786,7 +775,7 @@ export default function SettingsView({
                         className={`dp-set-choice${orbPalette === pal.id ? ' active' : ''}`}
                         onClick={async () => {
                           await setOrbPalette(pal.id);
-                          flashStatus(`Orb palette set to ${pal.name}.`);
+                          flashStatus(pal.name);
                         }}
                       >
                         <span className="dp-set-choice-title">
@@ -802,14 +791,14 @@ export default function SettingsView({
 
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Theme, Text Size & Motion</h2>
+                  <h2 className="dp-set-card-title">{t('settings.themeTextMotion')}</h2>
                 </div>
                 <p className="dp-set-help">
-                  Saved to your account so your theme, text scale, and motion preference carry across sessions without restarting.
+                  {t('settings.themeHelp')}
                 </p>
 
                 <div style={{ marginBottom: 14 }}>
-                  <div className="dp-set-label" style={{ marginBottom: 8 }}>App Theme</div>
+                  <div className="dp-set-label" style={{ marginBottom: 8 }}>{t('settings.appTheme')}</div>
                   <div className="dp-set-choices">
                     {availableThemes.map(th => (
                       <button
@@ -818,21 +807,20 @@ export default function SettingsView({
                         className={`dp-set-choice${theme.id === th.id ? ' active' : ''}`}
                         onClick={async () => {
                           await changeTheme(th.id);
-                          flashStatus(`Theme switched to ${th.name}.`);
+                          flashStatus(th.name);
                         }}
                       >
                         <span className="dp-set-choice-title">
                           <span className="dp-set-swatch" style={{ background: th.accent }} />
                           {th.name}
                         </span>
-                        <span className="dp-set-choice-sub">{th.id === 'paper-v12' ? 'Default warm paper' : 'Account synced'}</span>
                       </button>
                     ))}
                   </div>
                 </div>
 
                 <div style={{ marginBottom: 14 }}>
-                  <div className="dp-set-label" style={{ marginBottom: 8 }}>Text Size</div>
+                  <div className="dp-set-label" style={{ marginBottom: 8 }}>{t('settings.textSize')}</div>
                   <div className="dp-set-choices">
                     {TEXT_SIZES.map(sz => (
                       <button
@@ -841,7 +829,7 @@ export default function SettingsView({
                         className={`dp-set-choice${textSize === sz.id ? ' active' : ''}`}
                         onClick={async () => {
                           await setTextSize(sz.id);
-                          flashStatus(`Text size set to ${sz.name}.`);
+                          flashStatus(sz.name);
                         }}
                       >
                         <span className="dp-set-choice-title">{sz.name}</span>
@@ -853,8 +841,8 @@ export default function SettingsView({
 
                 <div className="dp-set-toggle-row">
                   <div className="dp-set-toggle-info">
-                    <strong>Reduce motion</strong>
-                    <span>Calms orb breathing, wobble, and transitions immediately.</span>
+                    <strong>{t('settings.reduceMotion')}</strong>
+                    <span>{t('settings.reduceMotionDesc')}</span>
                   </div>
                   <button
                     type="button"
@@ -863,10 +851,9 @@ export default function SettingsView({
                     className={`dp-set-switch${reducedMotion ? ' on' : ''}`}
                     onClick={async () => {
                       await setReducedMotion(!reducedMotion);
-                      flashStatus(!reducedMotion ? 'Reduced motion enabled.' : 'Standard motion enabled.');
                     }}
                   >
-                    {reducedMotion ? 'On' : 'Off'}
+                    {reducedMotion ? t('common.on') : t('common.off')}
                   </button>
                 </div>
               </div>
@@ -878,22 +865,22 @@ export default function SettingsView({
             <>
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Focus Mode</h2>
+                  <h2 className="dp-set-card-title">{t('settings.focusModeHeading')}</h2>
                   <span className={`dp-set-badge${focusMode.on ? ' dp-set-badge--connected' : ''}`}>
-                    {focusMode.on ? 'Active' : 'Off'}
+                    {focusMode.on ? t('settings.sessionActive') : t('common.off')}
                   </span>
                 </div>
                 <p className="dp-set-help">
-                  Stored on the server so it survives restarts, holds non-urgent prompts in the quiet Bubble queue, and reflects immediately on the Focus Orb.
+                  {t('settings.focusModeHelp')}
                 </p>
 
                 <div className="dp-set-toggle-row">
                   <div className="dp-set-toggle-info">
-                    <strong>Focus Mode</strong>
+                    <strong>{t('settings.focusModeHeading')}</strong>
                     <span>
                       {focusMode.on
-                        ? (focusMode.until ? `Active until ${new Date(focusMode.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.` : 'Active until you turn it off.')
-                        : 'Inactive — permitted interrupts follow your rules below.'}
+                        ? (focusMode.until ? new Date(focusMode.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : t('settings.focusUntilOff'))
+                        : t('common.off')}
                     </span>
                   </div>
                   <button
@@ -904,14 +891,14 @@ export default function SettingsView({
                     disabled={saving}
                     onClick={() => handleToggleFocusMode(!focusMode.on, focusDuration)}
                   >
-                    {focusMode.on ? 'On' : 'Off'}
+                    {focusMode.on ? t('common.on') : t('common.off')}
                   </button>
                 </div>
 
                 <div className="dp-set-pills">
                   {FOCUS_DURATIONS.map(opt => (
                     <button
-                      key={opt.label}
+                      key={opt.minutes ?? 'off'}
                       type="button"
                       className={`dp-set-pill${focusDuration === opt.minutes ? ' active' : ''}`}
                       onClick={() => {
@@ -921,7 +908,7 @@ export default function SettingsView({
                         }
                       }}
                     >
-                      {opt.label}
+                      {opt.labelKey ? t(opt.labelKey) : tp('plural.minutes', opt.minutes)}
                     </button>
                   ))}
                 </div>
@@ -929,16 +916,16 @@ export default function SettingsView({
 
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Permitted Interrupts</h2>
+                  <h2 className="dp-set-card-title">{t('settings.permittedInterrupts')}</h2>
                 </div>
                 <p className="dp-set-help">
-                  DopaPal only ever interrupts for three classes, evaluated on the server by the interrupt policy. No OS desktop notifications are sent.
+                  {t('settings.permittedInterruptsHelp')}
                 </p>
-                {INTERRUPT_CLASSES.map(item => (
+                {INTERRUPT_CLASS_KEYS.map(item => (
                   <div key={item.key} className="dp-set-toggle-row">
                     <div className="dp-set-toggle-info">
-                      <strong>{item.title}</strong>
-                      <span>{item.desc}</span>
+                      <strong>{t(item.titleKey)}</strong>
+                      <span>{t(item.descKey)}</span>
                     </div>
                     <button
                       type="button"
@@ -948,7 +935,7 @@ export default function SettingsView({
                       disabled={saving}
                       onClick={() => handleToggleInterrupt(item.key)}
                     >
-                      {notifications[item.key] ? 'On' : 'Off'}
+                      {notifications[item.key] ? t('common.on') : t('common.off')}
                     </button>
                   </div>
                 ))}
@@ -960,10 +947,10 @@ export default function SettingsView({
           {section === 'services' && (
             <div className="dp-set-card">
               <div className="dp-set-card-head">
-                <h2 className="dp-set-card-title">Connected Services</h2>
+                <h2 className="dp-set-card-title">{t('settings.servicesHeading')}</h2>
               </div>
               <p className="dp-set-help">
-                Items pulled from connected services are staged in the Daily Sync Queue for your review before becoming tasks.
+                {t('settings.servicesHelp')}
               </p>
 
               <div className="dp-set-services-grid">
@@ -976,16 +963,16 @@ export default function SettingsView({
                   const needsAttention = (rawConnected && expired) || notionMissingDb || jiraMissingCfg;
                   const connected = rawConnected && !needsAttention;
 
-                  let primaryLabel = 'Connect';
+                  let primaryLabel = t('settings.connect');
                   let primaryAction = () => {};
                   if (provider.id === 'google') {
-                    primaryLabel = needsAttention ? 'Reconnect' : connected ? 'Disconnect' : 'Connect';
+                    primaryLabel = needsAttention ? t('settings.reconnect') : connected ? t('settings.disconnect') : t('settings.connect');
                     primaryAction = connected ? onDisconnectGoogle : onConnectGoogle;
                   } else if (provider.id === 'notion') {
-                    primaryLabel = expired ? 'Reconnect' : notionMissingDb ? 'Configure' : connected ? 'Disconnect' : 'Connect';
+                    primaryLabel = expired ? t('settings.reconnect') : notionMissingDb ? t('settings.configure') : connected ? t('settings.disconnect') : t('settings.connect');
                     primaryAction = notionMissingDb ? () => onOpenSyncSettings?.('notion') : (connected ? onDisconnectNotion : onConnectNotion);
                   } else if (provider.id === 'jira') {
-                    primaryLabel = jiraMissingCfg ? 'Configure' : connected ? 'Disconnect' : 'Connect';
+                    primaryLabel = jiraMissingCfg ? t('settings.configure') : connected ? t('settings.disconnect') : t('settings.connect');
                     primaryAction = connected ? onDisconnectJira : onConnectJira;
                   }
 
@@ -994,11 +981,11 @@ export default function SettingsView({
                       <div className="dp-set-service-top">
                         <strong>{provider.name}</strong>
                         <span className={`dp-set-badge${connected ? ' dp-set-badge--connected' : needsAttention ? ' dp-set-badge--warn' : ''}`}>
-                          {connected ? 'Connected' : needsAttention ? (expired ? 'Expired' : 'Needs setup') : 'Not connected'}
+                          {connected ? t('settings.connected') : needsAttention ? (expired ? t('settings.expired') : t('settings.needsSetup')) : t('settings.notConnected')}
                         </span>
                       </div>
                       <span className="dp-set-choice-sub">{provider.apps.join(' · ')}</span>
-                      <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
+                      <div style={{ display: 'flex', gap: 8, marginTop: 'auto', flexWrap: 'wrap' }}>
                         <button
                           type="button"
                           className={`dp-set-btn${connected ? '' : ' dp-set-btn--primary'}`}
@@ -1006,15 +993,15 @@ export default function SettingsView({
                           disabled={Boolean(integrationSaving)}
                           onClick={primaryAction}
                         >
-                          {integrationSaving === provider.id ? 'Working…' : primaryLabel}
+                          {integrationSaving === provider.id ? t('common.working') : primaryLabel}
                         </button>
                         <button
                           type="button"
                           className="dp-set-btn"
                           onClick={() => onOpenSyncSettings?.(provider.id)}
-                          title={`${provider.name} sync settings`}
+                          title={`${provider.name}`}
                         >
-                          Configure
+                          {t('settings.configure')}
                         </button>
                       </div>
                     </div>
@@ -1031,11 +1018,11 @@ export default function SettingsView({
             <>
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Where Your Data Lives</h2>
-                  <span className="dp-set-badge">Mode: {storage?.current_mode || 'server'}</span>
+                  <h2 className="dp-set-card-title">{t('settings.whereDataLives')}</h2>
+                  <span className="dp-set-badge">{storage?.current_mode || 'server'}</span>
                 </div>
                 <p className="dp-set-help">
-                  <strong>Current store:</strong> {storage?.database_location || 'Backend PostgreSQL database'}
+                  <strong>{t('settings.currentStore')}</strong> {storage?.database_location || 'PostgreSQL'}
                 </p>
 
                 {storage?.backup_honesty_notice && (
@@ -1047,11 +1034,8 @@ export default function SettingsView({
                       paddingInlineStart: 12,
                     }}
                   >
-                    <p dir="rtl" style={{ margin: '0 0 6px', fontWeight: 600 }}>
-                      {storage.backup_honesty_notice.ar}
-                    </p>
-                    <p dir="ltr" style={{ margin: 0, fontSize: '0.84rem', opacity: 0.9 }}>
-                      {storage.backup_honesty_notice.en}
+                    <p dir="auto" style={{ margin: 0, fontWeight: 600 }}>
+                      {storage.backup_honesty_notice.text || storage.backup_honesty_notice[lang] || storage.backup_honesty_notice.en}
                     </p>
                   </div>
                 )}
@@ -1069,7 +1053,7 @@ export default function SettingsView({
                 )}
 
                 <div style={{ marginTop: 16 }}>
-                  <div className="dp-set-label">What leaves this device and when</div>
+                  <div className="dp-set-label">{t('settings.whatLeavesDevice')}</div>
                   <ul className="dp-set-list">
                     {(storage?.what_leaves_device || []).map((entry, i) => (
                       <li key={i}>
@@ -1083,7 +1067,7 @@ export default function SettingsView({
 
                 <div className="dp-set-grid-2" style={{ marginTop: 16 }}>
                   <div>
-                    <div className="dp-set-label">What is encrypted</div>
+                    <div className="dp-set-label">{t('settings.whatIsEncrypted')}</div>
                     <ul className="dp-set-list">
                       {(storage?.what_is_encrypted || []).map((entry, i) => (
                         <li key={i}>
@@ -1095,8 +1079,8 @@ export default function SettingsView({
                     </ul>
                   </div>
                   <div>
-                    <div className="dp-set-label">Focus Orb & additional notes</div>
-                    <p className="dp-set-help" style={{ marginTop: 4 }}>
+                    <div className="dp-set-label">{t('settings.orbAndNotes')}</div>
+                    <p className="dp-set-help" style={{ marginTop: 4 }} dir="auto">
                       <strong>Focus Orb:</strong> {storage?.orb_compatibility?.explanation}
                     </p>
                     <ul className="dp-set-list">
@@ -1111,18 +1095,18 @@ export default function SettingsView({
               {/* FR-SET-07 / FR-ACC-08 / AC-ACC-05: Real verified copy -> verify -> flip -> purge move */}
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Move Storage Location</h2>
+                  <h2 className="dp-set-card-title">{t('settings.moveStorage')}</h2>
                   <span className="dp-set-badge">
                     {storage?.current_mode === 'device' ? 'Device → Server' : 'Server → Device'}
                   </span>
                 </div>
                 <p className="dp-set-help">
-                  Moves run in four verified steps: <strong>copy → verify (counts &amp; per-table SHA-256) → flip → purge</strong>. Nothing is deleted from the source until the destination is verified and the mode flip commits.
+                  {t('settings.moveStorageHelp')}
                 </p>
 
                 <ul className="dp-set-list" style={{ marginBottom: 12 }}>
-                  {(storage?.local_mode_consequences || []).map((c, idx) => (
-                    <li key={idx}>{c}</li>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <li key={n}>{t(`storage.consequence${n}`)}</li>
                   ))}
                 </ul>
 
@@ -1133,7 +1117,7 @@ export default function SettingsView({
                       checked={moveAckChecked}
                       onChange={(e) => setMoveAckChecked(e.target.checked)}
                     />
-                    <span>I understand local mode is one device only, has no server restore, relies on my export for recovery, keeps assistant/voice/Audio Lab server-side, and disables direct Focus Orb task access.</span>
+                    <span>{t('storage.ackCheckbox')}</span>
                   </label>
                 )}
 
@@ -1144,8 +1128,7 @@ export default function SettingsView({
                     onChange={(e) => setMoveConfirmChecked(e.target.checked)}
                   />
                   <span>
-                    Confirm moving my account data to{' '}
-                    <strong>{storage?.current_mode === 'device' ? 'Server storage (PostgreSQL)' : 'Encrypted local device storage (AES-256-GCM)'}</strong>.
+                    {storage?.current_mode === 'device' ? t('settings.moveToServer') : t('settings.moveToDevice')}
                   </span>
                 </label>
 
@@ -1157,16 +1140,16 @@ export default function SettingsView({
                     onClick={handleConfirmedStorageMove}
                   >
                     {moveBusy
-                      ? 'Copying & verifying…'
+                      ? t('settings.copyingVerifying')
                       : storage?.current_mode === 'device'
-                        ? 'Move to Server storage'
-                        : 'Move to Encrypted Device storage'}
+                        ? t('settings.moveToServer')
+                        : t('settings.moveToDevice')}
                   </button>
                 </div>
 
                 {moveReceipt && (
                   <div className="dp-set-note" style={{ marginTop: 10 }}>
-                    Move <code>{moveReceipt?.move?.move_id?.slice(0, 12)}…</code> verified and completed — active mode is now <strong>{moveReceipt?.storage_mode}</strong>.
+                    <code>{moveReceipt?.move?.move_id?.slice(0, 12)}…</code> → <strong>{moveReceipt?.storage_mode}</strong>
                   </div>
                 )}
               </div>
@@ -1174,11 +1157,11 @@ export default function SettingsView({
               {/* FR-SET-01 / UC-SET-03: Planned controls shown honestly as disabled */}
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Planned Capabilities</h2>
-                  <span className="dp-set-badge dp-set-badge--planned">Not active yet</span>
+                  <h2 className="dp-set-card-title">{t('settings.plannedHeading')}</h2>
+                  <span className="dp-set-badge dp-set-badge--planned">{t('settings.notActiveYet')}</span>
                 </div>
                 <p className="dp-set-help">
-                  Listed honestly as disabled so you can see what is not built yet — no fake switches are shown.
+                  {t('settings.plannedHelp')}
                 </p>
                 {plannedControls.map(ctrl => (
                   <div key={ctrl.id} className="dp-set-planned-row" aria-disabled="true">
@@ -1186,7 +1169,7 @@ export default function SettingsView({
                       <strong style={{ display: 'block', fontSize: '0.88rem', marginBottom: 2 }}>{ctrl.label}</strong>
                       <span className="dp-set-choice-sub">{ctrl.description}</span>
                     </div>
-                    <span className="dp-set-badge dp-set-badge--planned">Planned</span>
+                    <span className="dp-set-badge dp-set-badge--planned">{t('settings.plannedChip')}</span>
                   </div>
                 ))}
               </div>
@@ -1194,10 +1177,10 @@ export default function SettingsView({
               {/* FR-SET-08: Export & Account Deletion */}
               <div className="dp-set-card dp-set-card--clay">
                 <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">Export & Delete Account</h2>
+                  <h2 className="dp-set-card-title">{t('settings.exportDeleteHeading')}</h2>
                 </div>
                 <p className="dp-set-help">
-                  Download a complete JSON copy of your DopaPal account (without decrypted OAuth secrets), or permanently delete your DopaPal account data.
+                  {t('settings.exportDeleteHelp')}
                 </p>
 
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -1207,10 +1190,10 @@ export default function SettingsView({
                     disabled={exportBusy}
                     onClick={handleExportAccount}
                   >
-                    {exportBusy ? 'Exporting…' : 'Export my data (JSON)'}
+                    {exportBusy ? t('settings.exporting') : t('settings.exportJson')}
                   </button>
                   <label className="dp-set-btn" style={{ cursor: 'pointer' }}>
-                    {importBusy ? 'Importing…' : 'Import export file'}
+                    {importBusy ? t('settings.importing') : t('settings.importFile')}
                     <input
                       type="file"
                       accept="application/json,.json"
@@ -1225,27 +1208,27 @@ export default function SettingsView({
                     disabled={deleteBusy}
                     onClick={handleLoadDeletionPreview}
                   >
-                    {deleteBusy ? 'Loading preview…' : 'Review account deletion'}
+                    {deleteBusy ? t('common.loading') : t('settings.reviewDeletion')}
                   </button>
                   <button
                     type="button"
                     className="dp-set-btn"
                     onClick={handleDeleteLocalDeviceCopy}
                   >
-                    {deviceCopyDeleted ? 'Device copy deleted' : 'Delete local device copy (separate step)'}
+                    {deviceCopyDeleted ? t('settings.deviceCopyDeleted') : t('settings.deleteDeviceCopy')}
                   </button>
                 </div>
 
                 {exportInfo && (
                   <div className="dp-set-note">
-                    Exported {exportInfo.total} record(s) · SHA-256 <code>{String(exportInfo.sha256).slice(0, 16)}…</code>
+                    {tp('plural.records', exportInfo.total)} · SHA-256 <code>{String(exportInfo.sha256).slice(0, 16)}…</code>
                   </div>
                 )}
 
                 {deletePreview && (
                   <div className="dp-set-preview-box dp-set-preview-box--danger">
                     <strong style={{ display: 'block', color: '#C4643C', marginBottom: 6 }}>
-                      What deleting your DopaPal account removes
+                      {t('settings.deleteRemoves')}
                     </strong>
                     <ul className="dp-set-list">
                       {(deletePreview.will_delete?.categories || []).map((line, i) => (
@@ -1254,7 +1237,7 @@ export default function SettingsView({
                     </ul>
 
                     <strong style={{ display: 'block', marginTop: 12, marginBottom: 6 }}>
-                      What DopaPal cannot delete
+                      {t('settings.deleteCannot')}
                     </strong>
                     <ul className="dp-set-list">
                       {(deletePreview.cannot_delete || []).map((line, i) => (
@@ -1264,7 +1247,7 @@ export default function SettingsView({
 
                     <div className="dp-set-field" style={{ marginTop: 14 }}>
                       <label className="dp-set-label" htmlFor="dp-delete-confirm-phrase">
-                        Type <code>{deletePreview.confirmation_phrase}</code> to permanently delete your DopaPal account:
+                        <code>{deletePreview.confirmation_phrase}</code>
                       </label>
                       <input
                         id="dp-delete-confirm-phrase"
@@ -1285,7 +1268,7 @@ export default function SettingsView({
                           setDeletePhrase('');
                         }}
                       >
-                        Cancel
+                        {t('common.cancel')}
                       </button>
                       <button
                         type="button"
@@ -1293,7 +1276,7 @@ export default function SettingsView({
                         disabled={deleteBusy || deletePhrase.trim() !== deletePreview.confirmation_phrase}
                         onClick={handleConfirmDeleteAccount}
                       >
-                        {deleteBusy ? 'Deleting…' : 'Delete my account permanently'}
+                        {deleteBusy ? t('settings.deleting') : t('settings.deletePermanently')}
                       </button>
                     </div>
                   </div>

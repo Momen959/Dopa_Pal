@@ -160,6 +160,8 @@
   color: #2A2521;
   margin: 0;
   line-height: 1.35;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
 }
 
 .dp-tsk-meta-strip {
@@ -225,7 +227,8 @@
   font-size: 0.76rem;
   color: #6B6258;
   font-weight: 600;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Pagination */
@@ -279,6 +282,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .dp-tsk-btn:hover:not(:disabled) {

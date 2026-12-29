@@ -36,3 +36,16 @@ body {
   height: 100vh;
   background: transparent;
 }
+
+/* Unified RTL support across ar, fa, ur, and he — zero language-specific CSS rules (FR-LOC-03, FR-LOC-04) */
+[dir="rtl"],
+[dir="rtl"] * {
+  font-family: 'Cairo', 'Vazirmatn', 'Noto Naskh Arabic', 'Noto Sans Hebrew', 'Inter', system-ui, sans-serif;
+}
+
+/* Mixed-direction content preserves the order of its parts in all RTL and LTR scripts (FR-LOC-03) */
+[dir="auto"],
+input,
+textarea {
+  unicode-bidi: plaintext;
+}

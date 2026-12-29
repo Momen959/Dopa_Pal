@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import './DraftCard.css';
 
 const EFFORT_CHIPS = [
@@ -8,13 +9,13 @@ const EFFORT_CHIPS = [
   { label: '2h', hours: 2.0 },
 ];
 
-const INTENSITY_OPTIONS = [
-  { value: 'deep_work', label: 'Deep work' },
-  { value: 'creative', label: 'Creative' },
-  { value: 'standard', label: 'Standard' },
-  { value: 'coordination', label: 'Coordination' },
-  { value: 'admin', label: 'Admin' },
-  { value: 'routine', label: 'Routine' },
+const INTENSITY_KEYS = [
+  'deep_work',
+  'creative',
+  'standard',
+  'coordination',
+  'admin',
+  'routine',
 ];
 
 /**
@@ -34,6 +35,7 @@ export default function DraftCard({
   onConfirm,
   onDiscard,
 }) {
+  const { t, dir } = useLanguage();
   const isOpen = draft?.status === 'draft' || !draft?.status;
 
   const [title, setTitle] = useState(draft?.title || '');
@@ -143,13 +145,13 @@ export default function DraftCard({
 
     const hasDeadline = noDeadline || Boolean(String(deadlineInput || '').trim()) || Boolean(draft.deadline);
     if (!hasDeadline) {
-      setLocalError('Pick a deadline or tick "No deadline" first.');
+      setLocalError(t('draft.errNeedDeadline'));
       return;
     }
     const parsedHours = parseFloat(effortInput);
     const hasEffort = (Number.isFinite(parsedHours) && parsedHours >= 0.25) || blocks.length > 0;
     if (!hasEffort) {
-      setLocalError('Add an effort estimate (e.g. 30m or 1h) or at least one step first.');
+      setLocalError(t('draft.errNeedEffort'));
       return;
     }
 
@@ -203,11 +205,12 @@ export default function DraftCard({
     <div
       className={`dp-draft-card dp-draft-card--${statusLabel}${compact ? ' dp-draft-card--compact' : ''}`}
       data-draft-id={draft.id}
+      dir={dir}
     >
       <div className="dp-draft-head">
         <span className="dp-draft-kicker">
-          Task draft
-          {draft.energy_price != null ? ` · ${draft.energy_price} energy` : ''}
+          {t('draft.kicker')}
+          {draft.energy_price != null ? ` · ${draft.energy_price} ${t('common.energy')}` : ''}
         </span>
         <span className={`dp-draft-status dp-draft-status--${statusLabel}`}>
           {statusLabel}
@@ -216,23 +219,23 @@ export default function DraftCard({
 
       {!isOpen ? (
         <div className="dp-draft-closed">
-          <div className="dp-draft-closed-title">{draft.title}</div>
+          <div className="dp-draft-closed-title" dir="auto">{draft.title}</div>
           {draft.deadline_display && (
             <div className="dp-draft-closed-meta">{draft.deadline_display}</div>
           )}
           {statusLabel === 'discarded' && (
-            <div className="dp-draft-closed-note">Discarded — nothing was saved.</div>
+            <div className="dp-draft-closed-note">{t('draft.discardedNote')}</div>
           )}
         </div>
       ) : (
         <div className="dp-draft-body">
           {/* 1. Title (FR-CAP-04) */}
           <label className="dp-draft-field">
-            <span className="dp-draft-label">Title</span>
+            <span className="dp-draft-label">{t('draft.title')}</span>
             <input
               type="text"
               className="dp-draft-input dp-draft-input--title"
-              aria-label="Draft title"
+              aria-label={t('draft.title')}
               value={title}
               disabled={isBusy}
               onChange={e => setTitle(e.target.value)}
@@ -242,7 +245,7 @@ export default function DraftCard({
           {/* 2. Deadline (FR-CAP-04, FR-CAP-05, FR-CAP-08..11, Table 15) */}
           <div className="dp-draft-field">
             <div className="dp-draft-label-row">
-              <span className="dp-draft-label">Deadline</span>
+              <span className="dp-draft-label">{t('draft.deadline')}</span>
               <label className="dp-draft-nodl">
                 <input
                   type="checkbox"
@@ -257,7 +260,7 @@ export default function DraftCard({
                     }
                   }}
                 />
-                <span>No deadline</span>
+                <span>{t('draft.noDeadline')}</span>
               </label>
             </div>
 
@@ -266,8 +269,8 @@ export default function DraftCard({
                 <input
                   type="text"
                   className="dp-draft-input"
-                  aria-label="Draft deadline"
-                  placeholder="e.g. tomorrow, Friday at 5, 30/12, بكرة"
+                  aria-label={t('draft.deadline')}
+                  placeholder={t('draft.deadlinePlaceholder')}
                   value={deadlineInput}
                   disabled={isBusy}
                   onChange={e => setDeadlineInput(e.target.value)}
@@ -284,23 +287,23 @@ export default function DraftCard({
                   disabled={isBusy || !deadlineInput.trim()}
                   onClick={() => applyServerPatch({ deadline: deadlineInput, no_deadline_confirmed: false })}
                 >
-                  Apply
+                  {t('common.apply')}
                 </button>
               </div>
             )}
 
             {!noDeadline && draft.deadline_display && (
               <div className="dp-draft-resolved">
-                Understood: <strong>{draft.deadline_display}</strong>
+                {t('draft.understood')} <strong>{draft.deadline_display}</strong>
                 {draft.deadline_ambiguous && draft.deadline_matched_text && (
-                  <span className="dp-draft-clay"> · day-first ({draft.deadline_matched_text})</span>
+                  <span className="dp-draft-clay"> · {t('draft.dayFirst')} ({draft.deadline_matched_text})</span>
                 )}
               </div>
             )}
 
             {!noDeadline && draft.needs_deadline && (
               <div className="dp-draft-ask">
-                <span className="dp-draft-clay">When is this due? Pick a date or choose “No deadline”.</span>
+                <span className="dp-draft-clay">{t('draft.whenDue')}</span>
                 {Array.isArray(draft.suggested_deadlines) && draft.suggested_deadlines.length > 0 && (
                   <div className="dp-draft-chips">
                     {draft.suggested_deadlines.map(opt => (
@@ -327,15 +330,15 @@ export default function DraftCard({
           {/* 3. Effort & Energy Price (FR-CAP-04, Rule #5) */}
           <div className="dp-draft-row-2">
             <label className="dp-draft-field">
-              <span className="dp-draft-label">Effort (hours)</span>
+              <span className="dp-draft-label">{t('draft.effortHours')}</span>
               <input
                 type="number"
                 min="0.25"
                 max="200"
                 step="0.25"
                 className="dp-draft-input"
-                aria-label="Draft effort hours"
-                placeholder="e.g. 1.5"
+                aria-label={t('draft.effortHours')}
+                placeholder="1.5"
                 value={effortInput}
                 disabled={isBusy}
                 onChange={e => setEffortInput(e.target.value)}
@@ -348,15 +351,15 @@ export default function DraftCard({
               />
             </label>
             <label className="dp-draft-field">
-              <span className="dp-draft-label">Energy price</span>
+              <span className="dp-draft-label">{t('draft.energyPrice')}</span>
               <input
                 type="number"
                 min="1"
                 max="5000"
                 step="1"
                 className="dp-draft-input"
-                aria-label="Draft energy price"
-                placeholder="Auto"
+                aria-label={t('draft.energyPrice')}
+                placeholder={t('draft.auto')}
                 value={energyInput}
                 disabled={isBusy}
                 onChange={e => setEnergyInput(e.target.value)}
@@ -371,10 +374,10 @@ export default function DraftCard({
           </div>
 
           <label className="dp-draft-field">
-            <span className="dp-draft-label">Kind of work (intensity)</span>
+            <span className="dp-draft-label">{t('draft.intensity')}</span>
             <select
               className="dp-draft-input"
-              aria-label="Draft work intensity"
+              aria-label={t('draft.intensity')}
               value={intensityClass}
               disabled={isBusy}
               onChange={e => {
@@ -383,16 +386,16 @@ export default function DraftCard({
                 if (nextCls) applyServerPatch({ intensity_class: nextCls });
               }}
             >
-              <option value="">Auto from title</option>
-              {INTENSITY_OPTIONS.map(opt => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              <option value="">{t('draft.autoFromTitle')}</option>
+              {INTENSITY_KEYS.map(val => (
+                <option key={val} value={val}>{t(`draft.intensity.${val}`)}</option>
               ))}
             </select>
           </label>
 
           {draft.needs_effort && !effortInput && (
             <div className="dp-draft-ask">
-              <span className="dp-draft-clay">How long will this take?</span>
+              <span className="dp-draft-clay">{t('draft.howLong')}</span>
               <div className="dp-draft-chips">
                 {EFFORT_CHIPS.map(chip => (
                   <button
@@ -416,7 +419,7 @@ export default function DraftCard({
           <div className="dp-draft-field">
             <div className="dp-draft-label-row">
               <span className="dp-draft-label">
-                Steps ({blocks.length}) · max 120m each
+                {t('draft.stepsHeader', { count: blocks.length })}
               </span>
               <button
                 type="button"
@@ -424,7 +427,7 @@ export default function DraftCard({
                 disabled={isBusy}
                 onClick={handleAddBlock}
               >
-                + Add step
+                {t('draft.addStep')}
               </button>
             </div>
             {blocks.length > 0 && (
@@ -434,7 +437,7 @@ export default function DraftCard({
                     <input
                       type="text"
                       className="dp-draft-block-title"
-                      aria-label={`Step ${idx + 1} title`}
+                      aria-label={`${t('draft.title')} ${idx + 1}`}
                       value={blk.title || ''}
                       disabled={isBusy}
                       onChange={e => handleBlockChange(idx, 'title', e.target.value)}
@@ -445,7 +448,7 @@ export default function DraftCard({
                       max="120"
                       step="5"
                       className="dp-draft-block-mins"
-                      aria-label={`Step ${idx + 1} minutes`}
+                      aria-label={`${t('common.minShort')} ${idx + 1}`}
                       value={blk.duration_minutes ?? 30}
                       disabled={isBusy}
                       onChange={e => handleBlockChange(idx, 'duration_minutes', e.target.value)}
@@ -455,7 +458,7 @@ export default function DraftCard({
                       <button
                         type="button"
                         className="dp-draft-block-del"
-                        aria-label={`Remove step ${idx + 1}`}
+                        aria-label={`${t('assistant.remove')} ${idx + 1}`}
                         disabled={isBusy}
                         onClick={() => handleRemoveBlock(idx)}
                       >
@@ -478,7 +481,7 @@ export default function DraftCard({
               disabled={isBusy}
               onClick={handleConfirmClick}
             >
-              {busy ? 'Saving…' : 'Confirm & Create'}
+              {busy ? t('common.saving') : t('draft.confirmCreate')}
             </button>
             <button
               type="button"
@@ -486,7 +489,7 @@ export default function DraftCard({
               disabled={isBusy}
               onClick={handleDiscardClick}
             >
-              Discard
+              {t('draft.discard')}
             </button>
           </div>
         </div>

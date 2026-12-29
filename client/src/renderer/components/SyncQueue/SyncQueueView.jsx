@@ -3,23 +3,26 @@ import api from '../../services/api';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 import DraftCard from '../DraftCard/DraftCard';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { LOCALE_META } from '../../i18n/localeCatalog';
 import './SyncQueue.css';
 
-function formatQueueDate(dateStr, deadlineIso) {
+function formatQueueDate(dateStr, deadlineIso, lang, noDateLabel) {
+  const bcp47 = LOCALE_META[lang]?.bcp47 || undefined;
   if (deadlineIso) {
     const d = new Date(deadlineIso);
     if (!Number.isNaN(d.getTime())) {
-      return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+      return d.toLocaleDateString(bcp47, { weekday: 'short', day: 'numeric', month: 'short' });
     }
   }
   if (dateStr) {
     const d = new Date(`${dateStr}T12:00:00`);
     if (!Number.isNaN(d.getTime())) {
-      return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+      return d.toLocaleDateString(bcp47, { weekday: 'short', day: 'numeric', month: 'short' });
     }
     return dateStr;
   }
-  return 'No date';
+  return noDateLabel;
 }
 
 function formatSubSource(item) {
@@ -28,11 +31,12 @@ function formatSubSource(item) {
   return item.provider_label || item.provider;
 }
 
-function formatNextAttempt(iso) {
-  if (!iso) return 'next scheduled run';
+function formatNextAttempt(iso, lang) {
+  if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const bcp47 = LOCALE_META[lang]?.bcp47 || undefined;
+  return d.toLocaleTimeString(bcp47, { hour: '2-digit', minute: '2-digit' });
 }
 
 /**
@@ -45,6 +49,7 @@ function formatNextAttempt(iso) {
  */
 export default function SyncQueueView({ onTasksChanged }) {
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
+  const { t, tp, lang, dir } = useLanguage();
   const [queueData, setQueueData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
@@ -172,19 +177,19 @@ export default function SyncQueueView({ onTasksChanged }) {
   const openKeptEntries = Object.entries(activeDraftsByItem);
 
   return (
-    <div className="dp-sq-root">
+    <div className="dp-sq-root" dir={dir}>
       <header className="dp-sq-header">
         <div>
-          <span className="dp-sq-kicker">Daily sync queue</span>
+          <span className="dp-sq-kicker">{t('sync.kicker')}</span>
           <h1 className="dp-sq-title">
             {loading
-              ? 'Reading your sync queue…'
+              ? t('sync.reading')
               : totalCount > 0
-                ? `${totalCount} ${totalCount === 1 ? 'item' : 'items'} found today`
-                : 'Nothing new waiting in the queue'}
+                ? t('sync.foundToday', { itemsPhrase: tp('plural.items', totalCount) })
+                : t('sync.nothingWaiting')}
           </h1>
           <p className="dp-sq-sub">
-            Items from Google, Notion, and Jira wait here until you keep or dismiss them. Nothing becomes a task on its own.
+            {t('sync.subtitle')}
           </p>
         </div>
 
@@ -195,7 +200,7 @@ export default function SyncQueueView({ onTasksChanged }) {
             disabled={running}
             onClick={handleRunSync}
           >
-            {running ? 'Syncing…' : 'Run sync now'}
+            {running ? t('sync.syncing') : t('sync.runNow')}
           </button>
           <DopaPalOrb
             state={running ? 'thinking' : 'idle'}
@@ -209,12 +214,12 @@ export default function SyncQueueView({ onTasksChanged }) {
 
       {/* Order controls (FR-SYN-04, AC-SYN-02) */}
       <div className="dp-sq-controls">
-        <div className="dp-sq-order-group" role="group" aria-label="Order sync queue">
-          <span className="dp-sq-order-label">Order by</span>
+        <div className="dp-sq-order-group" role="group" aria-label={t('sync.orderBy')}>
+          <span className="dp-sq-order-label">{t('sync.orderBy')}</span>
           {[
-            { id: 'confidence', label: 'Confidence' },
-            { id: 'date', label: 'Date' },
-            { id: 'service', label: 'Service' },
+            { id: 'confidence', label: t('sync.orderConfidence') },
+            { id: 'date', label: t('sync.orderDate') },
+            { id: 'service', label: t('sync.orderService') },
           ].map(opt => (
             <button
               key={opt.id}
@@ -233,14 +238,14 @@ export default function SyncQueueView({ onTasksChanged }) {
 
       {/* Per-service failure lines (FR-SYN-10, AC-SYN-06) */}
       {failures.length > 0 && (
-        <section className="dp-sq-failures" aria-label="Sync service failures">
+        <section className="dp-sq-failures" aria-label={t('sync.kicker')}>
           {failures.map(f => (
             <div key={f.provider} className="dp-sq-failure-line">
               <span>
                 <span className="dp-sq-failure-svc">{f.label}:</span> {f.error}
               </span>
               <span className="dp-sq-failure-next">
-                Next attempt: {formatNextAttempt(f.next_attempt_at)}
+                {t('sync.nextAttempt', { time: formatNextAttempt(f.next_attempt_at, lang) })}
               </span>
             </div>
           ))}
@@ -249,9 +254,9 @@ export default function SyncQueueView({ onTasksChanged }) {
 
       {/* Kept items currently open as Flow 1 DraftCards (FR-SYN-07, AC-SYN-04) */}
       {openKeptEntries.length > 0 && (
-        <section className="dp-sq-drafts-section" aria-label="Kept drafts awaiting confirmation">
+        <section className="dp-sq-drafts-section" aria-label={t('sync.keptConfirmHeading', { count: openKeptEntries.length })}>
           <h2 className="dp-sq-section-heading">
-            Kept — confirm draft to add to tasks ({openKeptEntries.length})
+            {t('sync.keptConfirmHeading', { count: openKeptEntries.length })}
           </h2>
           {openKeptEntries.map(([itemId, draft]) => (
             <DraftCard
@@ -270,12 +275,12 @@ export default function SyncQueueView({ onTasksChanged }) {
       {!loading && groups.length === 0 ? (
         <div className="dp-sq-empty-card">
           <p className="dp-sq-empty-serif">
-            {queueData?.empty_message || 'Nothing new was found today.'}
+            {queueData?.empty_message || t('sync.emptyDefault')}
           </p>
           <p className="dp-sq-empty-sub">
-            Connected services: {(queueData?.connected_services || []).length > 0
+            {t('sync.connectedServices')} {(queueData?.connected_services || []).length > 0
               ? queueData.connected_services.join(', ')
-              : 'none yet (connect Google, Notion, or Jira in Settings).'}
+              : t('sync.noneConnected')}
           </p>
         </div>
       ) : (
@@ -285,7 +290,7 @@ export default function SyncQueueView({ onTasksChanged }) {
               <div className="dp-sq-group-head">
                 <h2 className="dp-sq-group-title">{group.label}</h2>
                 <span className="dp-sq-group-count">
-                  {group.count} {group.count === 1 ? 'item' : 'items'}
+                  {tp('plural.items', group.count)}
                 </span>
               </div>
 
@@ -302,9 +307,9 @@ export default function SyncQueueView({ onTasksChanged }) {
                             <span className="dp-sq-item-title" dir="auto">{item.title}</span>
                           </div>
                           <div className="dp-sq-item-meta">
-                            <span>{formatQueueDate(item.item_date, item.deadline_at)}</span>
+                            <span>{formatQueueDate(item.item_date, item.deadline_at, lang, t('sync.noDate'))}</span>
                             <span>·</span>
-                            <span className="dp-sq-conf-chip">{pct}% parser confidence</span>
+                            <span className="dp-sq-conf-chip">{t('sync.parserConfidence', { pct })}</span>
                             {item.interest_tag && (
                               <>
                                 <span>·</span>
@@ -321,7 +326,7 @@ export default function SyncQueueView({ onTasksChanged }) {
                             disabled={busyId === item.item_id}
                             onClick={() => handleKeepItem(item.item_id)}
                           >
-                            Keep
+                            {t('sync.keep')}
                           </button>
 
                           {!askingReason ? (
@@ -331,17 +336,17 @@ export default function SyncQueueView({ onTasksChanged }) {
                               disabled={busyId === item.item_id}
                               onClick={() => setDismissPromptId(item.item_id)}
                             >
-                              Dismiss
+                              {t('sync.dismiss')}
                             </button>
                           ) : (
-                            <div className="dp-sq-dismiss-choice" role="group" aria-label="Dismissal reason">
+                            <div className="dp-sq-dismiss-choice" role="group" aria-label={t('sync.dismiss')}>
                               <button
                                 type="button"
                                 className="dp-sq-reason-btn"
                                 disabled={busyId === item.item_id}
                                 onClick={() => handleDismissItem(item.item_id, 'not_work')}
                               >
-                                Not real work
+                                {t('sync.notRealWork')}
                               </button>
                               <button
                                 type="button"
@@ -349,14 +354,14 @@ export default function SyncQueueView({ onTasksChanged }) {
                                 disabled={busyId === item.item_id}
                                 onClick={() => handleDismissItem(item.item_id, 'not_mine')}
                               >
-                                Not mine
+                                {t('sync.notMine')}
                               </button>
                               <button
                                 type="button"
                                 className="dp-sq-dismiss-btn"
                                 onClick={() => setDismissPromptId(null)}
                               >
-                                Cancel
+                                {t('common.cancel')}
                               </button>
                             </div>
                           )}
@@ -372,7 +377,7 @@ export default function SyncQueueView({ onTasksChanged }) {
       )}
 
       <p className="dp-sq-footer-note">
-        Dismissing removes an item here permanently and never changes or closes it in Google, Notion, or Jira.
+        {t('sync.footerNote')}
       </p>
     </div>
   );

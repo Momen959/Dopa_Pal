@@ -5,7 +5,7 @@
 > 2. The closing paragraph claimed *"In local mode the server keeps fifteen of these tables"*, whereas the matrix marked 23 tables as `Local mode = no` (including the 6 contradicted tables above plus `language`, `translation_string`, `material`, and `theme`).
 >
 > **Authoritative implementation source:** [`server/app/services/storage_manifest.py`](../server/app/services/storage_manifest.py).
-> Because `erd_v1.4.pdf` is distributed as a compiled PDF on Google Drive outside this repository, this document records the corrected Table 31 verbatim so the specification build script can fold it into `erd_v1.5.pdf` with zero divergence between spec and code.
+> **Google Drive status (Flow 7c Part 3):** `DopaPal - ERD v1.4.pdf` (Drive file ID `1TRW412cCC84woreJPhua3i7VASYutBLZ`) has been updated **in place** on Google Drive (pages 50–52 / Section 20 Table 31) so the Drive PDF and this matrix match exactly (`18` server-only + `44` person-data = `62` ERD tables).
 
 ---
 
@@ -20,12 +20,12 @@ Every table falls into **exactly one** of two placement classes:
    - Hardware Focus Orb pairing credentials (`orb_device` / `orb_devices`, `pairing`), because the orb connects directly to the server (`NFR-SEC-07`).
    - Server-rendered streaming state (`mix_session`).
    - Shared catalog/reference/platform tables that hold no per-person rows (`catalogue_item`, `vault_source`, `vault_entry`, `operational_log`, `migration` / `alembic_version`, `language`, `translation_string`, `material`, `theme`).
-   - **Exact count in ERD v1.4 (62-table schema): 19 server-only tables** (plus 1 implementation safety table `storage_move_journals` in the live database).
+   - **Exact count in ERD v1.4 (62-table schema): 18 server-only tables** (plus 1 implementation safety table `storage_move_journals` in the live database).
 
 2. **Person-data tables (`Server = yes` in server mode, `Device = yes` / `Server = no` in local mode):**
    - Every table carrying the person's own tasks, blocks, drafts, day records, energy history, profile, onboarding answers, interrupts, sync queue, source links, assistant conversations/proposals, progression ledger, vault responses, saved mixes, settings, appearance, calendar reads/writes, focus sessions, subtasks/recurrence, habits/routines, tags/notes/views/reminders, imports, offline writes, locale, and desktop surface preferences.
-   - **Exact count in ERD v1.4 (62-table schema): 43 person-data tables** (`19 + 43 = 62`, zero contradictions between matrix, "Why" cells, and summary).
-   - **Exact count in currently shipped schema (38 tables in `dopapal_db` at Alembic `0011`):** **7 server-only tables** + **31 person-data tables** (`7 + 31 = 38`).
+   - **Exact count in ERD v1.4 (62-table schema): 44 person-data tables** (`18 + 44 = 62`, zero contradictions between matrix, "Why" cells, and summary — matching the updated `DopaPal - ERD v1.4.pdf` in Google Drive).
+   - **Exact count in currently shipped schema (38 tables in `dopapal_db` at Alembic `0011`):** **7 server-only tables** (including `storage_move_journals`) + **31 person-data tables** (`7 + 31 = 38`).
 
 ---
 
@@ -83,5 +83,5 @@ Every table falls into **exactly one** of two placement classes:
 | 48 | `focus_session` | Server | **Device only** *(corrected from `no`)* | *(Parity FR-FOC)* | Person's own focus session logs: server in server mode, encrypted device DB in local mode. |
 | 49–62 | `task_step`, `recurrence_rule`, `habit`, `habit_checkin`, `routine`, `routine_step`, `routine_run`, `tag`, `task_tag`, `task_note`, `saved_view`, `reminder`, `import_job` *(corrected from `no`)*, `offline_write`, `locale_profile`, `device_surface`, plus live `checklist_items` & `door_alert_logs` | Server | **Device only** | `checklist_items`, `door_alert_logs` *(others in Parity)* | Person's own data: server in server mode, encrypted device DB in local mode. |
 
-### Corrected Closing Summary (Replacing ERD v1.4 p. 49)
-In local mode, the server keeps **only** the server-only authentication, pairing, OAuth-token, dismissal, shared-reference, and move-journal tables (7 tables in the currently shipped `0011` schema; 19 tables in the full 62-table v1.4 schema) and **zero** rows of the person's own data (`tasks`, `sub_blocks`, `task_drafts`, `day_records`, `profile_fields`, `onboarding_sessions`, `onboarding_answers`, `assistant_proposals`, `sync_queue_items`, `interrupt_events`, `pp_ledger_entries`, etc.). Every person-data table is written exclusively to the device database encrypted at rest (AES-256-GCM) with a 256-bit key held only in the OS platform keystore — never sent to or held by the server.
+### Corrected Closing Summary (Applied In-Place to `DopaPal - ERD v1.4.pdf` p. 49)
+In local mode, the server keeps **only** the eighteen server-only authentication, pairing, OAuth-token, dismissal, and shared-reference tables in the 62-table v1.4 schema (7 server-only tables including `storage_move_journals` in the currently shipped `0011` schema) and **zero** rows of the person's own forty-four data tables (`tasks`, `sub_blocks`, `task_drafts`, `day_records`, `profile_fields`, `onboarding_sessions`, `onboarding_answers`, `assistant_proposals`, `sync_queue_items`, `interrupt_events`, `pp_ledger_entries`, etc.). Every person-data table is written exclusively to the device database encrypted at rest (AES-256-GCM) with a 256-bit key held only in the OS platform keystore — never sent to or held by the server.

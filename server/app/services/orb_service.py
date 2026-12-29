@@ -588,16 +588,20 @@ async def complete_current_step(
     orb.last_spoken_tip = reward.get("interest_vault_fact") or "Nice step! +25 EXP earned."
     db.commit()
 
-    is_ar = (user.language or "en").lower().startswith("ar")
-    spoken = (
-        "خطوة رائعة! تم احتساب النقاط وإعداد الخطوة التالية."
-        if is_ar
-        else "Step complete! Nice momentum — next micro-step is ready."
-    )
+    from app.services import locale_service
+
+    spoken = locale_service.translate_server(user.language, "orb.complete_spoken")
     tts_payload = (
         None
         if (orb.alerts_muted or _is_quiet_hours_now(orb))
-        else await synthesize_speech_wav(spoken, language=user.language or "en", fallback_cue="arcade_fanfare", account_id=user.id, device_id=orb.id)
+        else await synthesize_speech_wav(
+            spoken,
+            language=user.language or "en",
+            fallback_cue="arcade_fanfare",
+            account_id=user.id,
+            device_id=orb.id,
+            script_key="orb.complete_spoken",
+        )
     )
     fanfare_cue = None if (orb.alerts_muted or _is_quiet_hours_now(orb)) else _cue_response("arcade_fanfare", account_id=user.id, device_id=orb.id)
 
@@ -649,13 +653,14 @@ async def trigger_im_stuck_rerouter(
         )
     )
 
-    is_ar = (user.language or "en").lower().startswith("ar")
+    from app.services import locale_service
+
     steps = seg.flattened_steps()[:3]
     if len(steps) < 3:
         fallback_titles = [
-            f"Open workspace & inspect: {stalled_title[:50]}" if not is_ar else f"افتح مساحة العمل فقط: {stalled_title[:50]}",
-            f"Draft tiny rough first piece of {stalled_title[:45]}" if not is_ar else f"اكتب أو جهّز أصغر جزء من {stalled_title[:45]}",
-            f"Save progress & check result for {stalled_title[:45]}" if not is_ar else f"راجع واحفظ النتيجة المبدئية لـ {stalled_title[:45]}",
+            locale_service.translate_server(user.language, "orb.stuck_step_1", title=stalled_title[:50]),
+            locale_service.translate_server(user.language, "orb.stuck_step_2", title=stalled_title[:45]),
+            locale_service.translate_server(user.language, "orb.stuck_step_3", title=stalled_title[:45]),
         ]
         while len(steps) < 3:
             idx = len(steps)
@@ -698,10 +703,11 @@ async def trigger_im_stuck_rerouter(
 
     calm_tip = (
         steps[0].get("behavioral_tip")
-        or (
-            "توقف دقيقة وخفف الحمل: قسّمنا المهمة إلى ٣ خطوات صغيرة. ابدأ بأولى الخطوات الآن."
-            if is_ar
-            else f"No pressure — I split that into 3 tiny steps. First step ({per_step_mins}m): {stalled.title}"
+        or locale_service.translate_server(
+            user.language,
+            "orb.stuck_tip",
+            minutes=per_step_mins,
+            title=stalled.title,
         )
     )
 
@@ -937,12 +943,15 @@ async def process_voice_ingestion(
         source_type=SourceType.VOICE.value,
     )
 
-    is_ar = (user.language or "en").lower().startswith("ar")
+    from app.services import locale_service
+
     steps_count = len(task.sub_blocks or [])
-    confirm_text = (
-        f"تم تسجيل مهمة {task.title} وتقسيمها إلى {steps_count} خطوات."
-        if is_ar
-        else f"Added {task.title}, split into {steps_count} focus step{'s' if steps_count != 1 else ''}."
+    steps_phrase = locale_service.translate_plural_server(user.language, "plural.steps", steps_count)
+    confirm_text = locale_service.translate_server(
+        user.language,
+        "orb.voice_added",
+        title=task.title,
+        steps_phrase=steps_phrase,
     )
     tts_payload = await synthesize_speech_wav(
         confirm_text,
@@ -1094,22 +1103,15 @@ async def handle_door_event(
     db.commit()
     db.refresh(log_entry)
 
-    is_ar = (user.language or "en").lower().startswith("ar")
+    from app.services import locale_service
+
     names = ", ".join(m["name"] for m in missing[:4])
     orb = device or get_or_create_primary_orb(db, user.id)
     if should_alert:
-        spoken = (
-            f"انتبه قبل المغادرة: لم تقم بمسح {names}."
-            if is_ar
-            else f"Wait! You haven't scanned: {names}."
-        )
+        spoken = locale_service.translate_server(user.language, "orb.door_missing", names=names)
         tts_payload = await synthesize_speech_wav(spoken, language=user.language or "en", fallback_cue="door_alert", account_id=user.id, device_id=orb.id)
     else:
-        spoken = (
-            "كل الأغراض الأساسية جاهزة. يوم سعيد!"
-            if is_ar
-            else "All essentials verified — have a great day!"
-        )
+        spoken = locale_service.translate_server(user.language, "orb.door_clear")
         tts_payload = _cue_response("rfid_scan", spoken, account_id=user.id, device_id=orb.id)
 
     orb.last_spoken_tip = spoken

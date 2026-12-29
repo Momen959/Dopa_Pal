@@ -1,10 +1,14 @@
 /**
- * Authoritative Client Locale Catalog, Coverage Metadata, Voice Matching & Locale Formatting
- * (SRS v1.4 FR-ONB-16..18, FR-LOC-01..11, AC-ACC-08..11, AC-PAR-09).
+ * Authoritative Client Locale Catalog, Review-Separated Coverage Metadata, Voice Matching,
+ * CLDR Pluralization & Locale Formatting (SRS v1.4 FR-ONB-16..18, FR-LOC-01..11; Flow 7c Part 3).
  *
- * Exact parity with `server/app/services/locale_service.py` — 11 languages, identical codes.
+ * Exact parity with `server/app/services/locale_service.py`:
+ * - Zero Arabic special-casing: one grid, one English fallback, one missing-key logger, one path for all 11.
+ * - Coverage (4/4 shipped surfaces) and human review (`reviewed` vs `awaiting_owner_review`) are reported SEPARATELY.
+ *   No language is marked `isComplete = true` until BOTH all 4 surfaces are covered AND human review is signed off.
+ * - RTL holds identically for Arabic (`ar`), Persian (`fa`), Urdu (`ur`), and Hebrew (`he`).
  */
-import { LANGUAGE_OPTIONS, translations } from '../locales';
+import { LANGUAGE_OPTIONS, translations } from '../locales.js';
 
 export const SHIPPED_SURFACES = [
   'bubble_lines',
@@ -13,115 +17,193 @@ export const SHIPPED_SURFACES = [
   'server_spoken_lines',
 ];
 
-export const SURFACE_LABELS = {
-  bubble_lines: { en: 'Bubble lines', ar: 'رسائل الفقاعة' },
-  orb_panel: { en: 'Orb panel', ar: 'لوحة Orb' },
-  audio_lab: { en: 'Audio Lab', ar: 'معمل الصوت' },
-  server_spoken_lines: { en: 'Server spoken lines', ar: 'الردود الصوتية' },
-};
+export const RTL_SCRIPT_CODES = new Set(['ar', 'fa', 'ur', 'he']);
 
-// FR-LOC-04 & FR-LOC-11: Focus Orb speech currently ships in Arabic (Egyptian) and English only.
-export const ORB_SPOKEN_LANGUAGES = ['ar', 'en'];
+export function textDirectionForLocale(rawLocale) {
+  if (!rawLocale) return 'ltr';
+  const base = String(rawLocale).trim().toLowerCase().replace('_', '-').split('-')[0];
+  return RTL_SCRIPT_CODES.has(base) ? 'rtl' : 'ltr';
+}
+
+// Unified paid cloud TTS + disk cache supports all 11 shipped languages identically.
+export const ORB_SPOKEN_LANGUAGES = LANGUAGE_OPTIONS.map(o => o.code);
 
 export const LOCALE_META = {
   ar: {
     bcp47: 'ar-EG',
-    firstDayOfWeek: 6, // Saturday
-    coveredSurfaces: ['server_spoken_lines'],
+    firstDayOfWeek: 6,
+    coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewStatus: 'awaiting_owner_review',
+    authorship: 'egyptian_colloquial_authored',
     questionPrompt: 'تحب أكلمك بأي لغة؟',
     aliases: ['ar', 'arabic', 'العربية', 'العربيه', 'عربي', 'عربى', 'مصري', 'مصرى', 'بالعربي'],
   },
   en: {
     bcp47: 'en-US',
-    firstDayOfWeek: 0, // Sunday
-    coveredSurfaces: ['bubble_lines', 'orb_panel', 'audio_lab', 'server_spoken_lines'],
+    firstDayOfWeek: 0,
+    coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewStatus: 'reviewed',
+    authorship: 'source_authored',
     questionPrompt: 'Which language should I speak?',
     aliases: ['en', 'english', 'انجليزي', 'إنجليزي'],
   },
   fr: {
     bcp47: 'fr-FR',
     firstDayOfWeek: 1,
-    coveredSurfaces: [],
+    coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewStatus: 'awaiting_owner_review',
+    authorship: 'translated_awaiting_review',
     questionPrompt: 'Dans quelle langue dois-je vous parler ?',
     aliases: ['fr', 'french', 'français', 'francais'],
   },
   es: {
     bcp47: 'es-ES',
     firstDayOfWeek: 1,
-    coveredSurfaces: [],
+    coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewStatus: 'awaiting_owner_review',
+    authorship: 'translated_awaiting_review',
     questionPrompt: '¿En qué idioma debo hablarte?',
     aliases: ['es', 'spanish', 'español', 'espanol'],
   },
   de: {
     bcp47: 'de-DE',
     firstDayOfWeek: 1,
-    coveredSurfaces: [],
+    coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewStatus: 'awaiting_owner_review',
+    authorship: 'translated_awaiting_review',
     questionPrompt: 'Welche Sprache soll ich sprechen?',
     aliases: ['de', 'german', 'deutsch'],
   },
   tr: {
     bcp47: 'tr-TR',
     firstDayOfWeek: 1,
-    coveredSurfaces: [],
+    coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewStatus: 'awaiting_owner_review',
+    authorship: 'translated_awaiting_review',
     questionPrompt: 'Hangi dilde konuşmalıyım?',
     aliases: ['tr', 'turkish', 'türkçe', 'turkce'],
   },
   fa: {
     bcp47: 'fa-IR',
     firstDayOfWeek: 6,
-    coveredSurfaces: [],
+    coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewStatus: 'awaiting_owner_review',
+    authorship: 'translated_awaiting_review',
     questionPrompt: 'به چه زبانی با شما صحبت کنم؟',
     aliases: ['fa', 'persian', 'farsi', 'فارسی', 'فارسي'],
   },
   ur: {
     bcp47: 'ur-PK',
     firstDayOfWeek: 1,
-    coveredSurfaces: [],
+    coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewStatus: 'awaiting_owner_review',
+    authorship: 'translated_awaiting_review',
     questionPrompt: 'مجھے کس زبان میں بات کرنی چاہیے؟',
     aliases: ['ur', 'urdu', 'اردو'],
   },
   hi: {
     bcp47: 'hi-IN',
     firstDayOfWeek: 0,
-    coveredSurfaces: [],
+    coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewStatus: 'awaiting_owner_review',
+    authorship: 'translated_awaiting_review',
     questionPrompt: 'मुझे किस भाषा में बात करनी चाहिए?',
     aliases: ['hi', 'hindi', 'हिन्दी', 'हिंदी'],
   },
   ja: {
     bcp47: 'ja-JP',
     firstDayOfWeek: 0,
-    coveredSurfaces: [],
+    coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewStatus: 'awaiting_owner_review',
+    authorship: 'translated_awaiting_review',
     questionPrompt: 'どの言語でお話ししましょうか？',
     aliases: ['ja', 'japanese', '日本語'],
   },
   zh: {
     bcp47: 'zh-CN',
     firstDayOfWeek: 1,
-    coveredSurfaces: [],
+    coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewStatus: 'awaiting_owner_review',
+    authorship: 'translated_awaiting_review',
     questionPrompt: '我应该用哪种语言和你交流？',
     aliases: ['zh', 'chinese', 'mandarin', '中文'],
   },
 };
 
-export function normalizeArabicSearch(text) {
+export function normalizeSearchText(text) {
   if (!text) return '';
   return String(text)
+    .normalize('NFKC')
     .trim()
     .toLowerCase()
     .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
     .replace(/[أإآٱ]/g, 'ا')
-    .replace(/[ىئ]/g, 'ي')
-    .replace(/ة/g, 'ه')
+    .replace(/[ىئىیے]/g, 'ي')
+    .replace(/ک/g, 'ك')
+    .replace(/[ةہ]/g, 'ه')
     .replace(/\s+/g, ' ');
+}
+
+export const normalizeArabicSearch = normalizeSearchText;
+
+export function getBcp47ForLang(lang) {
+  return LOCALE_META[lang]?.bcp47 || 'en-US';
+}
+
+export function getFirstDayOfWeek(lang) {
+  return LOCALE_META[lang]?.firstDayOfWeek ?? 0;
+}
+
+/**
+ * CLDR Cardinal Plural Category via native `Intl.PluralRules` — never assumes English `n === 1`.
+ */
+export function selectPluralCategory(lang, count) {
+  const bcp47 = getBcp47ForLang(lang);
+  const n = Number(count);
+  const safeN = Number.isFinite(n) ? n : 0;
+  try {
+    return new Intl.PluralRules(bcp47).select(safeN);
+  } catch {
+    return safeN === 1 ? 'one' : 'other';
+  }
+}
+
+export function interpolateTemplate(template, params) {
+  if (!template || !params || typeof params !== 'object') return template || '';
+  return String(template).replace(/\{(\w+)\}/g, (full, name) => (
+    Object.prototype.hasOwnProperty.call(params, name) && params[name] !== undefined && params[name] !== null
+      ? String(params[name])
+      : full
+  ));
+}
+
+/**
+ * Resolve CLDR pluralized string for any of the 11 languages with English fallback (FR-LOC-09).
+ */
+export function formatPluralForLang(lang, baseKey, count, params = {}, onMissing = null) {
+  const safeLang = translations[lang] ? lang : 'en';
+  const cat = selectPluralCategory(safeLang, count);
+  const dict = translations[safeLang] || {};
+  const enDict = translations.en || {};
+
+  let tpl = dict[`${baseKey}.${cat}`] || dict[`${baseKey}.other`];
+  if (!tpl) {
+    if (safeLang !== 'en' && typeof onMissing === 'function') {
+      onMissing(safeLang, `${baseKey}.${cat}`);
+    }
+    const enCat = selectPluralCategory('en', count);
+    tpl = enDict[`${baseKey}.${enCat}`] || enDict[`${baseKey}.other`] || `${count}`;
+  }
+  return interpolateTemplate(tpl, { count, ...params });
 }
 
 /**
  * FR-ONB-16 / AC-ACC-08 / FR-LOC-11:
  * Returns all 11 languages ordered: detected system locale -> Arabic -> English -> rest alphabetically.
- * Marks NOTHING as default, and explicitly reports covered & uncovered surfaces for every language.
+ * Marks NOTHING as default, and reports surface coverage SEPARATELY from human review status.
  */
 export function orderLanguagesForPicker(detectedLocale) {
-  const enKeyCount = Object.keys(translations.en || {}).length;
+  const enBaseKeys = Object.keys(translations.en || {}).filter(k => !k.startsWith('plural.'));
   const supported = LANGUAGE_OPTIONS.filter(opt => Boolean(translations[opt.code]));
   const sysCode = supported.some(o => o.code === detectedLocale) ? detectedLocale : 'en';
 
@@ -133,20 +215,36 @@ export function orderLanguagesForPicker(detectedLocale) {
     .sort((a, b) => a.label.localeCompare(b.label));
 
   return [...first, ...rest].map(opt => {
-    const meta = LOCALE_META[opt.code] || { bcp47: 'en-US', firstDayOfWeek: 0, coveredSurfaces: [], aliases: [] };
+    const meta = LOCALE_META[opt.code] || {
+      bcp47: 'en-US',
+      firstDayOfWeek: 0,
+      coveredSurfaces: [],
+      reviewStatus: 'awaiting_owner_review',
+      authorship: 'translated_awaiting_review',
+      aliases: [],
+    };
     const dict = translations[opt.code] || {};
-    const keysPresent = Object.keys(translations.en || {}).filter(k => Boolean(dict[k])).length;
+    const keysPresent = enBaseKeys.filter(k => Boolean(dict[k])).length;
     const uncoveredSurfaces = SHIPPED_SURFACES.filter(s => !meta.coveredSurfaces.includes(s));
-    const isComplete = uncoveredSurfaces.length === 0 && keysPresent >= enKeyCount;
+    const allSurfacesCovered = uncoveredSurfaces.length === 0 && keysPresent >= enBaseKeys.length;
+    const isReviewed = meta.reviewStatus === 'reviewed';
+    // Review gate: 4/4 covered + awaiting_owner_review => NOT complete until human review sign-off.
+    const isComplete = allSurfacesCovered && isReviewed;
     return {
       ...opt,
       bcp47: meta.bcp47,
       firstDayOfWeek: meta.firstDayOfWeek,
       orbSpeechSupported: ORB_SPOKEN_LANGUAGES.includes(opt.code),
       keysPresent,
-      keysTotal: enKeyCount,
+      keysTotal: enBaseKeys.length,
       coveredSurfaces: meta.coveredSurfaces,
+      coveredCount: meta.coveredSurfaces.length,
+      totalSurfaces: SHIPPED_SURFACES.length,
       uncoveredSurfaces,
+      allSurfacesCovered,
+      reviewStatus: meta.reviewStatus,
+      authorship: meta.authorship,
+      isReviewed,
       isComplete,
       isDefault: false, // FR-ONB-16: no language is marked as the default
     };
@@ -157,28 +255,18 @@ export function orderLanguagesForPicker(detectedLocale) {
 export function matchSpokenLanguage(transcript) {
   if (!transcript) return null;
   const raw = String(transcript).trim().toLowerCase();
-  const normAr = normalizeArabicSearch(raw);
+  const norm = normalizeSearchText(raw);
   for (const opt of LANGUAGE_OPTIONS) {
     const aliases = LOCALE_META[opt.code]?.aliases || [opt.code, opt.label.toLowerCase(), opt.native.toLowerCase()];
     for (const alias of aliases) {
       const aLow = alias.toLowerCase();
-      const aNorm = normalizeArabicSearch(aLow);
-      if (raw === aLow || normAr === aNorm || (aLow.length >= 3 && raw.includes(aLow)) || (aNorm.length >= 3 && normAr.includes(aNorm))) {
+      const aNorm = normalizeSearchText(aLow);
+      if (raw === aLow || norm === aNorm || (aLow.length >= 3 && raw.includes(aLow)) || (aNorm.length >= 3 && norm.includes(aNorm))) {
         return opt.code;
       }
     }
   }
   return null;
-}
-
-// ── Locale Formatting (FR-LOC-05: dates, times, numbers & first day of week; Gregorian record) ──
-
-export function getBcp47ForLang(lang) {
-  return LOCALE_META[lang]?.bcp47 || 'en-US';
-}
-
-export function getFirstDayOfWeek(lang) {
-  return LOCALE_META[lang]?.firstDayOfWeek ?? 0;
 }
 
 export function formatLocaleDate(isoOrDate, lang = 'en', options = {}) {

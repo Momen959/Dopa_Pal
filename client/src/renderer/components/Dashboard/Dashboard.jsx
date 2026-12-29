@@ -755,7 +755,7 @@ const ChipInput = ({ values = [], onChange, placeholder }) => {
    DASHBOARD COMPONENT
    ══════════════════════════════════════════════════════════ */
 export default function Dashboard() {
-  const { t, lang, changeLanguage, isRTL } = useLanguage();
+  const { t, tp, lang, changeLanguage, isRTL } = useLanguage();
   const {
     theme,
     changeTheme,
@@ -2166,21 +2166,21 @@ export default function Dashboard() {
             <button
               className="d-nav-btn d-sidebar-toggle"
               onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-              title="Toggle Sidebar"
-              data-label="Toggle"
+              title={t('nav.toggle')}
+              data-label={t('nav.toggle')}
               style={{ marginBottom: 8 }}
             >
               <IconMenu />
-              {!isSidebarCollapsed && <span className="d-nav-label">Menu</span>}
+              {!isSidebarCollapsed && <span className="d-nav-label">{t('nav.menu')}</span>}
             </button>
             {[
-              { id: 'home', label: 'Today', Icon: IconHome },
-              { id: 'sync-queue', label: 'Sync Queue', Icon: IconSync },
-              { id: 'tasks', label: 'Task Map', Icon: IconTask },
-              { id: 'assistant', label: 'AI Assistant', Icon: IconSparkle },
-              { id: 'proposals', label: 'Proposals', Icon: IconChecklist },
-              { id: 'focus-orb', label: 'Focus Orb', Icon: IconOrb },
-              { id: 'audio-lab', label: 'Audio Lab', Icon: IconMusic },
+              { id: 'home', label: t('nav.today'), Icon: IconHome },
+              { id: 'sync-queue', label: t('nav.syncQueue'), Icon: IconSync },
+              { id: 'tasks', label: t('nav.taskMap'), Icon: IconTask },
+              { id: 'assistant', label: t('nav.assistant'), Icon: IconSparkle },
+              { id: 'proposals', label: t('nav.proposals'), Icon: IconChecklist },
+              { id: 'focus-orb', label: t('nav.focusOrb'), Icon: IconOrb },
+              { id: 'audio-lab', label: t('nav.audioLab'), Icon: IconMusic },
             ].map(({ id, label, Icon }) => (
               <button
                 key={id}
@@ -2196,9 +2196,9 @@ export default function Dashboard() {
 
           <div className="d-sidebar-tools">
             {[
-              { id: 'profile', label: 'Profile', Icon: IconBrain },
-              { id: 'shop', label: 'Shop', Icon: IconShop },
-              { id: 'settings', label: 'Settings', Icon: IconSettings },
+              { id: 'profile', label: t('nav.profile'), Icon: IconBrain },
+              { id: 'shop', label: t('nav.shop'), Icon: IconShop },
+              { id: 'settings', label: t('nav.settings'), Icon: IconSettings },
             ].map(({ id, label, Icon }) => (
               id === 'profile' ? (
                 <button
@@ -2233,7 +2233,7 @@ export default function Dashboard() {
               const ordered = [...ownedSounds.map(s => s.id), ...mixIds];
               const displayMusic = activeMusic && activeMusic !== 'none' ? activeMusic : lastActiveMusic;
               const idx = displayMusic ? ordered.indexOf(displayMusic) : -1;
-              const currentLabel = displayMusic ? getMusicLabel(displayMusic) : 'No audio';
+              const currentLabel = displayMusic ? getMusicLabel(displayMusic) : t('audioLab.noAudio');
               return (
                 <div className="d-floating-player-inner">
                   <button
@@ -2262,9 +2262,9 @@ export default function Dashboard() {
                       {currentLabel}
                     </button>
                     <span className="d-floating-player-status">{
-                      isAudioPlaying ? 'Now playing' :
-                        activeMusic && activeMusic !== 'none' ? 'Ready to play' :
-                          'Stopped'
+                      isAudioPlaying ? t('audioLab.nowPlaying') :
+                        activeMusic && activeMusic !== 'none' ? t('audioLab.readyToPlay') :
+                          t('audioLab.stopped')
                     }</span>
                   </div>
 
@@ -2565,11 +2565,11 @@ export default function Dashboard() {
                       />
                     </div>
                     <div>
-                      <h1 className="ai-title">DopaPal Assistant</h1>
-                      <p className="ai-subtitle">Talk it out — changes are proposed and confirmed before anything moves.</p>
+                      <h1 className="ai-title">{t('assistant.title')}</h1>
+                      <p className="ai-subtitle">{t('assistant.subtitle')}</p>
                     </div>
                   </div>
-                  <div className="dp-ast-subnav" role="tablist" aria-label="Assistant views">
+                  <div className="dp-ast-subnav" role="tablist" aria-label={t('assistant.title')}>
                     <button
                       type="button"
                       role="tab"
@@ -2577,7 +2577,7 @@ export default function Dashboard() {
                       className={`dp-ast-subnav-btn${assistantView === 'chat' ? ' active' : ''}`}
                       onClick={() => setAssistantView('chat')}
                     >
-                      Conversation
+                      {t('assistant.tabConversation')}
                     </button>
                     <button
                       type="button"
@@ -2589,7 +2589,7 @@ export default function Dashboard() {
                         api.getAssistantProposals(false).then(r => setPendingProposalCount(Number(r?.count || 0))).catch(() => {});
                       }}
                     >
-                      Pending proposals{pendingProposalCount > 0 ? ` (${pendingProposalCount})` : ''}
+                      {t('assistant.tabPending')}{pendingProposalCount > 0 ? ` (${pendingProposalCount})` : ''}
                     </button>
                   </div>
                 </div>
@@ -2611,7 +2611,7 @@ export default function Dashboard() {
                   if (recoveredDrafts.length === 0) return null;
                   return (
                     <div className="ai-recovered-drafts">
-                      <div className="ai-recovered-label">Open drafts from earlier</div>
+                      <div className="ai-recovered-label">{t('assistant.openDraftsEarlier')}</div>
                       {recoveredDrafts.map(draft => (
                         <DraftCard
                           key={draft.id}
@@ -2635,10 +2635,10 @@ export default function Dashboard() {
                       size={88}
                       reducedMotion={reducedMotion}
                     />
-                    <p className="ai-empty-title">How can I help today?</p>
-                    <p className="ai-empty-sub">Ask what fits today, split something heavy, or think out loud without making a task.</p>
+                    <p className="ai-empty-title">{t('assistant.emptyTitle')}</p>
+                    <p className="ai-empty-sub">{t('assistant.emptySub')}</p>
                     <div className="ai-suggestions">
-                      {["Break down my biggest task", "What should I focus on?", "I'm feeling overwhelmed"].map(s => (
+                      {[t('assistant.chip1'), t('assistant.chip2'), t('assistant.chip3')].map(s => (
                         <button key={s} className="ai-suggestion-chip" onClick={() => { setChatInput(s); }}>
                           {s}
                         </button>
@@ -2670,7 +2670,7 @@ export default function Dashboard() {
                             title="Turn this message into a task draft (FR-CAP-02)"
                             onClick={() => handleMakeDraftFromMessage(i, m.text)}
                           >
-                            Make a task
+                            {t('assistant.makeTask')}
                           </button>
                         </div>
                       )}
@@ -2730,7 +2730,7 @@ export default function Dashboard() {
                       />
                     </div>
                     <div className="ai-msg-bubble ai-typing-bubble">
-                      <span className="ai-typing-label">Thinking…</span>
+                      <span className="ai-typing-label">{t('assistant.thinking')}</span>
                     </div>
                   </div>
                 )}
@@ -2745,14 +2745,14 @@ export default function Dashboard() {
                     value={chatInput}
                     onChange={e => setChatInput(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && handleSendChat()}
-                    placeholder="Message DopaPal AI…"
+                    placeholder={t('assistant.inputPlaceholder')}
                     className="ai-input"
                   />
                   <button
                     onClick={handleSendChat}
                     disabled={!chatInput.trim() || isTyping}
                     className={`ai-send-btn${chatInput.trim() && !isTyping ? ' active' : ''}`}
-                    title="Send"
+                    title={t('common.send')}
                   >
                     <IconSend />
                   </button>
@@ -2901,48 +2901,61 @@ export default function Dashboard() {
             <div className="d-section fade-in" style={{ gap: '20px' }}>
               <div className="d-section-header" style={{ paddingBottom: '12px', borderBottom: '1px solid var(--border)' }}>
                 <div>
-                  <h1 className="d-h1" style={{ margin: 0 }}>Audio Lab</h1>
-                  <p className="d-sub">Control your focus ambience and audio playback settings.</p>
+                  <h1 className="d-h1" style={{ margin: 0 }}>{t('audioLab.title')}</h1>
+                  <p className="d-sub">{t('audioLab.subtitle')}</p>
                 </div>
               </div>
 
               <div className="audio-lab-top-grid">
                 <div className="audio-lab-panel">
                   <div>
-                    <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.4px', color: 'var(--text3)', marginBottom: '8px' }}>Current Sound</div>
-                    <strong style={{ fontSize: '16px', color: 'var(--accent)' }}>{activeMusic === 'none' ? 'None' : SHOP_ITEMS.find(item => item.id === activeMusic)?.name || activeMusic}</strong>
+                    <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.4px', color: 'var(--text3)', marginBottom: '8px' }}>{t('audioLab.currentSound')}</div>
+                    <strong style={{ fontSize: '16px', color: 'var(--accent)' }}>
+                      {activeMusic === 'none'
+                        ? t('common.none')
+                        : activeMusic === 'music-brown-noise'
+                          ? t('audioLab.sound.brownNoise')
+                          : activeMusic === 'music-lofi'
+                            ? t('audioLab.sound.lofi')
+                            : activeMusic === 'music-rain'
+                              ? t('audioLab.sound.rain')
+                              : (SHOP_ITEMS.find(item => item.id === activeMusic)?.name || activeMusic)}
+                    </strong>
                   </div>
                   <button
                     className="d-btn d-btn--secondary"
                     onClick={() => { setActiveMusic('none'); localStorage.setItem('dopapal_active_music_v1', 'none'); }}
                     style={{ alignSelf: 'flex-start' }}
                   >
-                    Stop Audio
+                    {t('audioLab.stopAudio')}
                   </button>
                 </div>
 
                 <div className="audio-lab-panel">
-                  <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.4px', color: 'var(--text3)', marginBottom: '12px' }}>Playback Mode</div>
+                  <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.4px', color: 'var(--text3)', marginBottom: '12px' }}>{t('audioLab.playbackMode')}</div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                    {['Forever', 'Timed loop'].map(mode => (
+                    {[
+                      { id: 'Forever', label: t('audioLab.modeForever') },
+                      { id: 'Timed loop', label: t('audioLab.modeTimed') },
+                    ].map(modeOpt => (
                       <button
-                        key={mode}
-                        className={`d-pill${audioMode === mode ? ' active' : ''}`}
+                        key={modeOpt.id}
+                        className={`d-pill${audioMode === modeOpt.id ? ' active' : ''}`}
                         onClick={() => {
-                          setAudioMode(mode);
-                          localStorage.setItem('dopapal_audio_mode_v1', mode);
+                          setAudioMode(modeOpt.id);
+                          localStorage.setItem('dopapal_audio_mode_v1', modeOpt.id);
                         }}
                         type="button"
                         style={{ padding: '10px 12px' }}
                       >
-                        {mode}
+                        {modeOpt.label}
                       </button>
                     ))}
                   </div>
                   {audioMode === 'Timed loop' && (
                     <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                       <label style={{ fontSize: '12px', color: 'var(--text3)', minWidth: 120, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        Duration (minutes)
+                        {t('audioLab.durationMinutes')}
                         <input
                           type="number"
                           min="1"
@@ -2956,7 +2969,7 @@ export default function Dashboard() {
                         />
                       </label>
                       <span style={{ color: 'var(--text3)', fontSize: '12px' }}>
-                        Audio will stop after {audioLoopDuration} minute{audioLoopDuration > 1 ? 's' : ''}.
+                        {t('audioLab.willStopAfter', { duration: tp('plural.minutes', audioLoopDuration) })}
                       </span>
                     </div>
                   )}
@@ -2966,7 +2979,7 @@ export default function Dashboard() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
 
                 <div>
-                  <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.4px', color: 'var(--text3)', marginBottom: '12px' }}>Volume</div>
+                  <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.4px', color: 'var(--text3)', marginBottom: '12px' }}>{t('audioLab.volume')}</div>
                   <input
                     type="range"
                     min="0"
@@ -2980,26 +2993,40 @@ export default function Dashboard() {
                     }}
                     style={{ width: '100%', cursor: 'pointer', accentColor: 'var(--accent)' }}
                   />
-                  <div style={{ marginTop: '8px', color: 'var(--text3)', fontSize: '12px', textAlign: 'right' }}>{Math.round(audioVolume * 100)}%</div>
+                  <div style={{ marginTop: '8px', color: 'var(--text3)', fontSize: '12px', textAlign: 'end' }}>{Math.round(audioVolume * 100)}%</div>
                 </div>
 
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '14px', flexWrap: 'wrap' }}>
                     <div>
-                      <div className="audio-lab-section-label">Owned Sounds</div>
-                      <div className="audio-lab-section-note">Tap a sound cartridge to play it.</div>
+                      <div className="audio-lab-section-label">{t('audioLab.ownedSounds')}</div>
+                      <div className="audio-lab-section-note">{t('audioLab.ownedSoundsSub')}</div>
                     </div>
                   </div>
 
                   <div className="audio-lab-grid">
                     {ownedMusicItems.map(item => {
                       const isActiveSound = activeMusic === item.id;
+                      const locName = item.id === 'music-brown-noise'
+                        ? t('audioLab.sound.brownNoise')
+                        : item.id === 'music-lofi'
+                          ? t('audioLab.sound.lofi')
+                          : item.id === 'music-rain'
+                            ? t('audioLab.sound.rain')
+                            : item.name;
+                      const locDesc = item.id === 'music-brown-noise'
+                        ? t('audioLab.sound.brownNoiseDesc')
+                        : item.id === 'music-lofi'
+                          ? t('audioLab.sound.lofiDesc')
+                          : item.id === 'music-rain'
+                            ? t('audioLab.sound.rainDesc')
+                            : item.description;
                       return (
                         <div
                           key={item.id}
                           className={`audio-lab-cartridge${isActiveSound ? ' active' : ''}`}
                           onClick={() => handleOwnedItemSelection(item)}
-                          style={{ textAlign: 'left' }}
+                          style={{ textAlign: 'start' }}
                         >
                           <div className="audio-lab-cartridge-head">
                             <div className="audio-lab-cartridge-left">
@@ -3007,8 +3034,8 @@ export default function Dashboard() {
                                 {isActiveSound ? <IconEqualizer size={18} /> : <IconMusic size={18} />}
                               </div>
                               <div className="audio-lab-cartridge-text">
-                                <div className="audio-lab-cartridge-title">{item.name}</div>
-                                <div className="audio-lab-cartridge-meta">{item.description}</div>
+                                <div className="audio-lab-cartridge-title">{locName}</div>
+                                <div className="audio-lab-cartridge-meta">{locDesc}</div>
                               </div>
                             </div>
                             <div className="audio-lab-cartridge-actions">
@@ -3019,7 +3046,7 @@ export default function Dashboard() {
                                   e.stopPropagation();
                                   handleOwnedItemSelection(item);
                                 }}
-                                title={isActiveSound ? 'Stop audio' : 'Play audio'}
+                                title={isActiveSound ? t('audioLab.stopAudio') : t('common.play')}
                               >
                                 {isActiveSound ? <IconStop size={16} /> : <IconPlay size={16} />}
                               </button>
@@ -3032,7 +3059,7 @@ export default function Dashboard() {
 
                   {ownedMusicItems.length === 0 && (
                     <div style={{ padding: '18px', background: overlayColor(0.04), border: `1px solid ${overlayColor(0.07)}`, borderRadius: '18px', color: 'var(--text3)', textAlign: 'center' }}>
-                      Unlock at least 2 sounds in the Audio Lab to start mixing.
+                      {t('audioLab.unlockTwoHint')}
                     </div>
                   )}
                 </div>
@@ -3040,8 +3067,8 @@ export default function Dashboard() {
                 <div className="audio-mix-builder">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '14px', flexWrap: 'wrap' }}>
                     <div>
-                      <div className="audio-lab-section-label">Mixed Sounds</div>
-                      <div className="audio-lab-section-note">Create a reusable blend of up to five owned sounds. Click a slot's popover to add or change sounds.</div>
+                      <div className="audio-lab-section-label">{t('audioLab.mixedSounds')}</div>
+                      <div className="audio-lab-section-note">{t('audioLab.mixedSoundsSub')}</div>
                     </div>
                   </div>
 
@@ -3057,7 +3084,16 @@ export default function Dashboard() {
                             onAssign={(soundId) => assignMixSlot(index, soundId)}
                             onClear={() => clearMixSlot(index)}
                             onRemoveSlot={() => removeMixSlot(index)}
-                            ownedSounds={ownedMusicItems}
+                            ownedSounds={ownedMusicItems.map(item => ({
+                              ...item,
+                              name: item.id === 'music-brown-noise'
+                                ? t('audioLab.sound.brownNoise')
+                                : item.id === 'music-lofi'
+                                  ? t('audioLab.sound.lofi')
+                                  : item.id === 'music-rain'
+                                    ? t('audioLab.sound.rain')
+                                    : item.name,
+                            }))}
                             getSlotLabel={getSlotLabel}
                             getMusicName={getMusicName}
                             totalFilledSlots={filledCount}
@@ -3067,7 +3103,7 @@ export default function Dashboard() {
                       })}
 
                       <button type="button" className="audio-mix-slot-add" onClick={addMixSlot}>
-                        + Add another sound to mix
+                        {t('audioLab.addAnotherSound')}
                       </button>
                     </div>
                   </div>
@@ -3078,7 +3114,7 @@ export default function Dashboard() {
                       value={mixBuilderName}
                       onChange={e => { setMixBuilderName(e.target.value.slice(0, 24)); setMixBuilderError(''); }}
                       disabled={ownedMusicItems.length < 1}
-                      placeholder="e.g. Rainy Focus"
+                      placeholder={t('audioLab.mixNamePlaceholder')}
                       style={{ padding: '14px 16px', borderRadius: '14px', border: `1px solid ${overlayColor(0.12)}`, background: 'var(--surface)', color: 'var(--text)', width: '100%' }}
                     />
                     {mixBuilderError && <div style={{ color: '#f59e0b', fontSize: '12px' }}>{mixBuilderError}</div>}
@@ -3089,16 +3125,16 @@ export default function Dashboard() {
                         disabled={ownedMusicItems.length < 1 || !mixBuilderName.trim() || mixBuilderSounds.filter(Boolean).length < 2 || customMixes.length >= 10}
                         style={{ minWidth: '160px' }}
                       >
-                        Save & Play
+                        {t('audioLab.saveAndPlay')}
                       </button>
                       <div className="audio-mix-builder-note" style={{ flex: '1 1 180px' }}>
                         {ownedMusicItems.length < 1
-                          ? 'Unlock at least one sound to start mixing.'
-                          : 'Pick 2 or more different sounds, name the mix, and save it.'}
+                          ? t('audioLab.unlockOneHint')
+                          : t('audioLab.pickTwoHint')}
                       </div>
                     </div>
                     {customMixes.length >= 10 && (
-                      <div style={{ color: 'var(--text3)', fontSize: '12px' }}>Mix limit reached — delete a mix to save a new one.</div>
+                      <div style={{ color: 'var(--text3)', fontSize: '12px' }}>{t('audioLab.mixLimitReached')}</div>
                     )}
                   </div>
                 </div>
@@ -3107,16 +3143,16 @@ export default function Dashboard() {
                   {customMixes.map(mix => {
                     const isActive = activeMusic === `mix:${mix.id}`;
                     return (
-                      <div key={mix.id} className={`audio-lab-cartridge${isActive ? ' active' : ''}`} onClick={() => handleMixToggle(mix.id)} style={{ textAlign: 'left' }}>
+                      <div key={mix.id} className={`audio-lab-cartridge${isActive ? ' active' : ''}`} onClick={() => handleMixToggle(mix.id)} style={{ textAlign: 'start' }}>
                         <div className="audio-lab-cartridge-head">
                           <div className="audio-lab-cartridge-icon">
                             <IconEqualizer size={18} />
                           </div>
                           <span className={`audio-lab-chip${isActive ? ' active' : ''}`}>
-                            {isActive ? 'Playing' : 'Mix'}
+                            {isActive ? t('audioLab.playing') : t('audioLab.mixChip')}
                           </span>
                         </div>
-                        <div className="audio-lab-cartridge-title">{mix.name}</div>
+                        <div className="audio-lab-cartridge-title" dir="auto">{mix.name}</div>
                         <div className="audio-lab-cartridge-meta">{(mix.sounds || [mix.sound_a, mix.sound_b]).filter(Boolean).map(getMusicName).join(' + ')}</div>
                         <div className="audio-lab-cartridge-actions">
                           <button
@@ -3126,22 +3162,22 @@ export default function Dashboard() {
                               e.stopPropagation();
                               handleMixToggle(mix.id);
                             }}
-                            title={isActive ? 'Stop mix' : 'Play mix'}
+                            title={isActive ? t('common.stop') : t('common.play')}
                           >
                             {isActive ? <IconStop size={16} /> : <IconPlay size={16} />}
                           </button>
                           {deleteConfirmId === mix.id ? (
                             <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                              <span style={{ color: 'var(--text3)', fontSize: '12px' }}>Remove?</span>
-                              <button onClick={() => deleteCustomMix(mix.id)} style={{ background: 'transparent', border: 'none', color: '#f87171', cursor: 'pointer', fontSize: '12px' }}>Yes</button>
-                              <button onClick={() => setDeleteConfirmId(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text3)', cursor: 'pointer', fontSize: '12px' }}>No</button>
+                              <span style={{ color: 'var(--text3)', fontSize: '12px' }}>{t('audioLab.removePrompt')}</span>
+                              <button onClick={() => deleteCustomMix(mix.id)} style={{ background: 'transparent', border: 'none', color: '#f87171', cursor: 'pointer', fontSize: '12px' }}>{t('common.yes')}</button>
+                              <button onClick={() => setDeleteConfirmId(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text3)', cursor: 'pointer', fontSize: '12px' }}>{t('common.no')}</button>
                             </div>
                           ) : (
                             <button
                               type="button"
                               onClick={e => { e.stopPropagation(); setDeleteConfirmId(mix.id); }}
                               style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text3)', padding: '8px', borderRadius: '10px', fontSize: '14px' }}
-                              title="Delete mix"
+                              title={t('common.delete')}
                             >
                               🗑
                             </button>
@@ -3403,17 +3439,16 @@ export default function Dashboard() {
           <div className="d-modal-overlay fade-in" onClick={() => setConfirmDeleteId(null)}>
             <div className="d-confirm" onClick={e => e.stopPropagation()}>
               <div className="d-confirm-icon"><IconTrash /></div>
-              <h2 className="d-confirm-title">Delete this task?</h2>
+              <h2 className="d-confirm-title">{t('modal.deleteTaskTitle')}</h2>
               <p className="d-confirm-text">
                 {(() => {
                   const tk = tasks.find(t => t.id === confirmDeleteId);
-                  return tk ? `“${tk.title}” and its steps will be removed. This can't be undone.`
-                    : "This task and its steps will be removed. This can't be undone.";
+                  return tk ? tk.title : '';
                 })()}
               </p>
               <div className="d-confirm-actions">
-                <button className="d-btn d-btn--secondary" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
-                <button className="d-btn d-confirm-delete" onClick={performDelete}>Delete</button>
+                <button className="d-btn d-btn--secondary" onClick={() => setConfirmDeleteId(null)}>{t('common.cancel')}</button>
+                <button className="d-btn d-confirm-delete" onClick={performDelete}>{t('common.delete')}</button>
               </div>
             </div>
           </div>
@@ -3447,7 +3482,7 @@ export default function Dashboard() {
                     : addTaskView === 'manual'
                       ? t('bubble.manualEntry')
                       : addTaskView === 'draft'
-                        ? 'Review Task Draft'
+                        ? t('modal.reviewTaskDraft')
                         : t('bubble.aiSmartInput')}
                 </h2>
                 <button className="d-modal-close" onClick={() => { setShowAddTaskModal(false); setIsVoiceTask(false); setModalDraft(null); setAddTaskView('options'); }}>
@@ -3469,7 +3504,7 @@ export default function Dashboard() {
                       {isRecording ? <div className="b-dot" style={{ background: 'var(--high)', width: 12, height: 12, borderRadius: '50%' }} /> : <IconMic />}
                     </div>
                     <div className="d-modal-text">
-                      <strong>{isRecording ? "Recording... Click to stop" : t('bubble.voiceMemo')}</strong>
+                      <strong>{isRecording ? t('modal.recordingStop') : t('bubble.voiceMemo')}</strong>
                       <span>{t('bubble.voiceMemoDesc')}</span>
                     </div>
                   </button>
@@ -3485,11 +3520,11 @@ export default function Dashboard() {
 
               {addTaskView === 'ai' && (
                 <div className="d-modal-form">
-                  <textarea className="d-input" style={{ minHeight: '120px', resize: 'vertical' }} placeholder="Type or paste your unstructured task here..." value={aiText} onChange={e => setAiText(e.target.value)} autoFocus />
+                  <textarea className="d-input" style={{ minHeight: '120px', resize: 'vertical' }} placeholder={t('modal.pasteTaskPlaceholder')} value={aiText} onChange={e => setAiText(e.target.value)} autoFocus />
                   <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
-                    <button className="d-btn d-btn--secondary" onClick={() => setAddTaskView('options')} style={{ flex: 1 }}>Back</button>
+                    <button className="d-btn d-btn--secondary" onClick={() => setAddTaskView('options')} style={{ flex: 1 }}>{t('common.back')}</button>
                     <button className="d-btn d-btn--primary" onClick={() => submitNewTask('ai')} disabled={isSubmittingTask || !aiText.trim()} style={{ flex: 2 }}>
-                      {isSubmittingTask ? 'Drafting…' : 'Review Draft'}
+                      {isSubmittingTask ? t('bubble.drafting') : t('bubble.reviewDraft')}
                     </button>
                   </div>
                 </div>
@@ -3555,9 +3590,9 @@ export default function Dashboard() {
                   <input className="d-input" placeholder={t('bubble.dueDatePlaceholder')} value={taskData.due} onChange={e => setTaskData({ ...taskData, due: e.target.value })} />
                   <textarea className="d-input" placeholder={t('bubble.notesPlaceholder')} value={taskData.notes} onChange={e => setTaskData({ ...taskData, notes: e.target.value })} />
                   <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
-                    <button className="d-btn d-btn--secondary" onClick={() => setAddTaskView('options')} style={{ flex: 1 }}>Back</button>
+                    <button className="d-btn d-btn--secondary" onClick={() => setAddTaskView('options')} style={{ flex: 1 }}>{t('common.back')}</button>
                     <button className="d-btn d-btn--primary" onClick={() => submitNewTask('manual')} disabled={isSubmittingTask || !taskData.title.trim()} style={{ flex: 2 }}>
-                      {isSubmittingTask ? 'Drafting…' : 'Review Draft'}
+                      {isSubmittingTask ? t('bubble.drafting') : t('bubble.reviewDraft')}
                     </button>
                   </div>
                 </div>

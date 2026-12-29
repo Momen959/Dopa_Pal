@@ -50,10 +50,10 @@ LOCAL_STORAGE_CONSEQUENCES: tuple[str, ...] = (
 )
 
 ORB_LOCAL_MODE_EXPLANATION = (
-    "The Focus Orb connects to the DopaPal server over Wi-Fi, while your data is stored only in the "
-    "encrypted database on your desktop device (the server holds neither your tasks nor your device key). "
-    "In local storage mode the Focus Orb cannot reach or modify your tasks, blocks, or day balance; "
-    "switch to Server storage to use the Focus Orb with your live schedule."
+    "The Focus Orb is a desk companion, not a standalone device: in server mode it talks to the server; "
+    "in local storage mode it is designed to talk to your laptop over Bluetooth (roadmap item, not yet active in this build). "
+    "While local storage mode is active without the Bluetooth laptop link, the Focus Orb cannot reach or modify your "
+    "device-only tasks, blocks, or day balance — switch to Server storage to use the Focus Orb today."
 )
 
 
@@ -104,6 +104,7 @@ def check_server_free_space(
 def get_storage_overview(db: Session, user: User) -> dict[str, Any]:
     """FR-SET-04, FR-SET-07, FR-ACC-05..09: single authoritative transparency payload."""
     from app.core.config import settings
+    from app.services import locale_service
 
     server_counts = count_server_person_data(db, user.id)
     total_server_person_rows = sum(server_counts.values())
@@ -148,24 +149,35 @@ def get_storage_overview(db: Session, user: User) -> dict[str, Any]:
         ),
         "orb_compatibility": {
             "supported_in_current_mode": not is_local,
-            "status": "unavailable_in_local_mode" if is_local else "connected_via_server",
-            "roadmap_decision_status": "owner_decision_open_no_orb_vs_lan_bridge",
-            "explanation": ORB_LOCAL_MODE_EXPLANATION if is_local else (
-                "The Focus Orb talks to the DopaPal server and reads/updates your live tasks, blocks, and day balance."
+            "status": "bluetooth_laptop_link_roadmap" if is_local else "connected_via_server",
+            "architecture_decision": "server_mode_uses_server_local_mode_bluetooth_roadmap",
+            "orb_cache_policy": "read_only_cache_queued_intents_no_merge_stale_announces_age",
+            "explanation": locale_service.translate_server(user.language, "storage.orb_local_notice") if is_local else (
+                "The Focus Orb talks to the DopaPal server and holds a read-only cache of your plan."
             ),
         },
         "backup_honesty_notice": {
-            "automated_backups_active": False,
+            "automated_backups_active": bool(settings.BACKUP_AUTOMATED_ACTIVE) and not is_local,
             "nfr_id": "NFR-ENC-04",
-            "ar": (
-                "في الوضع المحلي، مفيش نسخة احتياطية تلقائية على السيرفر — ملف التصدير (Export) اللي بتحفظه بنفسك هو الطريقة الوحيدة عشان تسترجع بياناتك لو الجهاز ضاع أو اتفرمت."
+            "retention_days": 30,
+            "language": locale_service.normalize_locale_code(user.language) or "en",
+            "text": locale_service.translate_server(
+                user.language,
+                "storage.backup_local"
                 if is_local
-                else "النسخ الاحتياطي التلقائي المشفّر لقاعدة بيانات السيرفر لسه مش متفعّل تلقائياً في بيئة التشغيل الحالية (هيتفعّل مع الاستضافة الإنتاجية / Supabase Pro) — احفظ نسخة Export بإيدك من وقت للتاني عشان بياناتك متضيعش."
+                else ("storage.backup_server_active" if settings.BACKUP_AUTOMATED_ACTIVE else "storage.backup_server_inactive"),
             ),
-            "en": (
-                "In local mode, there is no automatic server backup — your manual Export file is the only way to recover your data if this device is lost or wiped."
+            "ar": locale_service.translate_server(
+                "ar",
+                "storage.backup_local"
                 if is_local
-                else "Automated encrypted server backups are not active yet in this deployment (scheduled for production hosting / Supabase Pro) — download an Export file periodically so your data cannot be lost."
+                else ("storage.backup_server_active" if settings.BACKUP_AUTOMATED_ACTIVE else "storage.backup_server_inactive"),
+            ),
+            "en": locale_service.translate_server(
+                "en",
+                "storage.backup_local"
+                if is_local
+                else ("storage.backup_server_active" if settings.BACKUP_AUTOMATED_ACTIVE else "storage.backup_server_inactive"),
             ),
         },
         "where_data_lives": (

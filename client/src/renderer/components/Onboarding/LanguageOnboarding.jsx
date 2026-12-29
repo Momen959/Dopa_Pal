@@ -4,36 +4,36 @@ import { useLanguage, detectSystemLanguage } from '../../contexts/LanguageContex
 import { useTheme } from '../../contexts/ThemeContext';
 import {
   LOCALE_META,
-  ORB_SPOKEN_LANGUAGES,
-  SURFACE_LABELS,
   matchSpokenLanguage,
   orderLanguagesForPicker,
+  textDirectionForLocale,
 } from '../../i18n/localeCatalog';
 import './LanguageOnboarding.css';
 
 /**
- * FR-ONB-16..18 / FR-LOC-10..11 / AC-ACC-08, AC-ACC-10, AC-ACC-11:
+ * FR-ONB-16..18 / FR-LOC-10..11 / AC-ACC-08, AC-ACC-10, AC-ACC-11 (Flow 7c Part 3):
  * - First frame renders in the detected system locale (no flash/flip).
  * - All 11 supported languages in exact order: detected system locale -> Arabic -> English -> alphabetical.
  * - Each language shown in its own script with English name underneath; two columns, no search field,
  *   nothing marked as default.
- * - Honest per-language surface coverage badges naming uncovered surfaces (`bubble_lines`, `orb_panel`,
- *   `audio_lab`, `server_spoken_lines`) and stating Orb spoken languages (`ar`, `en`).
+ * - Coverage (4/4 surfaces) and human review (`reviewed` vs `awaiting_owner_review`) are reported SEPARATELY.
+ * - Zero language special-casing: RTL direction comes from `textDirectionForLocale` across ar, fa, ur, he.
  * - Operable by tap AND by voice (saying the language's name in that language).
  */
 export default function LanguageOnboarding({ onComplete, detectedLocaleOverride }) {
-  const { changeLanguage } = useLanguage();
+  const { t, changeLanguage } = useLanguage();
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState('');
 
   const detectedLocale = detectedLocaleOverride || detectSystemLanguage();
+  const detectedDir = textDirectionForLocale(detectedLocale);
   const orderedLanguages = useMemo(
     () => orderLanguagesForPicker(detectedLocale),
     [detectedLocale]
   );
 
-  const detectedPrompt = LOCALE_META[detectedLocale]?.questionPrompt || 'Which language should I speak?';
+  const detectedPrompt = LOCALE_META[detectedLocale]?.questionPrompt || LOCALE_META.en.questionPrompt;
 
   const pickLanguage = async (code) => {
     await changeLanguage(code);
@@ -43,7 +43,7 @@ export default function LanguageOnboarding({ onComplete, detectedLocaleOverride 
   const listenForLanguageByVoice = () => {
     const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
     if (!SpeechRec) {
-      setVoiceNote('Voice recognition is unavailable in this browser window — tap any language below.');
+      setVoiceNote(t('onboarding.typePlaceholder'));
       return;
     }
     try {
@@ -52,21 +52,21 @@ export default function LanguageOnboarding({ onComplete, detectedLocaleOverride 
       rec.interimResults = false;
       rec.maxAlternatives = 3;
       setListening(true);
-      setVoiceNote('Listening… say a language name (e.g. العربية, English, Français)');
+      setVoiceNote(t('onboarding.listening'));
       rec.onresult = (evt) => {
         setListening(false);
         const transcript = evt.results?.[0]?.[0]?.transcript || '';
         const matched = matchSpokenLanguage(transcript);
         if (matched) {
-          setVoiceNote(`Heard "${transcript}" → ${matched.toUpperCase()}`);
+          setVoiceNote(`"${transcript}" → ${matched.toUpperCase()}`);
           pickLanguage(matched);
         } else {
-          setVoiceNote(`Heard "${transcript}" — tap one of the languages below or try again.`);
+          setVoiceNote(`"${transcript}"`);
         }
       };
       rec.onerror = () => {
         setListening(false);
-        setVoiceNote('Could not hear clearly — tap a language below or try again.');
+        setVoiceNote('');
       };
       rec.onend = () => setListening(false);
       rec.start();
@@ -76,7 +76,7 @@ export default function LanguageOnboarding({ onComplete, detectedLocaleOverride 
   };
 
   return (
-    <div className="onb-backdrop" role="dialog" aria-modal="true" aria-label="Language choice">
+    <div className="onb-backdrop" role="dialog" aria-modal="true" aria-label={t('dashboard.language')} dir={detectedDir}>
       <div className="onb-sheet">
         <div className="onb-orb-wrap">
           <DopaPalOrb
@@ -89,12 +89,12 @@ export default function LanguageOnboarding({ onComplete, detectedLocaleOverride 
         </div>
 
         <div className="onb-prompt">
-          <h2 className="onb-title" dir={detectedLocale === 'ar' || detectedLocale === 'fa' || detectedLocale === 'ur' ? 'rtl' : 'ltr'}>
+          <h2 className="onb-title" dir={detectedDir}>
             {detectedPrompt}
           </h2>
-          {detectedLocale !== 'ar' && (
-            <p className="onb-title onb-title--ar" dir="rtl" style={{ fontSize: '1.05rem', marginTop: 4 }}>
-              تحب أكلمك بأي لغة؟
+          {detectedLocale !== 'en' && (
+            <p className="onb-title" dir="ltr" style={{ fontSize: '1.05rem', marginTop: 4 }}>
+              {LOCALE_META.en.questionPrompt}
             </p>
           )}
         </div>
@@ -106,7 +106,7 @@ export default function LanguageOnboarding({ onComplete, detectedLocaleOverride 
             onClick={listenForLanguageByVoice}
             disabled={listening}
           >
-            {listening ? 'Listening…' : 'Speak language name'}
+            {listening ? t('onboarding.listening') : t('onboarding.speakLanguageName')}
           </button>
         </div>
         {voiceNote && <p className="onb-coverage-note" style={{ marginBottom: 10 }}>{voiceNote}</p>}
@@ -123,17 +123,24 @@ export default function LanguageOnboarding({ onComplete, detectedLocaleOverride 
             >
               <span className="onb-choice-label">{option.native}</span>
               <span className="onb-choice-meta" dir="ltr">{option.label}</span>
-              <span className="onb-choice-coverage" dir="ltr">
+              <span className="onb-choice-coverage">
                 {option.isComplete
-                  ? 'All shipped surfaces covered'
-                  : `English fallback on: ${option.uncoveredSurfaces.map(s => SURFACE_LABELS[s]?.en || s).join(', ')}`}
+                  ? t('locale.completeBadge')
+                  : option.allSurfacesCovered
+                    ? t('locale.coveredAwaitingBadge', {
+                      covered: option.coveredCount,
+                      total: option.totalSurfaces,
+                    })
+                    : t('locale.fallbackNotice', {
+                      surfaces: option.uncoveredSurfaces.map(s => t(`surface.${s}`)).join(', '),
+                    })}
               </span>
             </button>
           ))}
         </div>
 
-        <p className="onb-coverage-note" dir="ltr">
-          Focus Orb voice &amp; speech capture currently support: <strong>{ORB_SPOKEN_LANGUAGES.map(c => c.toUpperCase()).join(', ')}</strong> (Arabic &amp; English). Only languages covering every shipped surface are marked complete (FR-LOC-11).
+        <p className="onb-coverage-note">
+          {t('locale.ttsUnifiedNote')}
         </p>
       </div>
     </div>

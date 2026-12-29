@@ -67,10 +67,19 @@ def _utcnow_naive() -> datetime.datetime:
 @dataclass(frozen=True)
 class ChoiceOption:
     choice_id: str
-    label_en: str
-    label_ar: str
-    value: Any
+    label_en: str = ""
+    label_ar: str = ""
+    value: Any = None
     keywords: tuple[str, ...] = ()
+    label_key: Optional[str] = None
+
+    def resolve_label(self, lang: str) -> str:
+        """Resolve choice label uniformly across all 11 languages via `locale_service` (zero Arabic special-casing)."""
+        if self.label_key:
+            return locale_service.translate_server(lang, self.label_key)
+        code = locale_service.normalize_locale_code(lang) or "en"
+        inline_map = {"en": self.label_en, "ar": self.label_ar}
+        return inline_map.get(code) or self.label_en
 
 
 @dataclass(frozen=True)
@@ -78,53 +87,68 @@ class QuestionDef:
     question_id: str
     facet: str
     depths: tuple[str, ...]
-    prompt_en: str
-    prompt_ar: str
+    prompt_en: str = ""
+    prompt_ar: str = ""
     choices: tuple[ChoiceOption, ...] = ()
-    # Optional dynamic prompt selector based on earlier answers (e.g. night owl never asked about mornings)
+    # Uniform 11-language dictionary keys (resolved via `locale_service.translate_server`)
+    prompt_key: Optional[str] = None
+    dynamic_prompt_key: Optional[Callable[[dict[str, Any]], str]] = None
+    # Optional fallback callables for ad-hoc dynamically registered custom questions
     dynamic_prompt_en: Optional[Callable[[dict[str, Any]], str]] = None
     dynamic_prompt_ar: Optional[Callable[[dict[str, Any]], str]] = None
     is_language_picker: bool = False
 
+    def resolve_prompt(self, lang: str, answers_so_far: dict[str, Any]) -> str:
+        """Resolve question prompt uniformly across all 11 languages via ONE lookup path."""
+        key = self.dynamic_prompt_key(answers_so_far) if self.dynamic_prompt_key else self.prompt_key
+        if key:
+            return locale_service.translate_server(lang, key)
+        code = locale_service.normalize_locale_code(lang) or "en"
+        inline_map = {
+            "en": self.dynamic_prompt_en(answers_so_far) if self.dynamic_prompt_en else self.prompt_en,
+            "ar": self.dynamic_prompt_ar(answers_so_far) if self.dynamic_prompt_ar else self.prompt_ar,
+        }
+        val = inline_map.get(code)
+        if val:
+            return val
+        if code != "en":
+            locale_service.log_missing_translation_key(code, f"question.{self.question_id}", surface="conversation_engine")
+        return inline_map["en"]
 
-# ── Shared Question Bank across all three depths (FR-ONB-02, FR-ONB-11, FR-LOC-02) ──
-# All Egyptian Arabic (`prompt_ar` / `label_ar`) is authored natively in Cairo colloquial Arabic —
-# NOT machine-translated from English (FR-LOC-02).
+
+# ── Shared Question Bank across all three depths (FR-ONB-02, FR-ONB-11, FR-LOC-01..11) ──
+# Every built-in prompt and choice label lives in `server_translations.SERVER_DICTIONARIES` across
+# all 11 languages (zero Arabic special-casing; one lookup path for all 11).
 
 _DEFAULT_QUESTIONS: list[QuestionDef] = [
     QuestionDef(
         question_id="language",
         facet="language",
         depths=("onboarding",),
-        prompt_en="Which language should I speak?",
-        prompt_ar="تحب أكلمك بأي لغة؟",
+        prompt_key="onboarding.language_question",
         is_language_picker=True,
     ),
     QuestionDef(
         question_id="assistant_tone",
         facet="assistant_tone",
         depths=("onboarding",),
-        prompt_en="How do you want me to talk to you?",
-        prompt_ar="تحب أكلمك إزاي؟",
+        prompt_key="q.assistant_tone.prompt",
         choices=(
             ChoiceOption(
                 choice_id="direct",
-                label_en="Direct and brief",
-                label_ar="مباشر ومختصر",
+                label_key="q.assistant_tone.direct",
                 value="direct",
                 keywords=("direct", "brief", "short", "straight", "concise", "مباشر", "مختصر", "على طول"),
             ),
             ChoiceOption(
                 choice_id="warm",
-                label_en="Warm and steady",
-                label_ar="ودود وهادي",
+                label_key="q.assistant_tone.warm",
                 value="warm",
                 keywords=("warm", "friendly", "steady", "casual", "ودود", "هادي", "لطيف", "صاحب"),
             ),
             ChoiceOption(
                 choice_id="gentle",
-                label_en="Calm and gentle",
-                label_ar="بالراحة ومن غير ضغط",
+                label_key="q.assistant_tone.gentle",
                 value="gentle",
                 keywords=("gentle", "calm", "soft", "easy", "slow", "بالراحة", "من غير ضغط", "ناعم"),
             ),
@@ -134,27 +158,23 @@ _DEFAULT_QUESTIONS: list[QuestionDef] = [
         question_id="wake_rhythm",
         facet="wake_rhythm",
         depths=("onboarding",),
-        prompt_en="When does your day usually start?",
-        prompt_ar="يومك بيبدأ إمتى عادةً؟",
+        prompt_key="q.wake_rhythm.prompt",
         choices=(
             ChoiceOption(
                 choice_id="early_morning",
-                label_en="Early morning (around 7:00)",
-                label_ar="بدري الصبح (حوالي 7:00)",
+                label_key="q.wake_rhythm.early_morning",
                 value={"rhythm": "early_morning", "wake_time": "07:00"},
                 keywords=("early", "7", "7:00", "6", "morning", "بدري", "الصبح", "سبعة", "٧"),
             ),
             ChoiceOption(
                 choice_id="late_morning",
-                label_en="Late morning (around 10:00)",
-                label_ar="متأخر شوية (حوالي 10:00)",
+                label_key="q.wake_rhythm.late_morning",
                 value={"rhythm": "late_morning", "wake_time": "10:00"},
                 keywords=("late morning", "10", "10:00", "9", "midday", "متأخر", "عشرة", "١٠"),
             ),
             ChoiceOption(
                 choice_id="night_owl",
-                label_en="Afternoon or night owl (around 14:00)",
-                label_ar="الضهر أو أنا بتاع بالليل (حوالي 2:00)",
+                label_key="q.wake_rhythm.night_owl",
                 value={"rhythm": "night_owl", "wake_time": "14:00"},
                 keywords=("night", "owl", "afternoon", "evening", "14", "2pm", "بالليل", "الضهر", "ليل"),
             ),
@@ -164,37 +184,28 @@ _DEFAULT_QUESTIONS: list[QuestionDef] = [
         question_id="ordinary_day",
         facet="ordinary_day",
         depths=("onboarding",),
-        prompt_en="What does an ordinary day hold for you?",
-        prompt_ar="اليوم العادي عندك بيبقى عامل إزاي؟",
-        dynamic_prompt_en=lambda ans: (
-            "Since your active hours run later, what does an ordinary evening or work window hold for you?"
+        prompt_key="q.ordinary_day.prompt",
+        dynamic_prompt_key=lambda ans: (
+            "q.ordinary_day.prompt_night"
             if isinstance(ans.get("wake_rhythm"), dict) and ans["wake_rhythm"].get("rhythm") == "night_owl"
-            else "What does an ordinary day hold for you?"
-        ),
-        dynamic_prompt_ar=lambda ans: (
-            "بما إن شغلك ونشاطك بيكونوا بالليل، الفترة العادية بتاعتك بتبقى عاملة إزاي؟"
-            if isinstance(ans.get("wake_rhythm"), dict) and ans["wake_rhythm"].get("rhythm") == "night_owl"
-            else "اليوم العادي عندك بيبقى عامل إزاي؟"
+            else "q.ordinary_day.prompt"
         ),
         choices=(
             ChoiceOption(
                 choice_id="light",
-                label_en="Light and flexible",
-                label_ar="خفيف ومرن",
+                label_key="q.ordinary_day.light",
                 value={"load": "light", "baseline_energy": 55},
                 keywords=("light", "flexible", "open", "quiet", "خفيف", "مرن", "فاضي", "هادي"),
             ),
             ChoiceOption(
                 choice_id="steady",
-                label_en="A steady mix of work",
-                label_ar="شغل متوسط ومتوازن",
+                label_key="q.ordinary_day.steady",
                 value={"load": "steady", "baseline_energy": 70},
                 keywords=("steady", "mix", "normal", "balanced", "medium", "متوسط", "متوازن", "عادي"),
             ),
             ChoiceOption(
                 choice_id="heavy",
-                label_en="Heavy and packed",
-                label_ar="زحمة ومليان",
+                label_key="q.ordinary_day.heavy",
                 value={"load": "heavy", "baseline_energy": 85},
                 keywords=("heavy", "packed", "busy", "full", "intense", "زحمة", "مليان", "ضغط", "تقيل"),
             ),
@@ -204,27 +215,23 @@ _DEFAULT_QUESTIONS: list[QuestionDef] = [
         question_id="current_focus",
         facet="current_focus",
         depths=("onboarding",),
-        prompt_en="What are you mostly working on right now?",
-        prompt_ar="إيه أكتر حاجة شغال عليها دلوقتي؟",
+        prompt_key="q.current_focus.prompt",
         choices=(
             ChoiceOption(
                 choice_id="studying",
-                label_en="Studying or exams",
-                label_ar="مذاكرة أو امتحانات",
+                label_key="q.current_focus.studying",
                 value="studying",
                 keywords=("study", "studying", "exam", "exams", "university", "college", "thesis", "مذاكرة", "مذاكره", "امتحانات", "جامعة"),
             ),
             ChoiceOption(
                 choice_id="work_project",
-                label_en="Work or a project",
-                label_ar="شغل أو مشروع",
+                label_key="q.current_focus.work_project",
                 value="work_project",
                 keywords=("work", "job", "project", "code", "client", "office", "شغل", "مشروع", "برمجة"),
             ),
             ChoiceOption(
                 choice_id="life_admin",
-                label_en="Life admin and catching up",
-                label_ar="حاجات متأجلة وترتيب اليوم",
+                label_key="q.current_focus.life_admin",
                 value="life_admin",
                 keywords=("admin", "life", "catch", "catching", "home", "personal", "متأجلة", "حياة", "ترتيب"),
             ),
@@ -234,58 +241,50 @@ _DEFAULT_QUESTIONS: list[QuestionDef] = [
         question_id="what_has_not_worked",
         facet="what_has_not_worked",
         depths=("onboarding",),
-        prompt_en="What has tripped you up in other apps before?",
-        prompt_ar="إيه أكتر حاجة كانت بتتعبك في التطبيقات التانية؟",
+        prompt_key="q.what_has_not_worked.prompt",
         choices=(
             ChoiceOption(
                 choice_id="overwhelming_lists",
-                label_en="Long overwhelming lists",
-                label_ar="القوايم الطويلة اللي بتقفل النفس",
+                label_key="q.what_has_not_worked.overwhelming_lists",
                 value="overwhelming_lists",
                 keywords=("long", "list", "lists", "overwhelm", "overwhelming", "clutter", "قوايم", "طويلة", "زحمة"),
             ),
             ChoiceOption(
                 choice_id="forgetting_deadlines",
-                label_en="Forgetting deadlines",
-                label_ar="نسيان المواعيد والديدلاين",
+                label_key="q.what_has_not_worked.forgetting_deadlines",
                 value="forgetting_deadlines",
                 keywords=("deadline", "deadlines", "forget", "forgetting", "late", "مواعيد", "ديدلاين", "نسيان"),
             ),
             ChoiceOption(
                 choice_id="energy_drops",
-                label_en="Running out of energy halfway",
-                label_ar="الطاقة بتخلص في نص اليوم",
+                label_key="q.what_has_not_worked.energy_drops",
                 value="energy_drops",
                 keywords=("energy", "tired", "burnout", "halfway", "exhausted", "طاقة", "تعب", "نص اليوم"),
             ),
         ),
     ),
-    # ── Shallow Depth 2: Daily Check-up (FR-ONB-07, FR-ONB-11, FR-LOC-02) ──
+    # ── Shallow Depth 2: Daily Check-up (FR-ONB-07, FR-ONB-11) ──
     QuestionDef(
         question_id="checkup_energy",
         facet="daily_state",
         depths=("checkup",),
-        prompt_en="How is your energy feeling today?",
-        prompt_ar="طاقتك عاملة إيه النهارده؟",
+        prompt_key="q.checkup_energy.prompt",
         choices=(
             ChoiceOption(
                 choice_id="low",
-                label_en="Low — keep today light",
-                label_ar="قليلة — نخلي اليوم خفيف",
+                label_key="q.checkup_energy.low",
                 value={"level": "low", "balance_set": 40},
                 keywords=("low", "tired", "rough", "bad", "drained", "قليلة", "تعبان", "مرهق", "خفيف"),
             ),
             ChoiceOption(
                 choice_id="medium",
-                label_en="Steady — normal pace",
-                label_ar="متوسطة — ماشيين بهدوء",
+                label_key="q.checkup_energy.medium",
                 value={"level": "medium", "balance_set": 70},
                 keywords=("medium", "steady", "ok", "okay", "normal", "متوسطة", "عادي", "تمام", "كويس"),
             ),
             ChoiceOption(
                 choice_id="high",
-                label_en="Strong — ready for deep work",
-                label_ar="عالية — جاهز لشغل تقيل",
+                label_key="q.checkup_energy.high",
                 value={"level": "high", "balance_set": 95},
                 keywords=("high", "strong", "great", "energized", "عالية", "حلوة", "مليان", "جاهز"),
             ),
@@ -295,58 +294,50 @@ _DEFAULT_QUESTIONS: list[QuestionDef] = [
         question_id="checkup_block_style",
         facet="work_style",
         depths=("checkup",),
-        prompt_en="How do you want your blocks paced today?",
-        prompt_ar="تحب نقسّم شغل النهارده على فترات قد إيه؟",
+        prompt_key="q.checkup_block_style.prompt",
         choices=(
             ChoiceOption(
                 choice_id="short_sprints",
-                label_en="Short 25-minute steps",
-                label_ar="خطوات قصيرة (25 دقيقة)",
+                label_key="q.checkup_block_style.short_sprints",
                 value={"preferred_block_minutes": 25, "style": "short_sprints"},
                 keywords=("short", "25", "sprint", "small", "قصيرة", "صغيرة", "25"),
             ),
             ChoiceOption(
                 choice_id="steady_blocks",
-                label_en="Steady 45-minute blocks",
-                label_ar="فترات متوسطة (45 دقيقة)",
+                label_key="q.checkup_block_style.steady_blocks",
                 value={"preferred_block_minutes": 45, "style": "steady_blocks"},
                 keywords=("steady", "45", "medium", "متوسطة", "45"),
             ),
             ChoiceOption(
                 choice_id="deep_sessions",
-                label_en="Longer 90-minute focus runs",
-                label_ar="جلسات تركيز أطول (90 دقيقة)",
+                label_key="q.checkup_block_style.deep_sessions",
                 value={"preferred_block_minutes": 90, "style": "deep_sessions"},
                 keywords=("long", "90", "deep", "أطول", "تركيز", "90"),
             ),
         ),
     ),
-    # ── Shallow Depth 3: End-of-Day Close-out (FR-ONB-07, FR-ONB-11, FR-LOC-02) ──
+    # ── Shallow Depth 3: End-of-Day Close-out (FR-ONB-07, FR-ONB-11) ──
     QuestionDef(
         question_id="closeout_energy_fit",
         facet="energy_baseline",
         depths=("closeout",),
-        prompt_en="Looking back at today, how did the energy budget match how you really felt?",
-        prompt_ar="في آخر اليوم، ميزانية الطاقة اللي حطيناها كانت قريبة من اللي حسيت بيه فعلاً؟",
+        prompt_key="q.closeout_energy_fit.prompt",
         choices=(
             ChoiceOption(
                 choice_id="too_high",
-                label_en="Today felt heavier than planned",
-                label_ar="اليوم كان أتقل من المتوقع",
+                label_key="q.closeout_energy_fit.too_high",
                 value={"calibration": "lower", "delta": -10},
                 keywords=("heavy", "heavier", "too high", "less", "أتقل", "أقل", "تعب"),
             ),
             ChoiceOption(
                 choice_id="spot_on",
-                label_en="About right",
-                label_ar="كانت مظبوطة تقريباً",
+                label_key="q.closeout_energy_fit.spot_on",
                 value={"calibration": "keep", "delta": 0},
                 keywords=("right", "good", "spot", "accurate", "مظبوطة", "تمام", "كويسة"),
             ),
             ChoiceOption(
                 choice_id="room_for_more",
-                label_en="I had more energy left",
-                label_ar="كان لسه فيا طاقة زيادة",
+                label_key="q.closeout_energy_fit.room_for_more",
                 value={"calibration": "higher", "delta": 10},
                 keywords=("more", "extra", "light", "زيادة", "أكتر"),
             ),
@@ -356,27 +347,23 @@ _DEFAULT_QUESTIONS: list[QuestionDef] = [
         question_id="closeout_what_worked",
         facet="what_has_worked",
         depths=("closeout",),
-        prompt_en="Anything that helped you start or keep going today?",
-        prompt_ar="في حاجة ساعدتك تبدأ أو تكمل النهارده؟",
+        prompt_key="q.closeout_what_worked.prompt",
         choices=(
             ChoiceOption(
                 choice_id="small_steps",
-                label_en="Starting with a tiny first step",
-                label_ar="إني بدأت بخطوة صغيرة أوي",
+                label_key="q.closeout_what_worked.small_steps",
                 value="small_steps",
                 keywords=("small", "tiny", "step", "صغيرة", "خطوة"),
             ),
             ChoiceOption(
                 choice_id="calm_pacing",
-                label_en="One thing at a time",
-                label_ar="حاجة واحدة في المرة",
+                label_key="q.closeout_what_worked.calm_pacing",
                 value="calm_pacing",
                 keywords=("one", "calm", "pace", "واحدة", "هدوء"),
             ),
             ChoiceOption(
                 choice_id="moving_leftovers",
-                label_en="Moving leftovers to tomorrow cleanly",
-                label_ar="نقل الباقي لبكرة من غير ضغط",
+                label_key="q.closeout_what_worked.moving_leftovers",
                 value="moving_leftovers",
                 keywords=("move", "tomorrow", "leftover", "بكرة", "نقل"),
             ),
@@ -433,25 +420,31 @@ def _match_choice(question: QuestionDef, *, choice_id: Optional[str], text: Opti
         return None
 
     raw = str(text).strip().lower()
-    norm_ar = locale_service.normalize_arabic_search(raw)
+    norm = locale_service.normalize_search_text(raw)
 
-    # 1. Exact choice_id or exact English/Arabic label match
+    # 1. Exact choice_id or exact label match across ALL 11 languages uniformly
     for ch in question.choices:
-        if raw in (ch.choice_id.lower(), ch.label_en.lower(), ch.label_ar.lower()):
+        if raw == ch.choice_id.lower():
             return ch
-        if norm_ar and norm_ar == locale_service.normalize_arabic_search(ch.label_ar):
-            return ch
+        for code in locale_service.SUPPORTED_LANGUAGE_CODES:
+            lbl = ch.resolve_label(code)
+            if lbl and (raw == lbl.lower() or (norm and norm == locale_service.normalize_search_text(lbl))):
+                return ch
 
-    # 2. Keyword/substring match (English + normalized Egyptian Arabic)
+    # 2. Keyword or localized-label substring match across all 11 languages
     best: Optional[ChoiceOption] = None
     best_score = 0
     for ch in question.choices:
         score = 0
         for kw in ch.keywords:
             kw_low = kw.lower()
-            kw_norm = locale_service.normalize_arabic_search(kw_low)
-            if kw_low in raw or (kw_norm and kw_norm in norm_ar):
+            kw_norm = locale_service.normalize_search_text(kw_low)
+            if kw_low in raw or (kw_norm and kw_norm in norm):
                 score += len(kw_low)
+        for code in locale_service.SUPPORTED_LANGUAGE_CODES:
+            lbl_norm = locale_service.normalize_search_text(ch.resolve_label(code))
+            if lbl_norm and len(lbl_norm) >= 3 and (lbl_norm in norm or norm in lbl_norm):
+                score += len(lbl_norm)
         if score > best_score:
             best_score = score
             best = ch
@@ -580,20 +573,13 @@ def render_question_payload(
             "choices": [],
         }
 
-    if lang == "ar":
-        prompt_text = question.dynamic_prompt_ar(answers_so_far) if question.dynamic_prompt_ar else question.prompt_ar
-    else:
-        # FR-LOC-09: fallback to authored English (never raw key)
-        if lang != "en":
-            locale_service.log_missing_translation_key(lang, f"question.{question.question_id}", surface="conversation_engine")
-        prompt_text = question.dynamic_prompt_en(answers_so_far) if question.dynamic_prompt_en else question.prompt_en
+    prompt_text = question.resolve_prompt(lang, answers_so_far)
 
     choices_out = [
         {
             "choice_id": ch.choice_id,
-            "label": ch.label_ar if lang == "ar" else ch.label_en,
-            "label_en": ch.label_en,
-            "label_ar": ch.label_ar,
+            "label": ch.resolve_label(lang),
+            "label_en": ch.resolve_label("en"),
         }
         for ch in question.choices
     ]
@@ -603,8 +589,7 @@ def render_question_payload(
         "facet": question.facet,
         "is_language_picker": False,
         "prompt": prompt_text,
-        "prompt_en": question.dynamic_prompt_en(answers_so_far) if question.dynamic_prompt_en else question.prompt_en,
-        "prompt_ar": question.dynamic_prompt_ar(answers_so_far) if question.dynamic_prompt_ar else question.prompt_ar,
+        "prompt_en": question.resolve_prompt("en", answers_so_far),
         "language": lang,
         "direction": ui_meta["direction"],
         "voice": voice_meta,

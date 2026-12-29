@@ -169,7 +169,7 @@
 .b-queue-count {
   position: absolute;
   top: 2px;
-  right: 2px;
+  inset-inline-end: 2px;
   min-width: 22px;
   height: 22px;
   padding: 0 6px;
@@ -914,14 +914,16 @@ body {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 11px 8px;
+  padding: 11px 6px;
   border-radius: 15px;
   border: none;
   background: transparent;
   cursor: pointer;
   color: rgba(var(--text3-rgb), .9);
   font-family: 'Inter', system-ui, sans-serif;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
   min-width: 0;
   transition: background .14s, color .14s, transform .14s cubic-bezier(.34, 1.56, .64, 1);
 }
@@ -951,9 +953,11 @@ body {
 .b-action>span {
   font-size: 9px;
   font-weight: 700;
-  letter-spacing: .6px;
+  letter-spacing: .4px;
+  line-height: 1.25;
   text-transform: uppercase;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .b-ai-icon {
@@ -1782,15 +1786,23 @@ input[type="date"].b-input::-webkit-calendar-picker-indicator {
 }
 
 
-/* ─── RTL / Arabic Support ──────────────────────────────── */
+/* ─── Unified RTL Support (ar, fa, ur, he) ──────────────── */
 [dir="rtl"],
 [dir="rtl"] * {
-  font-family: 'Cairo', system-ui, sans-serif;
+  font-family: 'Cairo', 'Vazirmatn', 'Noto Naskh Arabic', 'Noto Sans Hebrew', system-ui, sans-serif;
+}
+
+.b-input,
+.b-textarea,
+.b-task-sentence,
+.b-queue-item-title {
+  unicode-bidi: plaintext;
+  overflow-wrap: anywhere;
 }
 
 /* Panel text direction */
 [dir="rtl"] .b-panel {
-  text-align: right;
+  text-align: start;
 }
 
 [dir="rtl"] .b-menu-title {

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useLanguage } from '../../contexts/LanguageContext';
 import './Day.css';
 
 /**
@@ -13,6 +14,7 @@ import './Day.css';
  */
 export default function CheckUpView({ onDone, onCancel }) {
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
+  const { t, dir } = useLanguage();
   const [promptData, setPromptData] = useState(null);
   const [answerText, setAnswerText] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -76,7 +78,7 @@ export default function CheckUpView({ onDone, onCancel }) {
   };
 
   return (
-    <div className="dp-ritual-root">
+    <div className="dp-ritual-root" dir={dir}>
       <DopaPalOrb
         state={submitting ? 'thinking' : (result ? 'done' : 'listening')}
         material={orbMaterial}
@@ -88,19 +90,19 @@ export default function CheckUpView({ onDone, onCancel }) {
       {!result ? (
         <>
           <h1 className="dp-ritual-question">
-            {promptData?.question || 'Morning. How much do you have today, honestly?'}
+            {promptData?.question || t('day.headingDone')}
           </h1>
           <p className="dp-ritual-sub">
             {promptData?.already_answered_today
-              ? `Today is currently set to ${promptData.day_record?.balance_set} energy. Changing it updates today's balance right away.`
-              : 'Pick a card or type a line — today will size itself to your answer.'}
+              ? t('day.checkupAlreadySet', { balance: promptData.day_record?.balance_set })
+              : t('day.checkupPickHint')}
           </p>
 
           <div className="dp-choice-row">
             {(promptData?.choices || [
-              { id: 'low', label: 'Not much today', hint: 'Keep the day light and gentle' },
-              { id: 'medium', label: 'A few good hours', hint: 'A steady, realistic day' },
-              { id: 'high', label: 'Pretty full tank', hint: 'Room for heavier work today' },
+              { id: 'low', label: t('bubble.energyLow'), hint: t('bubble.energyLowDesc') },
+              { id: 'medium', label: t('bubble.energyMedium'), hint: t('bubble.energyMediumDesc') },
+              { id: 'high', label: t('bubble.energyHigh'), hint: t('bubble.energyHighDesc') },
             ]).map(choice => (
               <button
                 key={choice.id}
@@ -125,7 +127,7 @@ export default function CheckUpView({ onDone, onCancel }) {
             <input
               type="text"
               className="dp-free-input"
-              placeholder="Or write it in your own words (e.g. rough night, running on nothing)…"
+              placeholder={t('day.checkupInputPlaceholder')}
               value={answerText}
               disabled={submitting}
               onChange={e => setAnswerText(e.target.value)}
@@ -135,7 +137,7 @@ export default function CheckUpView({ onDone, onCancel }) {
               className="dp-btn-plum"
               disabled={submitting || !answerText.trim()}
             >
-              {submitting ? 'Setting…' : 'Set today'}
+              {submitting ? t('day.setting') : t('day.setToday')}
             </button>
           </form>
 
@@ -145,28 +147,28 @@ export default function CheckUpView({ onDone, onCancel }) {
               className="dp-quiet-word-btn dp-quiet-word-btn--muted"
               onClick={onCancel}
             >
-              Back to Today
+              {t('day.backToToday')}
             </button>
           )}
         </>
       ) : (
         <>
           <h1 className="dp-ritual-question">
-            {result.day_record?.balance_set} energy for today.
+            {t('day.energyForToday', { balance: result.day_record?.balance_set })}
           </h1>
           <p className="dp-ritual-sub">{result.reply}</p>
 
           {proposal && proposal.proposed_moves?.length > 0 ? (
-            <div className="dp-proposal-banner" style={{ width: '100%', textAlign: 'left' }}>
+            <div className="dp-proposal-banner" style={{ width: '100%', textAlign: 'start' }}>
               <h2 className="dp-proposal-title">{proposal.reason}</h2>
-              <p className="dp-ritual-sub" style={{ textAlign: 'left' }}>
-                Nothing has moved yet. Confirm to move these to tomorrow, or keep them on today:
+              <p className="dp-ritual-sub" style={{ textAlign: 'start' }}>
+                {t('day.nothingMovedYet')}
               </p>
               <ul className="dp-proposal-list">
                 {proposal.proposed_moves.map(m => (
                   <li key={m.task_id}>
                     <span dir="auto">{m.title}</span>
-                    <span>{m.energy_price} energy → {m.proposed_date}</span>
+                    <span>{m.energy_price} {t('common.energy')} → {m.proposed_date}</span>
                   </li>
                 ))}
               </ul>
@@ -177,7 +179,7 @@ export default function CheckUpView({ onDone, onCancel }) {
                   disabled={submitting}
                   onClick={handleConfirmProposal}
                 >
-                  Move these to tomorrow
+                  {t('day.moveTheseTomorrow')}
                 </button>
                 <button
                   type="button"
@@ -185,7 +187,7 @@ export default function CheckUpView({ onDone, onCancel }) {
                   disabled={submitting}
                   onClick={handleCancelProposal}
                 >
-                  Keep today as is
+                  {t('day.keepTodayAsIs')}
                 </button>
               </div>
             </div>
@@ -195,7 +197,7 @@ export default function CheckUpView({ onDone, onCancel }) {
               className="dp-btn-plum"
               onClick={() => onDone && onDone()}
             >
-              Go to Today
+              {t('day.goToToday')}
             </button>
           )}
         </>

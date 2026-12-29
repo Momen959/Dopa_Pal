@@ -1,45 +1,47 @@
-# DopaPal v1.4 — Architecture & Specification Follow-Up Decisions
+# DopaPal v1.4 — Owner Product Decisions vs. Engineering Defaults
 
-This record tracks explicit architecture/product decisions surfaced during Flow 7b verification so they live in the specification record rather than only in code comments or error messages.
-
----
-
-## 1. Focus Orb in Local Storage Mode (`FR-ACC-06`, `FR-ACC-07`)
-
-**Current behaviour (implemented in Flow 7b Part 1):**
-- The Focus Orb hardware connects directly to the DopaPal server over Wi-Fi (`X-Orb-Token` + WebSocket).
-- In `device` (local) storage mode, the server stores zero tasks, blocks, day records, or profile fields (`FR-ACC-07`) and never receives the device encryption key (`FR-ACC-09`, `NFR-ENC-03`).
-- Consequently, in local mode the Focus Orb **cannot reach or modify tasks, blocks, or day balance**. Both the API (`GET /api/v1/orb/state` -> `orb_data_access: "unavailable_in_local_mode"`, mutations -> HTTP `409`) and the UI (`StorageChoiceScreen.jsx`, `SettingsView.jsx`) state this up front before choosing local mode.
-
-**Owner product decision required (to be written into SRS v1.5 §4.6 / §4.7):**
-- **Option A — Accept local mode = no Focus Orb:** Keep the current rule as permanent product scope; users who want Focus Orb live task sync choose Server storage.
-- **Option B — Local LAN Desktop-to-Orb Bridge (Roadmap):** Add an authenticated local-network bridge in the Electron desktop app so the Orb pairs with the desktop over local Wi-Fi/mDNS and reads/writes the unlocked local encrypted store directly when the desktop app is open (with the desktop app still routing STT/LLM through stateless server compute).
-
-*Status:* **Open for owner sign-off.** Code currently enforces Option A honestly without silently disabling or pretending Orb sync works.
+This record separates **decisions made by the owner** from **engineering defaults chosen by the coding agent**, so no default is ever presented as a product decision.
 
 ---
 
-## 2. Encrypted Server Backups (`NFR-ENC-04`)
+## 1. Owner Decisions (Recorded as Decided)
 
-**Current status:**
-- Local Docker development (`docker-compose.yml`) does **not** run automated off-box encrypted backups.
-- Settings (`SettingsView.jsx` & `GET /api/v1/storage/overview` `backup_honesty_notice`) now states this plainly in **Egyptian Arabic** and English for both storage modes:
-  - **Local mode:** Manual Export is the sole recovery path if the device is lost or wiped.
-  - **Server mode:** Automated encrypted server backups are not yet active until production hosting / Supabase Pro; users are advised to download periodic Export files.
-- **Deployment work added:** [`deploy/backup_postgres.sh`](../deploy/backup_postgres.sh) provides the production cron-ready `pg_dump | gzip | openssl enc -aes-256-cbc -pbkdf2` pipeline with 30-day retention pruning (matching `FR-ACC-11` / `NFR-ENC-04`), superseded automatically once deployed on Supabase Pro with encrypted daily backups / PITR enabled.
+### 1.1 Storage Modes & Focus Orb Architecture (`FR-ACC-05..09`, `FR-ORB-*`)
+- **Two storage modes only:** `local` (encrypted on-device database) and `server` (PostgreSQL). **No hybrid mode.**
+- **Desk companion, not standalone:** The Focus Orb is a desk companion; the desktop app is the product.
+- **Transport per storage mode:**
+  - In **server mode**, the orb talks to the server.
+  - In **local mode**, the orb talks to the laptop over **Bluetooth** — this is a **roadmap item**, not part of the current flow. Until the Bluetooth companion link lands, local mode operates without direct orb task access (stated plainly in the storage choice screen and Settings).
+- **Read-only plan cache & queued intents (no merge):**
+  - The orb holds a **read-only cache** of the plan and is **never** a source of truth.
+  - Anything done on the orb while the laptop is away is stored as a **queued intent**, replayed in order when the laptop returns. There is **no merge**, because the orb never resolves anything.
+- **Stale cache honesty:** A stale cache on the orb must **announce its age** rather than reading out an old plan as if it were today's.
+
+### 1.2 Localization Scope & Human Review (`FR-ONB-16..18`, `FR-LOC-01..11`)
+- **All eleven languages treated identically:** Every one of the eleven shipped languages (`ar`, `en`, `fr`, `es`, `de`, `tr`, `fa`, `ur`, `hi`, `ja`, `zh`) goes through one grid, one English fallback, one missing-key logger, and one lookup path with zero Arabic special-casing in code.
+- **Human review gate:** Arabic is authored in Egyptian colloquial Arabic rather than machine-translated. The remaining non-English languages are translated in their native scripts and marked `awaiting_owner_review` until the owner reads and signs each one off. Coverage and review status are reported separately; a language is not marked complete until a human has signed it off.
+- **Audio Lab & Spoken Audio:**
+  - **Audio Lab** is **instrumental only** (no spoken clips inside Audio Lab), matching SRS §4.10.
+  - **Spoken audio (`server_spoken_lines`)** uses **paid cloud TTS behind one provider interface with a server-side disk cache** so every fixed scripted line is synthesized once per language and served from disk thereafter. Human studio recordings plug into the same interface later. Unofficial Read-Aloud endpoints (such as `edge-tts`) are **forbidden** in the product.
+
+### 1.3 Base Authentication (`TBD-07`)
+- **Email and password (Argon2id)** is the base account credential; Google OAuth attaches later as an optional linked provider and is never the only way in.
 
 ---
 
-## 3. Shared Login Throttling & CGNAT IP Ceiling (Flow 7a Hardening Follow-up)
+## 2. Engineering Defaults (Chosen by Engineering — NOT Owner Decisions)
 
-- `LoginThrottle` (`server/app/services/auth_service.py`) now stores sliding-window counters in **Redis** (`REDIS_URL`, sorted sets `dopapal:auth:throttle:*`) so multi-worker API deployments enforce one exact global budget. If Redis is unreachable, it logs an explicit warning and falls back to single-process memory.
-- **Configured limits (300-second / 5-minute sliding window):**
-  - Per-email / per-account limit: **5 failed attempts / 300 s** (tight brute-force protection).
-  - Per-IP ceiling: **200 failed attempts / 300 s** (raised 10× from 20 so Egyptian mobile CGNAT carriers sharing a single public IP across thousands of users cannot trigger neighbourhood lockouts).
+The following choices were made by engineering as interim/operational defaults and did **not** originate as owner product decisions. The owner may change any of them without reopening the SRS:
+
+| Item | Current Engineering Default | Where Configured | Notes |
+|---|---|---|---|
+| **Per-IP login throttle ceiling** | `200` failed attempts per `300 s` window (while per-email stays `5 / 300 s`), backed by Redis | `server/app/services/auth_service.py` (`LOGIN_THROTTLE_MAX_IP_ATTEMPTS`) | Raised 10× from 20 to avoid CGNAT mobile carrier lockouts; tuneable via code/env. |
+| **Managed hosting & backup target** | Docker Compose `db-backup` container (`AES-256-CBC` PBKDF2 + SHA-256 + 30-day retention) locally; Supabase Pro mentioned previously as a future hosting reference | `docker-compose.yml`, `deploy/backup_postgres.sh`, `deploy/restore_postgres.sh` | Supabase Pro was an engineering suggestion, not an owner hosting mandate. |
+| **Four "shipped surfaces" grouping** | `bubble_lines`, `orb_panel`, `audio_lab`, `server_spoken_lines` | `server/app/services/locale_service.py`, `client/src/renderer/i18n/localeCatalog.js` | Grouping borrowed from SRS `FR-LOC-11` examples for the coverage report; actual renderer screens also include sidebar/dashboard, Tasks, Sync Queue, Day, Assistant, Settings, Auth, and Onboarding. |
+| **Interim PP award formula & multiplier** | `max(20, energy_price)` with a `2.5×` daily streak multiplier cap | `server/app/services/work_service.py` | Interim engineering formula pending `TBD-01` / `TBD-02` owner tuning in Flow 9. |
 
 ---
 
-## 4. ERD v1.4 Table 31 Regeneration
+## 3. Specification Sync Status
 
-- Reconciled table placement is authored in [`docs/ERD_TABLE_31_STORAGE_PLACEMENT.md`](./ERD_TABLE_31_STORAGE_PLACEMENT.md) and rendered as a standalone PDF [`docs/ERD_TABLE_31_RECONCILED_v1.4.pdf`](./ERD_TABLE_31_RECONCILED_v1.4.pdf).
-- Because the master `erd_v1.4.pdf` source lives in the external Google Drive spec build pipeline, the spec maintainer should regenerate `erd_v1.4.pdf` in place on Drive using `docs/ERD_TABLE_31_STORAGE_PLACEMENT.md` so the team's primary PDF no longer contradicts itself.
+- **`DopaPal - ERD v1.4.pdf` in Google Drive (`1TRW412cCC84woreJPhua3i7VASYutBLZ`):** Updated **in place** (same file ID, link, and permissions) replacing pages 50–52 (Table 31 / Section 20) with the reconciled 62-table placement matrix (`18 server-only + 44 person-data = 62`, zero contradictions).

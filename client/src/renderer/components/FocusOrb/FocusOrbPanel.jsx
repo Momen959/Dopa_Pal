@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import './FocusOrb.css';
 import api from '../../services/api';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { connectDopaPalSocket, getWsBaseUrl, playOrbTtsPayload } from '../../services/wsClient';
 
 function formatTimer(seconds) {
@@ -33,38 +34,20 @@ function downsampleTo16kPcm16(floatSamples, inputSampleRate) {
   return pcm16.buffer;
 }
 
-const STATE_LABELS = {
-  idle: 'IDLE',
-  surplus_focus: 'SURPLUS FOCUS',
-  paused: 'PAUSED',
-  overtime_alarm: 'OVERTIME',
-  voice_ingestion: 'VOICE CAPTURE',
-  arcade_payout: 'ARCADE PAYOUT',
-  session_complete: 'SESSION DONE',
-};
-
-const HARDWARE_7_BUTTONS = [
-  { id: 'ok', label: 'OK (42)', title: 'Start / Pause / Resume (Long press: End)' },
-  { id: 'left', label: 'Left (40)', title: 'Complete current step' },
-  { id: 'right', label: 'Right (41)', title: 'Next step' },
-  { id: 'up', label: 'Up (39)', title: 'Add 5 minutes' },
-  { id: 'down', label: 'Down (38)', title: 'Help / Split step' },
-  { id: 'menu', label: 'Menu (1)', title: 'End session' },
-  { id: 'back', label: 'Back (2)', title: 'Return to idle' },
+const HARDWARE_7_BUTTON_KEYS = [
+  { id: 'ok', labelKey: 'orb.hwOk', titleKey: 'orb.touchHint' },
+  { id: 'left', labelKey: 'orb.hwLeft', titleKey: 'orb.btnDone' },
+  { id: 'right', labelKey: 'orb.hwRight', titleKey: 'orb.btnNext' },
+  { id: 'up', labelKey: 'orb.hwUp', titleKey: 'orb.longPressPlus5' },
+  { id: 'down', labelKey: 'orb.hwDown', titleKey: 'orb.doubleTapStuck' },
+  { id: 'menu', labelKey: 'orb.hwMenu', titleKey: 'orb.endSession' },
+  { id: 'back', labelKey: 'orb.hwBack', titleKey: 'common.back' },
 ];
 
-const VOICE_COMMANDS_LIST = [
-  { id: 'start', label: 'Start' },
-  { id: 'pause', label: 'Pause' },
-  { id: 'resume', label: 'Resume' },
-  { id: 'next', label: 'Next' },
-  { id: 'done', label: 'Done' },
-  { id: 'help', label: 'Help' },
-  { id: 'more_time', label: 'More Time' },
-  { id: 'end', label: 'End' },
-];
+const VOICE_COMMAND_IDS = ['start', 'pause', 'resume', 'next', 'done', 'help', 'more_time', 'end'];
 
 export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
+  const { t } = useLanguage();
   const [snapshot, setSnapshot] = useState(null);
   const [devices, setDevices] = useState([]);
   const [wsConnected, setWsConnected] = useState(false);
@@ -356,28 +339,34 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
     <div className="d-section fade-in orb-root">
       <div className="d-section-header">
         <div>
-          <h1 className="d-h1">Focus Orb Companion</h1>
-          <p className="d-sub">Physical single-focus simulator, ESP32-S3 pairing, PCM16/TTS audio &amp; Leave-Home door radar.</p>
+          <h1 className="d-h1">{t('orb.title')}</h1>
+          <p className="d-sub">{t('orb.subtitle')}</p>
         </div>
         <div className="orb-view-switch">
           <button
             className={`d-pill${viewMode === 'prototype' ? ' active' : ''}`}
             onClick={() => setViewMode('prototype')}
           >
-            0.96&quot; Prototype
+            {t('orb.viewPrototype')}
           </button>
           <button
             className={`d-pill${viewMode === 'orb' ? ' active' : ''}`}
             onClick={() => setViewMode('orb')}
           >
-            Round Orb
+            {t('orb.viewRound')}
           </button>
           <div className="orb-ws-pill">
             <span className="orb-ws-dot" style={{ background: wsConnected ? '#51cf66' : '#f59e0b' }} />
-            <span>{wsConnected ? 'WS /api/v1/ws/orb Connected' : 'Connecting /ws/orb…'}</span>
+            <span>{wsConnected ? t('orb.wsConnected') : t('orb.wsConnecting')}</span>
           </div>
         </div>
       </div>
+
+      {snapshot?.orb_local_mode_notice && (
+        <div className="d-integration-message" style={{ marginBottom: 12 }}>
+          <strong>{t('orb.localModeNoticeTitle')}:</strong> {snapshot.orb_local_mode_notice}
+        </div>
+      )}
 
       <div className="orb-grid">
         {/* ── Left: Discussion 0.96" OLED Prototype OR Virtual Ø95mm Focus Orb ── */}
@@ -387,21 +376,21 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
               <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.06em' }}>
                 ESP32-S3 N16R8 · SSD1306 128×64 (0x3C) · r=31 MASK
               </div>
-              <div className="orb-oled-glass" onClick={handleScreenTapGesture} title="Click OLED: Start / Complete Step">
+              <div className="orb-oled-glass" onClick={handleScreenTapGesture} title={t('orb.touchHint')}>
                 <div className="orb-oled-circle">
                   <span className="orb-oled-pill">
-                    {fwState === 'focusing' && block ? `FOC ${block.step_index}/${block.total_steps}` : fwState.toUpperCase()}
+                    {fwState === 'focusing' && block ? `FOC ${block.step_index}/${block.total_steps}` : t(`orb.state.${orbState}`, fwState.toUpperCase())}
                   </span>
-                  <span className="orb-oled-title">
-                    {block ? (block.task_title || block.block_title) : (oled.profile || 'OK:START')}
+                  <span className="orb-oled-title" dir="auto">
+                    {block ? (block.task_title || block.block_title) : (oled.profile || t('orb.oledReady'))}
                   </span>
                   <span className="orb-oled-timer">
                     {fwState === 'step_complete'
-                      ? '✓ DONE'
+                      ? `✓ ${t('orb.oledDone')}`
                       : fwState === 'session_complete'
-                        ? 'END'
+                        ? t('orb.oledEnd')
                         : (fwState === 'idle' && (displaySeconds === null || displaySeconds === undefined))
-                          ? 'READY'
+                          ? t('orb.oledReady')
                           : formatTimer(displaySeconds)}
                   </span>
                   <div className="orb-oled-bar">
@@ -432,32 +421,32 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
                 className={`orb-screen${device && !device.presence_active ? ' orb-screen--dim' : ''}`}
                 onClick={handleScreenTapGesture}
                 disabled={busy}
-                title="Single tap: Start / Complete · Double tap: I'm Stuck"
+                title={t('orb.touchHint')}
               >
                 <span className={`orb-mode-tag orb-mode-tag--${orbState}`}>
-                  {STATE_LABELS[orbState] || orbState}
+                  {t(`orb.state.${orbState}`, orbState)}
                 </span>
                 <span className="orb-timer-readout">
                   {formatTimer(displaySeconds)}
                 </span>
-                <span className="orb-step-title">
+                <span className="orb-step-title" dir="auto">
                   {block
-                    ? `Step ${block.step_index}/${block.total_steps}: ${block.block_title || block.task_title}`
-                    : 'Queue empty — hold to brain-dump'}
+                    ? t('orb.stepOfTotal', { index: block.step_index, total: block.total_steps, title: block.block_title || block.task_title })
+                    : t('orb.queueEmptyHold')}
                 </span>
                 <span className="orb-metric-sub">
-                  {snapshot?.mode === 'focused' ? '⚡ Focused' : '🌿 Chill'} · PINCH {block ? block.pinch_score : '—'}
+                  {snapshot?.mode === 'focused' ? `⚡ ${t('orb.modeFocused')}` : `🌿 ${t('orb.modeChill')}`} · PINCH {block ? block.pinch_score : '—'}
                 </span>
               </button>
             </div>
           )}
 
           <div className="orb-touch-hint">
-            Tap Orb: Start/Done · Double-Tap: I&apos;m Stuck (Split 3x) · Hold Mic: Voice Brain-Dump
+            {t('orb.touchHint')}
           </div>
 
           {snapshot?.last_spoken_tip && (
-            <div className="d-integration-message" style={{ width: '100%', fontSize: 12 }}>
+            <div className="d-integration-message" style={{ width: '100%', fontSize: 12 }} dir="auto">
               💬 {snapshot.last_spoken_tip}
             </div>
           )}
@@ -469,10 +458,10 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
               onMouseUp={stopVoiceHold}
               onMouseLeave={() => { if (holdingVoice) stopVoiceHold(); }}
             >
-              {holdingVoice ? '🎙 Release to Send' : '🎙 Hold Voice (PCM16)'}
+              {holdingVoice ? `🎙 ${t('orb.releaseToSend')}` : `🎙 ${t('orb.holdVoice')}`}
             </button>
             <button className="d-btn d-btn--secondary" onClick={handleImStuck} disabled={busy || !block}>
-              🧩 Double-Tap Stuck
+              🧩 {t('orb.doubleTapStuck')}
             </button>
             <button className="d-btn d-btn--secondary" onClick={async () => {
               const res = await api.extendOrbTime({ extra_minutes: 5 });
@@ -480,7 +469,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
               setDisplaySeconds(res.snapshot?.session?.remaining_seconds ?? null);
               playTtsPayload(res.tts);
             }}>
-              ⏳ Long Press +5m
+              ⏳ {t('orb.longPressPlus5')}
             </button>
             <button className="d-btn d-btn--secondary" onClick={async () => {
               const res = await api.triggerOrbOvertime();
@@ -488,22 +477,27 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
               setDisplaySeconds(res.snapshot?.session?.remaining_seconds ?? null);
               playTtsPayload(res.tts);
             }}>
-              🔔 Sim Overtime
+              🔔 {t('orb.simOvertime')}
             </button>
           </div>
 
           <div className="orb-phys-row">
-            {['done', 'next', 'focus', 'mode'].map(btn => (
+            {[
+              { id: 'done', label: t('orb.btnDone') },
+              { id: 'next', label: t('orb.btnNext') },
+              { id: 'focus', label: t('orb.btnFocus') },
+              { id: 'mode', label: led.alerts_muted ? t('orb.btnUnmute') : t('orb.btnSilence') },
+            ].map(btn => (
               <button
-                key={btn}
+                key={btn.id}
                 className="d-btn d-btn--secondary"
-                style={{ fontSize: 11, padding: '6px 4px', textTransform: 'uppercase' }}
+                style={{ fontSize: 11, padding: '6px 4px' }}
                 onClick={async () => {
-                  const res = await api.sendOrbButton(btn);
+                  const res = await api.sendOrbButton(btn.id);
                   applyOrbActionResponse(res);
                 }}
               >
-                {btn === 'mode' ? (led.alerts_muted ? 'Unmute' : 'Silence') : btn}
+                {btn.label}
               </button>
             ))}
           </div>
@@ -516,65 +510,68 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
                 orbState === 'paused' ? await api.resumeOrbSession() : await api.pauseOrbSession()
               )}
             >
-              {orbState === 'paused' ? '▶ Resume' : '⏸ Pause'}
+              {orbState === 'paused' ? `▶ ${t('common.resume')}` : `⏸ ${t('common.pause')}`}
             </button>
             <button
               className="d-btn d-btn--secondary"
               style={{ flex: 1, fontSize: 11, padding: '6px 4px' }}
               onClick={async () => applyOrbActionResponse(await api.endOrbSession())}
             >
-              ⏹ End Session
+              ⏹ {t('orb.endSession')}
             </button>
           </div>
 
           <div style={{ width: '100%' }}>
-            <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 4 }}>7 Hardware Buttons (GPIO):</div>
+            <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 4 }}>{t('orb.hwButtonsLabel')}</div>
             <div className="orb-7btn-pad">
-              {HARDWARE_7_BUTTONS.map(b => (
+              {HARDWARE_7_BUTTON_KEYS.map(b => (
                 <button
                   key={b.id}
-                  title={b.title}
+                  title={t(b.titleKey)}
                   className="d-btn d-btn--secondary"
                   style={{ fontSize: 10, padding: '5px 4px' }}
                   onClick={async () => {
                     try {
                       applyOrbActionResponse(await api.sendOrbButton(b.id));
                     } catch (err) {
-                      pushToast?.(err?.response?.data?.detail || `Button ${b.id} unavailable`, 'error');
+                      pushToast?.(err?.response?.data?.detail || `Button ${b.id}`, 'error');
                     }
                   }}
                 >
-                  {b.label}
+                  {t(b.labelKey)}
                 </button>
               ))}
             </div>
           </div>
 
           <div style={{ width: '100%' }}>
-            <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 4 }}>8 Voice Commands (Mic / Test):</div>
+            <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 4 }}>{t('orb.voiceCommandsLabel')}</div>
             <div className="orb-voice-cmd-grid">
-              {VOICE_COMMANDS_LIST.map(cmd => (
-                <button
-                  key={cmd.id}
-                  className="d-pill"
-                  style={{ fontSize: 10, padding: '3px 8px' }}
-                  onClick={async () => {
-                    try {
-                      applyOrbActionResponse(await api.sendOrbVoiceCommand({ command: cmd.id }));
-                      pushToast?.(`Voice cmd: ${cmd.label}`, 'success', 2000);
-                    } catch (err) {
-                      pushToast?.(err?.response?.data?.detail || `Command ${cmd.label} failed`, 'error');
-                    }
-                  }}
-                >
-                  {cmd.label}
-                </button>
-              ))}
+              {VOICE_COMMAND_IDS.map(cmdId => {
+                const label = t(`orb.cmd.${cmdId}`);
+                return (
+                  <button
+                    key={cmdId}
+                    className="d-pill"
+                    style={{ fontSize: 10, padding: '3px 8px' }}
+                    onClick={async () => {
+                      try {
+                        applyOrbActionResponse(await api.sendOrbVoiceCommand({ command: cmdId }));
+                        pushToast?.(label, 'success', 2000);
+                      } catch (err) {
+                        pushToast?.(err?.response?.data?.detail || label, 'error');
+                      }
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 8, width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 12, color: 'var(--text2)' }}>PIR Presence Sensor</span>
+          <div style={{ display: 'flex', gap: 8, width: '100%', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12, color: 'var(--text2)' }}>{t('orb.pirSensor')}</span>
             <button
               className="d-pill active"
               onClick={async () => {
@@ -582,7 +579,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
                 setSnapshot(res.snapshot);
               }}
             >
-              {device?.presence_active ?? true ? '👁 Awake (Present)' : '🌙 Dimmed (Away)'}
+              {device?.presence_active ?? true ? `👁 ${t('orb.pirAwake')}` : `🌙 ${t('orb.pirDimmed')}`}
             </button>
           </div>
         </div>
@@ -592,52 +589,52 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
           {/* Phase 2: Leave-Home RFID Checklist + Wireless Door Node */}
           <div className="d-card" style={{ gap: 12 }}>
             <div className="d-card-header" style={{ justifyContent: 'space-between' }}>
-              <span>🚪 Leave-Home RFID Checklist &amp; Door Node (Phase 2)</span>
-              <span className="d-badge">{checklist.scanned_count}/{checklist.armed_count} Ready</span>
+              <span>🚪 {t('orb.checklistTitle')}</span>
+              <span className="d-badge">{t('orb.checklistReady', { scanned: checklist.scanned_count, armed: checklist.armed_count })}</span>
             </div>
 
             <form onSubmit={handleAddChecklist} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <input
                 className="d-input"
                 style={{ flex: '1 1 150px' }}
-                placeholder="Essential item (e.g. Keys, Wallet)"
+                placeholder={t('orb.checklistItemPlaceholder')}
                 value={itemName}
                 onChange={e => setItemName(e.target.value)}
               />
               <input
                 className="d-input"
                 style={{ flex: '1 1 130px' }}
-                placeholder="RFID UID (e.g. 04:A1:B2:C3)"
+                placeholder={t('orb.checklistUidPlaceholder')}
                 value={itemUid}
                 onChange={e => setItemUid(e.target.value)}
               />
-              <button className="d-btn d-btn--primary" type="submit" disabled={!itemName.trim()}>Add Item</button>
+              <button className="d-btn d-btn--primary" type="submit" disabled={!itemName.trim()}>{t('orb.addItem')}</button>
             </form>
 
             {unknownScannedUid && (
               <div className="orb-token-box">
-                Detected unregistered RFID tag <strong>{unknownScannedUid}</strong> — add or edit an item above with this UID to bind it.
+                {t('orb.unknownRfid', { uid: unknownScannedUid })}
               </div>
             )}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {checklist.items.length === 0 ? (
-                <div className="d-task-empty" style={{ padding: 12 }}>No essentials registered yet. Add Keys, Wallet, or ID above.</div>
+                <div className="d-task-empty" style={{ padding: 12 }}>{t('orb.checklistEmpty')}</div>
               ) : (
                 checklist.items.map(item => (
                   <div key={item.id} className={`orb-checklist-row${item.is_scanned ? ' scanned' : ''}`}>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>
+                      <div style={{ fontWeight: 600, fontSize: 13 }} dir="auto">
                         {item.is_scanned ? '✅' : (item.is_armed ? '⏳' : '▫️')} {item.name}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text3)' }}>
-                        UID: {item.rfid_uid || 'Unassigned'} · {item.is_armed ? 'Armed' : 'Disarmed'}
+                        UID: {item.rfid_uid || t('orb.unassigned')} · {item.is_armed ? t('orb.armed') : t('orb.disarmed')}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       {item.rfid_uid && (
                         <button className="d-btn d-btn--secondary" style={{ fontSize: 11, padding: '5px 8px' }} onClick={() => handleScanUid(item.rfid_uid)}>
-                          Scan RFID
+                          {t('orb.scanRfid')}
                         </button>
                       )}
                       <button
@@ -648,7 +645,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
                           setSnapshot(prev => (prev ? { ...prev, checklist: res.checklist } : prev));
                         }}
                       >
-                        {item.is_scanned ? 'Unmark' : 'Mark'}
+                        {item.is_scanned ? t('orb.unmark') : t('orb.mark')}
                       </button>
                       <button
                         className="d-btn d-btn--secondary"
@@ -670,26 +667,26 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
               <input
                 className="d-input"
                 style={{ flex: '1 1 150px' }}
-                placeholder="Simulate raw RFID UID scan…"
+                placeholder={t('orb.simRfidPlaceholder')}
                 value={manualScanUid}
                 onChange={e => setManualScanUid(e.target.value)}
               />
               <button className="d-btn d-btn--secondary" onClick={() => handleScanUid(manualScanUid)} disabled={!manualScanUid.trim()}>
-                Test Scan
+                {t('orb.testScan')}
               </button>
               <button className="d-btn d-btn--secondary" onClick={async () => {
                 const res = await api.resetChecklist();
                 setSnapshot(prev => (prev ? { ...prev, checklist: res.checklist } : prev));
               }}>
-                Reset Scans
+                {t('orb.resetScans')}
               </button>
               <button className="d-btn d-btn--primary" onClick={handleDoorTest}>
-                🚪 Simulate Door Open
+                🚪 {t('orb.simulateDoorOpen')}
               </button>
             </div>
 
             {lastDoorResult && (
-              <div className="d-integration-message" style={{
+              <div className="d-integration-message" dir="auto" style={{
                 borderColor: lastDoorResult.alert_triggered ? 'rgba(245,158,11,0.5)' : 'rgba(81,207,102,0.4)',
                 color: lastDoorResult.alert_triggered ? '#fbbf24' : '#51cf66',
               }}>
@@ -700,10 +697,10 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
 
           {/* Safety Settings & Hardware Pairing */}
           <div className="d-card" style={{ gap: 12 }}>
-            <div className="d-card-header"><span>🛡 Non-Strobe Safety &amp; Quiet Hours</span></div>
+            <div className="d-card-header"><span>🛡 {t('orb.safetyTitle')}</span></div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
-                <span>Max LED Brightness ({device?.brightness_limit ?? 80}%)</span>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, gap: 8, flexWrap: 'wrap' }}>
+                <span>{t('orb.maxBrightness', { pct: device?.brightness_limit ?? 80 })}</span>
                 <input
                   type="range"
                   min="10"
@@ -713,7 +710,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
                 />
               </label>
               <label className="d-toggle-row">
-                <span>Quiet Hours ({device?.quiet_start || '22:00'} – {device?.quiet_end || '07:00'})</span>
+                <span>{t('orb.quietHours', { start: device?.quiet_start || '22:00', end: device?.quiet_end || '07:00' })}</span>
                 <input
                   type="checkbox"
                   checked={!!device?.quiet_hours_enabled}
@@ -721,7 +718,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
                 />
               </label>
               <label className="d-toggle-row">
-                <span>Silence All Orb Audio Alerts</span>
+                <span>{t('orb.silenceAllAlerts')}</span>
                 <input
                   type="checkbox"
                   checked={!!device?.alerts_muted}
@@ -730,31 +727,31 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
               </label>
             </div>
 
-            <div className="d-card-header" style={{ marginTop: 8 }}><span>🔌 Pair Hardware Node (ESP32-S3 / Door Node)</span></div>
+            <div className="d-card-header" style={{ marginTop: 8 }}><span>🔌 {t('orb.pairTitle')}</span></div>
             <form onSubmit={handlePairDevice} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <input
                 className="d-input"
                 style={{ flex: '1 1 160px' }}
                 value={pairName}
                 onChange={e => setPairName(e.target.value)}
-                placeholder="Device name"
+                placeholder={t('orb.deviceNamePlaceholder')}
               />
               <select className="d-input" style={{ width: 'auto' }} value={pairType} onChange={e => setPairType(e.target.value)}>
-                <option value="focus_orb">Focus Orb</option>
-                <option value="door_node">Door Node</option>
+                <option value="focus_orb">{t('orb.typeFocusOrb')}</option>
+                <option value="door_node">{t('orb.typeDoorNode')}</option>
               </select>
-              <button className="d-btn d-btn--primary" type="submit">Generate Token</button>
+              <button className="d-btn d-btn--primary" type="submit">{t('orb.generateToken')}</button>
             </form>
 
             {pairedSecret && (
               <div className="orb-token-box">
-                <div><strong>Device Token (copy once):</strong> <code>{pairedSecret.device_token}</code></div>
-                <div style={{ marginTop: 4 }}><strong>WebSocket URL:</strong> <code>{`${getWsBaseUrl()}/ws/orb?token=${pairedSecret.device_token}`}</code></div>
+                <div><strong>{t('orb.deviceTokenOnce')}</strong> <code>{pairedSecret.device_token}</code></div>
+                <div style={{ marginTop: 4 }}><strong>{t('orb.wsUrlLabel')}</strong> <code>{`${getWsBaseUrl()}/ws/orb?token=${pairedSecret.device_token}`}</code></div>
               </div>
             )}
 
             <div style={{ fontSize: 12, color: 'var(--text3)' }}>
-              Paired devices: {devices.map(d => `${d.name} (${d.device_type}, ${d.token_hint}${d.is_online ? ', online' : ''})`).join(' · ') || 'None'}
+              {t('orb.pairedDevices')} {devices.map(d => `${d.name} (${d.device_type}, ${d.token_hint}${d.is_online ? ', online' : ''})`).join(' · ') || t('common.none')}
             </div>
           </div>
         </div>

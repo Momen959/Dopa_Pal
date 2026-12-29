@@ -5,22 +5,23 @@ import { useTheme } from '../../contexts/ThemeContext';
 import api from '../../services/api';
 import {
   LOCALE_META,
-  ORB_SPOKEN_LANGUAGES,
-  SURFACE_LABELS,
   matchSpokenLanguage,
   orderLanguagesForPicker,
+  textDirectionForLocale,
 } from '../../i18n/localeCatalog';
 import './OnboardingFlow.css';
 
 /**
- * Flow 7b Part 2 — Voice-First Resumable Onboarding Conversation (FR-ONB-01..18, AC-ACC-07, AC-ACC-08, AC-ACC-10, AC-ACC-11).
+ * Flow 7b Part 2 + Flow 7c Part 3 — Voice-First Resumable Onboarding Conversation
+ * (FR-ONB-01..18, FR-LOC-01..11, AC-ACC-07, AC-ACC-08, AC-ACC-10, AC-ACC-11).
  *
- * Works identically in Server mode (`/onboarding/sessions`) and Local mode (stateless
- * `/local-compute/onboarding/step` + `/local-compute/onboarding/speak`, persisting profile
- * fields ONLY in the encrypted device DB and leaving ZERO profile rows on PostgreSQL).
+ * - Zero language special-casing: every UI label routes through `useLanguage().t()`.
+ * - Works identically in Server mode (`/onboarding/sessions`) and Local mode (stateless
+ *   `/local-compute/onboarding/step` + `/local-compute/onboarding/speak`, persisting profile
+ *   fields ONLY in the encrypted device DB and leaving ZERO profile rows on PostgreSQL).
  */
 export default function OnboardingFlow({ account, onComplete }) {
-  const { lang, spokenLang, changeLanguage } = useLanguage();
+  const { t, lang, spokenLang, changeLanguage } = useLanguage();
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
 
   const isLocal = account?.storage_mode === 'device';
@@ -98,7 +99,7 @@ export default function OnboardingFlow({ account, onComplete }) {
           speakQuestion(res.current_question.prompt, res.voice?.language || detectedLocale);
         }
       } catch (err) {
-        if (active) setStatusMsg('Could not open onboarding session. You can retry below.');
+        if (active) setStatusMsg(err?.response?.data?.detail || t('onboarding.opening'));
       } finally {
         if (active) setLoading(false);
       }
@@ -211,7 +212,7 @@ export default function OnboardingFlow({ account, onComplete }) {
         speakQuestion(res.current_question.prompt, res.voice?.language || res.language);
       }
     } catch (err) {
-      setStatusMsg(err?.response?.data?.detail || 'Could not save that step. Please try again.');
+      setStatusMsg(err?.response?.data?.detail || t('common.working'));
     } finally {
       setBusy(false);
     }
@@ -220,7 +221,7 @@ export default function OnboardingFlow({ account, onComplete }) {
   const handleVoiceCapture = () => {
     const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
     if (!SpeechRec) {
-      setStatusMsg('Microphone speech recognition is unavailable here — tap a choice or type below.');
+      setStatusMsg(t('onboarding.typePlaceholder'));
       return;
     }
     const q = sessionState?.current_question;
@@ -246,17 +247,17 @@ export default function OnboardingFlow({ account, onComplete }) {
 
   if (loading || !sessionState) {
     return (
-      <div className="dp-onb-shell">
+      <div className="dp-onb-shell" dir={textDirectionForLocale(detectedLocale)}>
         <div className="dp-onb-card" style={{ textAlign: 'center' }}>
           <DopaPalOrb state="thinking" material={orbMaterial} paletteId={orbPalette} size={86} reducedMotion={reducedMotion} />
-          <p className="dp-onb-sub" style={{ marginTop: 12 }}>Opening your conversation…</p>
+          <p className="dp-onb-sub" style={{ marginTop: 12 }}>{t('onboarding.opening')}</p>
         </div>
       </div>
     );
   }
 
   const q = sessionState.current_question;
-  const activeDir = sessionState.direction || 'ltr';
+  const activeDir = sessionState.direction || textDirectionForLocale(sessionState.language || lang);
 
   return (
     <div className="dp-onb-shell" dir={activeDir}>
@@ -273,13 +274,13 @@ export default function OnboardingFlow({ account, onComplete }) {
             <span>
               {Math.min((sessionState.cursor || 0) + 1, sessionState.total_questions || 6)} / {sessionState.total_questions || 6}
             </span>
-            {isLocal && <span className="dp-onb-pill">Local Encrypted Device</span>}
+            {isLocal && <span className="dp-onb-pill">{t('onboarding.localBadge')}</span>}
             <button
               type="button"
               className="dp-onb-mini-btn"
               onClick={() => setVoiceActive(v => !v)}
             >
-              {voiceActive ? 'Voice: On' : 'Voice: Off'}
+              {voiceActive ? t('onboarding.voiceOn') : t('onboarding.voiceOff')}
             </button>
           </div>
         </div>
@@ -287,8 +288,10 @@ export default function OnboardingFlow({ account, onComplete }) {
         {q && (
           <>
             <h1 className="dp-onb-question">{q.prompt}</h1>
-            {q.is_language_picker && q.language !== 'ar' && (
-              <p className="dp-onb-sub" dir="rtl" style={{ marginTop: -6 }}>تحب أكلمك بأي لغة؟</p>
+            {q.is_language_picker && q.language !== 'en' && (
+              <p className="dp-onb-sub" dir="ltr" style={{ marginTop: -6 }}>
+                {LOCALE_META.en.questionPrompt}
+              </p>
             )}
 
             {/* Repeat aloud + Speak controls (FR-ONB-13, FR-ONB-15, FR-ONB-18) */}
@@ -299,7 +302,7 @@ export default function OnboardingFlow({ account, onComplete }) {
                 disabled={busy}
                 onClick={() => sendStep({ action: 'repeat' })}
               >
-                {sessionState.language === 'ar' ? 'عيد السؤال تاني' : 'Repeat question'}
+                {t('onboarding.repeatQuestion')}
               </button>
               <button
                 type="button"
@@ -307,15 +310,13 @@ export default function OnboardingFlow({ account, onComplete }) {
                 disabled={busy || listening}
                 onClick={handleVoiceCapture}
               >
-                {listening
-                  ? (sessionState.language === 'ar' ? 'بسمعك…' : 'Listening…')
-                  : (sessionState.language === 'ar' ? 'جاوب بصوتك' : 'Answer by voice')}
+                {listening ? t('onboarding.listening') : t('onboarding.answerByVoice')}
               </button>
             </div>
 
             {statusMsg && <div className="dp-onb-feedback">{statusMsg}</div>}
 
-            {/* Question 1: 11-language 2-column grid, no search field, honest coverage (FR-ONB-16..18, FR-LOC-11) */}
+            {/* Question 1: 11-language 2-column grid, no search field, coverage & review reported separately (FR-ONB-16..18, FR-LOC-11) */}
             {q.is_language_picker ? (
               <>
                 <div className="dp-onb-lang-grid">
@@ -330,16 +331,23 @@ export default function OnboardingFlow({ account, onComplete }) {
                     >
                       <span className="dp-onb-lang-native">{option.native}</span>
                       <span className="dp-onb-lang-en" dir="ltr">{option.label}</span>
-                      <span className="dp-onb-lang-cov" dir="ltr">
+                      <span className="dp-onb-lang-cov">
                         {option.isComplete
-                          ? 'All surfaces covered'
-                          : `English on: ${option.uncoveredSurfaces.map(s => SURFACE_LABELS[s]?.en || s).join(', ')}`}
+                          ? t('locale.completeBadge')
+                          : option.allSurfacesCovered
+                            ? t('locale.coveredAwaitingBadge', {
+                              covered: option.coveredCount,
+                              total: option.totalSurfaces,
+                            })
+                            : t('locale.fallbackNotice', {
+                              surfaces: option.uncoveredSurfaces.map(s => t(`surface.${s}`)).join(', '),
+                            })}
                       </span>
                     </button>
                   ))}
                 </div>
-                <p className="dp-onb-footnote" dir="ltr">
-                  Orb speech supports: <strong>{ORB_SPOKEN_LANGUAGES.map(c => c.toUpperCase()).join(', ')}</strong> (Arabic &amp; English). Only complete languages are unmarked.
+                <p className="dp-onb-footnote">
+                  {t('locale.ttsUnifiedNote')}
                 </p>
               </>
             ) : (
@@ -373,11 +381,11 @@ export default function OnboardingFlow({ account, onComplete }) {
                 className="dp-onb-input"
                 value={typedAnswer}
                 onChange={(e) => setTypedAnswer(e.target.value)}
-                placeholder={sessionState.language === 'ar' ? 'أو اكتب إجابتك بكلامك…' : 'Or type your answer in your own words…'}
+                placeholder={t('onboarding.typePlaceholder')}
                 disabled={busy}
               />
               <button type="submit" className="dp-onb-btn" disabled={busy || !typedAnswer.trim()}>
-                {sessionState.language === 'ar' ? 'إرسال' : 'Send'}
+                {t('common.send')}
               </button>
             </form>
 
@@ -389,7 +397,7 @@ export default function OnboardingFlow({ account, onComplete }) {
                 disabled={busy}
                 onClick={() => sendStep({ action: 'skip', inputChannel: 'tap' })}
               >
-                {sessionState.language === 'ar' ? 'تخطي السؤال (من غير افتراض)' : 'Skip question (leave unanswered)'}
+                {t('onboarding.skipQuestion')}
               </button>
 
               {sessionState.can_offer_first_task && (
@@ -399,7 +407,7 @@ export default function OnboardingFlow({ account, onComplete }) {
                   disabled={busy}
                   onClick={() => sendStep({ action: 'finish' })}
                 >
-                  {sessionState.language === 'ar' ? 'ابدأ وأضف أول مهمة دلوقتي' : 'Start and add my first task now'}
+                  {t('onboarding.startFirstTask')}
                 </button>
               )}
             </div>

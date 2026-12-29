@@ -77,6 +77,9 @@
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -202,6 +205,9 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .dp-set-btn:hover:not(:disabled) {
@@ -254,6 +260,9 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .dp-set-choice:hover {

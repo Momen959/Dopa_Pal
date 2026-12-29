@@ -46,3 +46,5 @@ dist-electron/
 
 secret
 .backend-deps.sha256
+.tts_cache/
+server/.tts_cache/

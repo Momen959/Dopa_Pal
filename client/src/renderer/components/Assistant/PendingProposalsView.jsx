@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import api from '../../services/api';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useLanguage } from '../../contexts/LanguageContext';
 import ProposalCard from './ProposalCard';
 import './Proposals.css';
 
@@ -14,6 +15,7 @@ import './Proposals.css';
  */
 export default function PendingProposalsView({ onTasksChanged, embedded = false }) {
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
+  const { t, tp, dir } = useLanguage();
   const [proposals, setProposals] = useState([]);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -49,19 +51,19 @@ export default function PendingProposalsView({ onTasksChanged, embedded = false 
   };
 
   return (
-    <div className="dp-prop-root" style={embedded ? { padding: '20px 26px 34px' } : undefined}>
+    <div className="dp-prop-root" dir={dir} style={embedded ? { padding: '20px 26px 34px' } : undefined}>
       <header className="dp-prop-header">
         <div>
-          <span className="dp-prop-kicker">Assistant · Proposal inbox</span>
+          <span className="dp-prop-kicker">{t('assistant.inboxKicker')}</span>
           <h1 className="dp-prop-title">
             {loading
-              ? 'Checking waiting proposals…'
+              ? t('assistant.checkingProposals')
               : proposals.length > 0
-                ? `${proposals.length} ${proposals.length === 1 ? 'proposal' : 'proposals'} waiting for your answer`
-                : 'No pending proposals right now'}
+                ? t('assistant.waitingCount', { proposalsPhrase: tp('plural.proposals', proposals.length) })
+                : t('assistant.noPending')}
           </h1>
           <p className="dp-prop-sub">
-            Every structural change waits here as one atomic change set until you accept, edit, or cancel it.
+            {t('assistant.inboxSub')}
           </p>
         </div>
 
@@ -71,7 +73,7 @@ export default function PendingProposalsView({ onTasksChanged, embedded = false 
             className="dp-prop-btn-paper"
             onClick={loadInbox}
           >
-            Refresh
+            {t('common.refresh')}
           </button>
           <DopaPalOrb
             state="idle"
@@ -85,9 +87,9 @@ export default function PendingProposalsView({ onTasksChanged, embedded = false 
 
       {!loading && proposals.length === 0 ? (
         <div className="dp-prop-empty">
-          <p className="dp-prop-empty-serif">Nothing waiting for confirmation.</p>
+          <p className="dp-prop-empty-serif">{t('assistant.emptyInboxTitle')}</p>
           <p className="dp-prop-sub">
-            Ask the assistant to split a heavy task, merge duplicates, or move work — its proposals will appear here and in your conversation.
+            {t('assistant.emptyInboxSub')}
           </p>
         </div>
       ) : (
@@ -105,13 +107,15 @@ export default function PendingProposalsView({ onTasksChanged, embedded = false 
       )}
 
       {history.length > 0 && (
-        <section className="dp-prop-history-section" aria-label="Expired and resolved proposals">
+        <section className="dp-prop-history-section" aria-label={t('assistant.tabPending')}>
           <button
             type="button"
             className="dp-prop-history-toggle"
             onClick={() => setShowHistory(v => !v)}
           >
-            {showHistory ? 'Hide' : 'Show'} earlier proposals ({history.length} expired or resolved)
+            {showHistory
+              ? t('assistant.hideEarlier', { count: history.length })
+              : t('assistant.showEarlier', { count: history.length })}
           </button>
           {showHistory && (
             <div className="dp-prop-stack" style={{ marginTop: 12 }}>

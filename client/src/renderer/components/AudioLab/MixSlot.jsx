@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 /**
  * MixSlot Component
@@ -27,6 +28,7 @@ export function MixSlot({
   totalSlots = 1,
 }) {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const slotRef = useRef(null);
   const popoverRef = useRef(null);
@@ -60,11 +62,11 @@ export function MixSlot({
         e.stopPropagation();
         if (onRemoveSlot) onRemoveSlot();
       }}
-      title="Remove this slot"
+      title={t('audioLab.removeSlotTitle')}
       style={{
         position: 'absolute',
         top: '6px',
-        right: '6px',
+        insetInlineEnd: '6px',
         zIndex: 10,
         width: '20px',
         height: '20px',
@@ -167,10 +169,10 @@ export function MixSlot({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text3)' }}>
           <IconPlus />
-          <span style={{ fontSize: '14px', fontWeight: 500 }}>Add Sound</span>
+          <span style={{ fontSize: '14px', fontWeight: 500 }}>{t('audioLab.addSound')}</span>
         </div>
         <div style={{ fontSize: '11px', color: 'var(--text4)', textAlign: 'center' }}>
-          Slot {getSlotLabel(index)}
+          {t('audioLab.slotLabel', { label: getSlotLabel(index) })}
         </div>
 
         {/* Popover: Mini-grid of owned sounds */}
@@ -181,7 +183,7 @@ export function MixSlot({
             style={{
               position: 'absolute',
               top: '100%',
-              left: '0',
+              insetInlineStart: '0',
               marginTop: '8px',
               background: 'var(--surface)',
               border: `1px solid ${overlayColor(0.12)}`,
@@ -195,7 +197,7 @@ export function MixSlot({
             }}
           >
             <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'var(--text3)', marginBottom: '10px' }}>
-              Select a sound
+              {t('audioLab.selectSound')}
             </div>
             <div
               style={{
@@ -253,7 +255,7 @@ export function MixSlot({
 
             {ownedSounds.length === 0 && (
               <div style={{ color: 'var(--text3)', fontSize: '12px', textAlign: 'center', padding: '16px' }}>
-                No sounds available
+                {t('audioLab.noSoundsAvailable')}
               </div>
             )}
           </div>
@@ -309,11 +311,11 @@ export function MixSlot({
           <IconMusic />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0, flex: 1 }}>
-          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere', whiteSpace: 'normal', lineHeight: 1.25 }}>
             {soundName}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text3)' }}>
-            Slot {getSlotLabel(index)}
+            {t('audioLab.slotLabel', { label: getSlotLabel(index) })}
           </div>
         </div>
       </div>
@@ -326,7 +328,7 @@ export function MixSlot({
           style={{
             position: 'absolute',
             top: '100%',
-            left: '0',
+            insetInlineStart: '0',
             marginTop: '8px',
             background: 'var(--surface)',
             border: `1px solid ${overlayColor(0.12)}`,
@@ -340,7 +342,7 @@ export function MixSlot({
           }}
         >
           <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'var(--text3)', marginBottom: '10px' }}>
-            Select a new sound
+            {t('audioLab.selectNewSound')}
           </div>
           <div
             style={{
@@ -400,7 +402,7 @@ export function MixSlot({
                 </div>
                 {selectedSoundId === sound.id && (
                   <div style={{ fontSize: '9px', color: 'var(--accent)', fontWeight: 700 }}>
-                    Current
+                    {t('audioLab.currentChip')}
                   </div>
                 )}
               </button>

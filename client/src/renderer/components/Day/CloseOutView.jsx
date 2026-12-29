@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useLanguage } from '../../contexts/LanguageContext';
 import './Day.css';
 
 const EXTRA_ENERGY_OPTIONS = [15, 25, 40];
@@ -16,6 +17,7 @@ const EXTRA_ENERGY_OPTIONS = [15, 25, 40];
  */
 export default function CloseOutView({ onContinueDay, onClosed, onBack }) {
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
+  const { t, tp, dir } = useLanguage();
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [askingMore, setAskingMore] = useState(false);
@@ -56,7 +58,7 @@ export default function CloseOutView({ onContinueDay, onClosed, onBack }) {
 
   if (closedResult) {
     return (
-      <div className="dp-ritual-root">
+      <div className="dp-ritual-root" dir={dir}>
         <DopaPalOrb
           state="done"
           material={orbMaterial}
@@ -66,17 +68,20 @@ export default function CloseOutView({ onContinueDay, onClosed, onBack }) {
         />
         <h1 className="dp-ritual-question">{closedResult.message}</h1>
         <p className="dp-ritual-sub">
-          Spent {closedResult.day_record?.balance_spent} of {closedResult.day_record?.balance_set} energy.
+          {t('day.closedSummarySpent', {
+            spent: closedResult.day_record?.balance_spent ?? 0,
+            set: closedResult.day_record?.balance_set ?? 0,
+          })}
           {closedResult.moved?.length > 0
-            ? ` ${closedResult.moved.length} item(s) moved quietly to tomorrow with their steps and history kept.`
-            : ' Nothing needed to move.'}
+            ? t('day.closedSummaryMoved', { itemsPhrase: tp('plural.items', closedResult.moved.length) })
+            : t('day.closedSummaryNone')}
         </p>
         <button
           type="button"
           className="dp-btn-plum"
           onClick={() => (onClosed ? onClosed(closedResult) : onBack && onBack())}
         >
-          Back to Today
+          {t('day.backToToday')}
         </button>
       </div>
     );
@@ -86,7 +91,7 @@ export default function CloseOutView({ onContinueDay, onClosed, onBack }) {
   const remaining = data?.remaining || [];
 
   return (
-    <div className="dp-ritual-root">
+    <div className="dp-ritual-root" dir={dir}>
       <DopaPalOrb
         state="done"
         material={orbMaterial}
@@ -96,48 +101,51 @@ export default function CloseOutView({ onContinueDay, onClosed, onBack }) {
       />
 
       <h1 className="dp-ritual-question">
-        {data?.verdict || 'The day is done. You did enough today.'}
+        {data?.verdict || t('day.closeoutVerdictDefault')}
       </h1>
       <p className="dp-ritual-sub">
-        Balance spent: {data?.day_record?.balance_spent ?? 0} of {data?.day_record?.balance_set ?? 70} energy.
+        {t('day.balanceSpentLine', {
+          spent: data?.day_record?.balance_spent ?? 0,
+          set: data?.day_record?.balance_set ?? 70,
+        })}
       </p>
 
       {/* FR-DAY-22 / AC-DAY-07: Completed is ALWAYS rendered FIRST before Remaining */}
       <div className="dp-closeout-sections">
-        <section className="dp-closeout-card dp-closeout-card--done" aria-label="Completed today">
+        <section className="dp-closeout-card dp-closeout-card--done" aria-label={t('day.doneTodayCount', { count: completed.length })}>
           <div className="dp-closeout-sec-title">
-            Done today ({completed.length})
+            {t('day.doneTodayCount', { count: completed.length })}
           </div>
           {completed.length === 0 ? (
             <p className="dp-ritual-sub" style={{ textAlign: 'inherit' }}>
-              You showed up today — and resting counts too.
+              {t('day.showedUpMsg')}
             </p>
           ) : (
             <ul className="dp-closeout-list">
               {completed.map((item, idx) => (
                 <li key={`${item.task_id}-${item.sub_block_id || idx}`}>
                   <span dir="auto">{item.title}</span>
-                  <span>{item.actual_cost ? `${item.actual_cost} energy` : 'Done'}</span>
+                  <span>{item.actual_cost ? `${item.actual_cost} ${t('common.energy')}` : t('common.done')}</span>
                 </li>
               ))}
             </ul>
           )}
         </section>
 
-        <section className="dp-closeout-card dp-closeout-card--left" aria-label="Moving to tomorrow">
+        <section className="dp-closeout-card dp-closeout-card--left" aria-label={t('day.readyToMoveTomorrow', { count: remaining.length })}>
           <div className="dp-closeout-sec-title">
-            Ready to move to tomorrow ({remaining.length})
+            {t('day.readyToMoveTomorrow', { count: remaining.length })}
           </div>
           {remaining.length === 0 ? (
             <p className="dp-ritual-sub" style={{ textAlign: 'inherit' }}>
-              Everything on today&apos;s list is clear.
+              {t('day.listClearMsg')}
             </p>
           ) : (
             <ul className="dp-closeout-list">
               {remaining.map(item => (
                 <li key={item.task_id}>
                   <span dir="auto">{item.title}</span>
-                  <span>{item.energy_price} energy</span>
+                  <span>{item.energy_price} {t('common.energy')}</span>
                 </li>
               ))}
             </ul>
@@ -148,7 +156,7 @@ export default function CloseOutView({ onContinueDay, onClosed, onBack }) {
       {askingMore && (
         <div className="dp-more-row">
           <span style={{ fontSize: 13, fontWeight: 600, color: '#2A2521' }}>
-            How much more energy do you have?
+            {t('day.howMuchMoreEnergy')}
           </span>
           {EXTRA_ENERGY_OPTIONS.map(val => (
             <button
@@ -159,7 +167,7 @@ export default function CloseOutView({ onContinueDay, onClosed, onBack }) {
               disabled={busy}
               onClick={() => handleContinue(val)}
             >
-              +{val} energy
+              +{val} {t('common.energy')}
             </button>
           ))}
         </div>
@@ -172,7 +180,7 @@ export default function CloseOutView({ onContinueDay, onClosed, onBack }) {
           disabled={busy}
           onClick={handleAcceptCloseout}
         >
-          {busy ? 'Closing day…' : 'Close the day & move what’s left'}
+          {busy ? t('day.closingDay') : t('day.closeAndMoveLeft')}
         </button>
         <button
           type="button"
@@ -180,7 +188,7 @@ export default function CloseOutView({ onContinueDay, onClosed, onBack }) {
           disabled={busy}
           onClick={() => setAskingMore(prev => !prev)}
         >
-          I&apos;ve got more in me
+          {t('day.gotMoreInMe')}
         </button>
       </div>
 
@@ -190,7 +198,7 @@ export default function CloseOutView({ onContinueDay, onClosed, onBack }) {
           className="dp-quiet-word-btn dp-quiet-word-btn--muted"
           onClick={onBack}
         >
-          Return to Today
+          {t('day.returnToToday')}
         </button>
       )}
 

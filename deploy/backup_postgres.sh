@@ -1,17 +1,7 @@
 #!/usr/bin/env bash
-# DopaPal Deployment Backup Scheduler Script (NFR-ENC-04)
-# Runs an encrypted PostgreSQL backup (AES-256-CBC + PBKDF2) and prunes backups older than 30 days.
-#
-# Required environment variables in production deployment (outside the database):
-#   DATABASE_URL           - PostgreSQL connection URI (e.g. postgresql://user:pass@host:5432/dopapal_db)
-#   BACKUP_ENCRYPTION_KEY  - High-entropy symmetric secret held in deployment secret manager
-#   BACKUP_DIR             - Target directory / mounted encrypted volume (default: /var/backups/dopapal)
-#
-# Example cron entry (daily at 03:15 UTC):
-#   15 3 * * * /opt/dopapal/deploy/backup_postgres.sh >> /var/log/dopapal-backup.log 2>&1
-#
-# Note: On Supabase Pro managed Postgres, Point-in-Time Recovery (PITR) + daily encrypted backups
-# supersede this script; retain 30-day expiry to align with FR-ACC-11 / NFR-ENC-04.
+# DopaPal Scheduled Encrypted PostgreSQL Backup Script (NFR-ENC-04)
+# Writes atomic AES-256-CBC (PBKDF2-HMAC-SHA256, 200k iterations) encrypted dumps + SHA-256 digest
+# and prunes backups strictly older than RETENTION_DAYS (default: 30 days).
 
 set -euo pipefail
 
@@ -22,6 +12,13 @@ BACKUP_DIR="${BACKUP_DIR:-/var/backups/dopapal}"
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT_FILE="${BACKUP_DIR}/dopapal_${TIMESTAMP}.sql.gz.enc"
+TMP_FILE="${OUT_FILE}.tmp.$$"
+TMP_SHA="${OUT_FILE}.sha256.tmp.$$"
+
+cleanup() {
+  rm -f "${TMP_FILE}" "${TMP_SHA}"
+}
+trap cleanup EXIT
 
 mkdir -p "${BACKUP_DIR}"
 chmod 700 "${BACKUP_DIR}"
@@ -29,12 +26,17 @@ chmod 700 "${BACKUP_DIR}"
 echo "[$(date -u +%FT%TZ)] Starting encrypted PostgreSQL backup -> ${OUT_FILE}"
 pg_dump "${DATABASE_URL}" --no-owner --no-privileges \
   | gzip -9 \
-  | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_ENCRYPTION_KEY -out "${OUT_FILE}"
+  | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_ENCRYPTION_KEY -out "${TMP_FILE}"
 
-chmod 600 "${OUT_FILE}"
-sha256sum "${OUT_FILE}" > "${OUT_FILE}.sha256"
+chmod 600 "${TMP_FILE}"
+(cd "${BACKUP_DIR}" && sha256sum "$(basename "${TMP_FILE}")" | sed "s|$(basename "${TMP_FILE}")|$(basename "${OUT_FILE}")|") > "${TMP_SHA}"
+chmod 600 "${TMP_SHA}"
 
-# Enforce 30-day retention ceiling (NFR-ENC-04 / FR-ACC-11)
-find "${BACKUP_DIR}" -type f \( -name "dopapal_*.sql.gz.enc" -o -name "dopapal_*.sql.gz.enc.sha256" \) -mtime +"${RETENTION_DAYS}" -delete
+mv -f "${TMP_FILE}" "${OUT_FILE}"
+mv -f "${TMP_SHA}" "${OUT_FILE}.sha256"
 
-echo "[$(date -u +%FT%TZ)] Backup complete & >${RETENTION_DAYS}d archives pruned."
+# Enforce 30-day retention ceiling (NFR-ENC-04 / FR-ACC-11):
+# -mtime +30 removes files strictly older than 30 full days (e.g. 31-day-old deleted, 29-day-old survives).
+find "${BACKUP_DIR}" -maxdepth 1 -type f \( -name "dopapal_*.sql.gz.enc" -o -name "dopapal_*.sql.gz.enc.sha256" \) -mtime +"${RETENTION_DAYS}" -print -delete
+
+echo "[$(date -u +%FT%TZ)] Backup complete: ${OUT_FILE}"
