@@ -155,7 +155,7 @@ export default function CloseOutView({ onContinueDay, onClosed, onBack }) {
 
       {askingMore && (
         <div className="dp-more-row">
-          <span style={{ fontSize: 13, fontWeight: 600, color: '#2A2521' }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-ink)' }}>
             {t('day.howMuchMoreEnergy')}
           </span>
           {EXTRA_ENERGY_OPTIONS.map(val => (

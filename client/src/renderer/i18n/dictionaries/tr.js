@@ -710,4 +710,26 @@ export default {
   "plural.minutes.other": "{count} dakika",
   "plural.steps.other": "{count} adım",
   "plural.records.other": "{count} kayıt",
+
+  // ── Flow 8 Phase 1: Shell & Reference Today keys ──
+  "nav.tasks": "Görevler",
+  "nav.week": "Hafta",
+  "nav.habits": "Alışkanlıklar",
+  "nav.vault": "Kasa",
+  "nav.personalAccount": "Kişisel",
+  "day.headingQuestion": "Dürüstçe, bugün ne kadar enerjin var?",
+  "day.ofEnergyMorning": "bu sabah ayarlanan {balance} enerjiden",
+  "day.balanceSpare": "{planned} planlandı · {left} kaldı",
+  "day.scratchLabel": "HESAP NOTU",
+  "day.scratchSet": "{balance} ayarlandı",
+  "day.scratchLeftLine": "{balance} − {planned} = {left} kaldı",
+  "day.scratchTopTaskLine": "İlk görevi yaparsan: {left} kalır.",
+  "day.scratchOverTopTaskLine": "İlk görevi yaparsan: {over} aşar.",
+  "day.weightsSummary": "Önce teslim tarihleri, sonra sığanlar.",
+  "day.companionLine": "Günün hazır. {tasksPhrase}, {left} enerji boşta.",
+  "day.companionLineOver": "Günün hazır. {tasksPhrase}, bugünkü bakiyeyi {over} aşıyor.",
+  "day.companionLineEmpty": "Günün açık. Hazır olduğunda bir görev ekle.",
+  "shell.phase3Soon": "Arayüz Sisteminin 3. aşaması için planlandı.",
+  "shell.quickTools": "Asistan ve Orb",
 };
+

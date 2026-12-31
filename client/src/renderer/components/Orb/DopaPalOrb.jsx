@@ -26,10 +26,10 @@ function buildHarmonicBlobPath(cx, cy, r) {
   return `${cmds.join(' ')} Z`;
 }
 
-const PLUM = '#6A4C93';
-const CLAY = '#C4643C';
-const SAGE = '#7C8B6B';
-const BUTTER = '#E7C36A';
+const PLUM = 'var(--color-action)';
+const CLAY = 'var(--color-due)';
+const SAGE = 'var(--color-bubble-working)';
+const BUTTER = 'var(--color-balance-bar)';
 
 export default function DopaPalOrb({
   state = 'idle',

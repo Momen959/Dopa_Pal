@@ -1030,7 +1030,7 @@ export default function SettingsView({
                     className="dp-set-note"
                     style={{
                       marginTop: 10,
-                      borderInlineStart: '3px solid var(--dp-amber, #c97b32)',
+                      borderInlineStart: '3px solid var(--color-warning-underline)',
                       paddingInlineStart: 12,
                     }}
                   >
@@ -1227,7 +1227,7 @@ export default function SettingsView({
 
                 {deletePreview && (
                   <div className="dp-set-preview-box dp-set-preview-box--danger">
-                    <strong style={{ display: 'block', color: '#C4643C', marginBottom: 6 }}>
+                    <strong style={{ display: 'block', color: 'var(--color-due)', marginBottom: 6 }}>
                       {t('settings.deleteRemoves')}
                     </strong>
                     <ul className="dp-set-list">

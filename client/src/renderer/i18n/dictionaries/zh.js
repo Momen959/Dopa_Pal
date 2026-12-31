@@ -710,4 +710,26 @@ export default {
   "plural.minutes.other": "{count} 分钟",
   "plural.steps.other": "{count} 个步骤",
   "plural.records.other": "{count} 条记录",
+
+  // ── Flow 8 Phase 1: Shell & Reference Today keys ──
+  "nav.tasks": "任务",
+  "nav.week": "本周",
+  "nav.habits": "习惯",
+  "nav.vault": "兴趣库",
+  "nav.personalAccount": "个人",
+  "day.headingQuestion": "说实话，你今天有多少精力？",
+  "day.ofEnergyMorning": "今早设定的 {balance} 精力中",
+  "day.balanceSpare": "已规划 {planned} · 剩余 {left}",
+  "day.scratchLabel": "草稿核算",
+  "day.scratchSet": "设定 {balance}",
+  "day.scratchLeftLine": "{balance} − {planned} = 剩余 {left}",
+  "day.scratchTopTaskLine": "完成第一项任务后：剩余 {left}。",
+  "day.scratchOverTopTaskLine": "做第一项任务会超出：{over}。",
+  "day.weightsSummary": "先看截止时间，再看今天放得下的。",
+  "day.companionLine": "我已整理好你的一天。{tasksPhrase}，余留 {left} 精力。",
+  "day.companionLineOver": "我已整理好你的一天。{tasksPhrase}，超出今日精力 {over}。",
+  "day.companionLineEmpty": "今天很宽裕，随时记录想做的任务。",
+  "shell.phase3Soon": "计划于界面系统第 3 阶段构建。",
+  "shell.quickTools": "助手与专注球",
 };
+

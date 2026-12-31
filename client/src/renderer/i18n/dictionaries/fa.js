@@ -717,4 +717,26 @@ export default {
   "plural.steps.other": "{count} گام",
   "plural.records.one": "{count} رکورد",
   "plural.records.other": "{count} رکورد",
+
+  // ── Flow 8 Phase 1: Shell & Reference Today keys ──
+  "nav.tasks": "کارها",
+  "nav.week": "هفته",
+  "nav.habits": "عادت‌ها",
+  "nav.vault": "خزانه",
+  "nav.personalAccount": "شخصی",
+  "day.headingQuestion": "صادقانه بگو، امروز چقدر انرژی داری؟",
+  "day.ofEnergyMorning": "از {balance} انرژی تعیین‌شده امروز صبح",
+  "day.balanceSpare": "{planned} برنامه‌ریزی‌شده · {left} باقی‌مانده",
+  "day.scratchLabel": "یادداشت محاسبه",
+  "day.scratchSet": "{balance} تنظیم‌شده",
+  "day.scratchLeftLine": "{balance} − {planned} = {left} باقی‌مانده",
+  "day.scratchTopTaskLine": "اگر اولین کار را انجام دهی: {left} باقی می‌ماند.",
+  "day.scratchOverTopTaskLine": "اگر اولین کار را انجام دهی: {over} بیش از حد.",
+  "day.weightsSummary": "اول سررسیدها، بعد آنچه جا می‌شود.",
+  "day.companionLine": "روزت را مرتب کرده‌ام. {tasksPhrase}، {left} انرژی اضافه.",
+  "day.companionLineOver": "روزت را مرتب کرده‌ام. {tasksPhrase}، {over} انرژی بیش از ظرفیت امروز.",
+  "day.companionLineEmpty": "روزت باز است. هر وقت آماده بودی کاری ثبت کن.",
+  "shell.phase3Soon": "برای فاز ۳ ساخت رابط کاربری برنامه‌ریزی شده است.",
+  "shell.quickTools": "دستیار و اورب",
 };
+

@@ -717,4 +717,26 @@ export default {
   "plural.steps.other": "{count} مراحل",
   "plural.records.one": "{count} ریکارڈ",
   "plural.records.other": "{count} ریکارڈز",
+
+  // ── Flow 8 Phase 1: Shell & Reference Today keys ──
+  "nav.tasks": "کام",
+  "nav.week": "ہفتہ",
+  "nav.habits": "عادات",
+  "nav.vault": "خزانہ",
+  "nav.personalAccount": "ذاتی",
+  "day.headingQuestion": "ایمانداری سے، آج آپ کے پاس کتنی توانائی ہے؟",
+  "day.ofEnergyMorning": "آج صبح طے کی گئی {balance} توانائی میں سے",
+  "day.balanceSpare": "{planned} طے شدہ · {left} باقی",
+  "day.scratchLabel": "رف حساب",
+  "day.scratchSet": "{balance} مقرر",
+  "day.scratchLeftLine": "{balance} − {planned} = {left} باقی",
+  "day.scratchTopTaskLine": "پہلا کام کرنے پر: {left} باقی۔",
+  "day.scratchOverTopTaskLine": "پہلا کام کرنے پر: {over} زیادہ۔",
+  "day.weightsSummary": "پہلے آخری تاریخیں، پھر جو آج سما سکے۔",
+  "day.companionLine": "آپ کا دن ترتیب میں ہے۔ {tasksPhrase}، {left} توانائی فاضل۔",
+  "day.companionLineOver": "آپ کا دن ترتیب میں ہے۔ {tasksPhrase}، آج کے توازن سے {over} زیادہ۔",
+  "day.companionLineEmpty": "آپ کا دن خالی ہے۔ جب چاہیں نیا کام درج کریں۔",
+  "shell.phase3Soon": "انٹرفیس سسٹم کے مرحلہ 3 کے لیے مقرر ہے۔",
+  "shell.quickTools": "اسسٹنٹ اور آرب",
 };
+

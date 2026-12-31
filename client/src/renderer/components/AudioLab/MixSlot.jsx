@@ -86,7 +86,7 @@ export function MixSlot({
       onMouseEnter={(e) => {
         e.currentTarget.style.background = 'rgba(239,68,68,0.2)';
         e.currentTarget.style.borderColor = 'rgba(239,68,68,0.5)';
-        e.currentTarget.style.color = '#ef4444';
+        e.currentTarget.style.color = 'var(--color-error-fg)';
         e.currentTarget.style.transform = 'scale(1.15)';
       }}
       onMouseLeave={(e) => {
@@ -236,7 +236,7 @@ export function MixSlot({
                     style={{
                       width: '32px',
                       height: '32px',
-                      background: sound.accent ? `${sound.accent}22` : overlayColor(0.08),
+                      background: sound.accent ? 'var(--color-soft-bg)' : overlayColor(0.08),
                       color: sound.accent || 'var(--accent)',
                       display: 'flex',
                       alignItems: 'center',
@@ -299,7 +299,7 @@ export function MixSlot({
           style={{
             width: '36px',
             height: '36px',
-            background: sound?.accent ? `${sound.accent}22` : overlayColor(0.08),
+            background: sound?.accent ? 'var(--color-soft-bg)' : overlayColor(0.08),
             color: sound?.accent || 'var(--accent)',
             display: 'flex',
             alignItems: 'center',

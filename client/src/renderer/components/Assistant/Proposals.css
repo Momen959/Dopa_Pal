@@ -1,84 +1,84 @@
-/* Flow 5: Assistant Pending Proposals & ProposalCard — UI/UX Design v1.4 warm uncoated paper */
+/* Flow 8 Phase 1 — Assistant Pending Proposals migrated to v1.1 Purple & White tokens */
 
 .dp-prop-root {
-  background: var(--paper-bg, #F7F1E4);
-  color: var(--ink-primary, #2A2521);
+  background: var(--color-ground);
+  color: var(--color-ink);
   min-height: 100%;
-  padding: 28px 34px 44px;
-  font-family: var(--font-ui, 'Plus Jakarta Sans', system-ui, sans-serif);
+  padding: var(--content-pad-top) var(--content-pad-inline-end) var(--content-pad-bottom) var(--content-pad-inline-start);
+  font-family: var(--font-sans);
 }
 
 .dp-prop-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--paper-hairline, #E3D7C3);
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-card-edge);
 }
 
 .dp-prop-kicker {
   display: inline-block;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--ink-muted, #6B6258);
-  margin-bottom: 6px;
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-kicker);
+  margin-bottom: var(--space-1);
 }
 
 .dp-prop-title {
   margin: 0;
-  font-family: var(--font-serif, 'Newsreader', Georgia, serif);
-  font-size: 27px;
-  font-weight: 500;
-  line-height: 1.25;
-  color: var(--ink-primary, #2A2521);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-title);
+  font-weight: var(--weight-serif-italic);
+  line-height: var(--lh-title);
+  color: var(--color-ink);
 }
 
 .dp-prop-sub {
-  margin: 6px 0 0;
-  font-size: 13.5px;
-  color: var(--ink-muted, #6B6258);
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-md);
+  font-style: italic;
+  color: var(--color-ink-muted);
 }
 
 .dp-prop-header-right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-3);
   flex-shrink: 0;
 }
 
 .dp-prop-stack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin-top: 20px;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
 }
 
-/* ProposalCard (shared between Assistant conversation and Pending Proposals screen) */
 .dp-prop-card {
-  background: var(--paper-card, #FFFCF4);
-  border: 1px solid var(--paper-hairline, #E3D7C3);
-  border-radius: 14px;
-  padding: 16px 18px;
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-card);
+  padding: var(--space-4) var(--space-5);
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  color: var(--ink-primary, #2A2521);
+  gap: var(--space-3);
+  color: var(--color-ink);
 }
 
 .dp-prop-card--expired {
-  background: #F4EFE3;
-  border-color: rgba(107, 98, 88, 0.3);
+  background: var(--color-soft-bg);
+  border-color: var(--color-card-edge);
 }
 
 .dp-prop-card--accepted {
-  border-color: rgba(124, 139, 107, 0.55);
+  border-color: var(--color-success-fg);
 }
 
 .dp-prop-card--cancelled {
-  border-color: rgba(196, 100, 60, 0.35);
+  border-color: var(--color-error-fg);
 }
 
 .dp-prop-card-head {
@@ -92,90 +92,89 @@
 .dp-prop-badges {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .dp-prop-kind {
   padding: 2px 9px;
-  border-radius: 6px;
-  background: var(--plum-wash, #EFE7F6);
-  color: var(--plum-ink, #6A4C93);
-  font-size: 11.5px;
-  font-weight: 700;
+  border-radius: var(--radius-chip-tasks);
+  background: var(--color-chip-tasks-bg);
+  color: var(--color-chip-tasks-fg);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-sans-semibold);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-caps);
 }
 
 .dp-prop-state {
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  font-weight: 600;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-chip-tasks);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-sans-semibold);
 }
 
 .dp-prop-state--pending {
-  background: #FBF3DF;
-  color: #7D5B12;
+  background: var(--color-soft-bg);
+  color: var(--color-action);
 }
 
 .dp-prop-state--accepted {
-  background: #EDF3E7;
-  color: #465736;
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
 }
 
 .dp-prop-state--cancelled {
-  background: #FBEFE8;
-  color: var(--clay-accent, #C4643C);
+  background: var(--color-error-pill-bg);
+  color: var(--color-error-fg);
 }
 
 .dp-prop-state--expired {
-  background: #EAE2D3;
-  color: var(--ink-muted, #6B6258);
+  background: var(--color-neutral-pill-bg);
+  color: var(--color-ink-muted);
 }
 
 .dp-prop-expiry {
-  font-size: 12px;
-  color: var(--ink-muted, #6B6258);
+  font-size: var(--text-md);
+  color: var(--color-ink-muted);
 }
 
 .dp-prop-summary {
   margin: 0;
-  font-family: var(--font-serif, 'Newsreader', Georgia, serif);
+  font-family: var(--font-serif);
+  font-style: italic;
   font-size: 18px;
-  font-weight: 500;
-  line-height: 1.35;
-  color: var(--ink-primary, #2A2521);
+  font-weight: var(--weight-serif-italic);
+  line-height: var(--lh-card);
+  color: var(--color-ink);
 }
 
-/* FR-AST-07: one-sentence split rationale */
 .dp-prop-reason {
   margin: 0;
-  padding: 9px 12px;
-  border-inline-start: 3px solid var(--plum-ink, #6A4C93);
-  background: var(--plum-wash, #EFE7F6);
-  border-start-end-radius: 8px;
-  border-end-end-radius: 8px;
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: var(--ink-primary, #2A2521);
+  padding: 9px var(--space-3);
+  border-inline-start: 3px solid var(--color-action);
+  background: var(--color-soft-bg);
+  border-start-end-radius: var(--radius-nav);
+  border-end-end-radius: var(--radius-nav);
+  font-size: var(--text-base);
+  line-height: var(--lh-body);
+  color: var(--color-ink);
   overflow-wrap: anywhere;
 }
 
-/* FR-AST-08 / UC-AST-03: diff notes on edited proposals */
 .dp-prop-diff {
-  padding: 9px 12px;
-  border-radius: 9px;
-  background: #FBF4E4;
-  border: 1px solid rgba(231, 195, 106, 0.7);
-  font-size: 12.5px;
-  color: var(--ink-primary, #2A2521);
+  padding: 9px var(--space-3);
+  border-radius: var(--radius-nav);
+  background: var(--color-soft-bg);
+  border: 1px solid var(--color-card-edge);
+  font-size: var(--text-md);
+  color: var(--color-ink);
 }
 
 .dp-prop-diff-title {
-  font-weight: 700;
-  margin-bottom: 4px;
-  color: #7A5610;
+  font-weight: var(--weight-sans-semibold);
+  margin-bottom: var(--space-1);
+  color: var(--color-action);
 }
 
 .dp-prop-diff ul {
@@ -183,45 +182,44 @@
   padding-inline-start: 18px;
 }
 
-/* FR-AST-02: affected items + exact change breakdown */
 .dp-prop-affected {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  font-size: 12.5px;
-  color: var(--ink-muted, #6B6258);
+  font-size: var(--text-md);
+  color: var(--color-ink-muted);
 }
 
 .dp-prop-affected-chip {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: #F3ECDC;
-  border: 1px solid var(--paper-hairline, #E3D7C3);
-  color: var(--ink-primary, #2A2521);
-  font-size: 12px;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-chip-tasks);
+  background: var(--color-soft-bg);
+  border: 1px solid var(--color-card-edge);
+  color: var(--color-ink);
+  font-size: var(--text-md);
 }
 
 .dp-prop-changes-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .dp-prop-change-item {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #FAF5E9;
-  border: 1px solid var(--paper-hairline, #E3D7C3);
+  padding: 10px var(--space-3);
+  border-radius: var(--radius-soft);
+  background: var(--color-soft-bg);
+  border: 1px solid var(--color-card-edge);
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
 .dp-prop-change-desc {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ink-primary, #2A2521);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
 }
 
 .dp-prop-blocks {
@@ -237,25 +235,24 @@
   justify-content: space-between;
   gap: 10px;
   padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--paper-card, #FFFCF4);
-  border: 1px solid var(--paper-hairline, #E3D7C3);
-  font-size: 13px;
+  border-radius: var(--radius-nav);
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  font-size: var(--text-base);
 }
 
 .dp-prop-block-meta {
-  font-size: 12px;
-  color: var(--ink-muted, #6B6258);
+  font-size: var(--text-md);
+  color: var(--color-ink-muted);
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-/* Inline editor (FR-AST-08) */
 .dp-prop-editor {
-  padding: 12px;
-  border-radius: 10px;
-  background: #FAF4E6;
-  border: 1px solid var(--plum-ink, #6A4C93);
+  padding: var(--space-3);
+  border-radius: var(--radius-soft);
+  background: var(--color-soft-bg);
+  border: 1px solid var(--color-action);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -264,154 +261,155 @@
 .dp-prop-editor-row {
   display: grid;
   grid-template-columns: 1fr 90px 140px auto;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
 }
 
 .dp-prop-input {
   min-height: 34px;
-  padding: 4px 10px;
-  border-radius: 7px;
-  border: 1px solid var(--paper-hairline, #E3D7C3);
-  background: var(--paper-card, #FFFCF4);
-  color: var(--ink-primary, #2A2521);
-  font-size: 13px;
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-field);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-card-bg);
+  color: var(--color-ink);
+  font-size: var(--text-base);
   font-family: inherit;
 }
 
 .dp-prop-error {
-  padding: 9px 12px;
-  border-radius: 9px;
-  background: #FCF2EC;
-  border: 1px solid rgba(196, 100, 60, 0.55);
-  color: var(--clay-accent, #C4643C);
-  font-size: 13px;
-  font-weight: 500;
+  padding: 9px var(--space-3);
+  border-radius: var(--radius-nav);
+  background: var(--color-error-banner-bg);
+  border: 1px solid var(--color-error-fg);
+  color: var(--color-error-fg);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-regular);
 }
 
 .dp-prop-expired-note {
-  padding: 9px 12px;
-  border-radius: 9px;
-  background: #EFE7D8;
-  color: var(--ink-muted, #6B6258);
-  font-size: 13px;
+  padding: 9px var(--space-3);
+  border-radius: var(--radius-nav);
+  background: var(--color-neutral-pill-bg);
+  color: var(--color-ink-muted);
+  font-size: var(--text-base);
 }
 
 .dp-prop-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .dp-prop-btn-accept {
   min-height: 36px;
-  padding: 6px 16px;
-  border-radius: 9px;
-  border: 1px solid var(--plum-ink, #6A4C93);
-  background: var(--plum-ink, #6A4C93);
-  color: #FFFCF4;
-  font-size: 13px;
-  font-weight: 600;
+  padding: 6px var(--space-4);
+  border-radius: var(--radius-nav);
+  border: 1px solid var(--color-action);
+  background: var(--color-action);
+  color: var(--color-wordmark);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-semibold);
   cursor: pointer;
 }
 
 .dp-prop-btn-accept:disabled {
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
 .dp-prop-btn-paper {
   min-height: 36px;
   padding: 6px 14px;
-  border-radius: 9px;
-  border: 1px solid var(--paper-hairline, #E3D7C3);
-  background: var(--paper-card, #FFFCF4);
-  color: var(--ink-primary, #2A2521);
-  font-size: 13px;
-  font-weight: 600;
+  border-radius: var(--radius-nav);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-card-bg);
+  color: var(--color-ink);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-semibold);
   cursor: pointer;
 }
 
 .dp-prop-btn-paper:hover {
-  border-color: var(--plum-ink, #6A4C93);
-  color: var(--plum-ink, #6A4C93);
+  border-color: var(--color-action);
+  color: var(--color-action);
 }
 
 .dp-prop-btn-cancel {
   min-height: 36px;
   padding: 6px 14px;
-  border-radius: 9px;
+  border-radius: var(--radius-nav);
   border: 1px solid transparent;
   background: transparent;
-  color: var(--ink-muted, #6B6258);
-  font-size: 13px;
-  font-weight: 500;
+  color: var(--color-ink-muted);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-regular);
   cursor: pointer;
 }
 
 .dp-prop-btn-cancel:hover {
-  color: var(--clay-accent, #C4643C);
+  color: var(--color-error-fg);
 }
 
 .dp-prop-empty {
-  margin-top: 22px;
-  padding: 24px 22px;
-  border-radius: 14px;
-  background: var(--paper-card, #FFFCF4);
-  border: 1px solid var(--paper-hairline, #E3D7C3);
+  margin-top: var(--space-6);
+  padding: var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  box-shadow: var(--shadow-card);
 }
 
 .dp-prop-empty-serif {
   margin: 0;
-  font-family: var(--font-serif, 'Newsreader', Georgia, serif);
+  font-family: var(--font-serif);
+  font-style: italic;
   font-size: 20px;
-  color: var(--ink-primary, #2A2521);
+  color: var(--color-ink);
 }
 
 .dp-prop-history-section {
-  margin-top: 28px;
-  padding-top: 18px;
-  border-top: 1px solid var(--paper-hairline, #E3D7C3);
+  margin-top: var(--space-7);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-card-edge);
 }
 
 .dp-prop-history-toggle {
   min-height: 34px;
-  padding: 4px 10px;
+  padding: var(--space-1) 10px;
   border: none;
   background: transparent;
-  color: var(--ink-muted, #6B6258);
-  font-size: 13px;
-  font-weight: 600;
+  color: var(--color-ink-muted);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-semibold);
   cursor: pointer;
 }
 
-/* Assistant header sub-view switcher (Conversation | Pending proposals) */
 .dp-ast-subnav {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px;
-  border-radius: 10px;
-  background: var(--paper-card, #FFFCF4);
-  border: 1px solid var(--paper-hairline, #E3D7C3);
+  padding: var(--space-1);
+  border-radius: var(--radius-nav);
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
 }
 
 .dp-ast-subnav-btn {
   min-height: 32px;
-  padding: 4px 12px;
-  border-radius: 7px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-nav);
   border: 1px solid transparent;
   background: transparent;
-  color: var(--ink-primary, #2A2521);
-  font-size: 13px;
-  font-weight: 500;
+  color: var(--color-ink);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-regular);
   cursor: pointer;
 }
 
 .dp-ast-subnav-btn.active {
-  background: var(--plum-wash, #EFE7F6);
-  border-color: rgba(106, 76, 147, 0.35);
-  color: var(--plum-ink, #6A4C93);
-  font-weight: 600;
+  background: var(--color-soft-bg);
+  border-color: var(--color-action);
+  color: var(--color-action);
+  font-weight: var(--weight-sans-semibold);
 }

@@ -81,12 +81,12 @@ export default function StorageChoiceScreen({ account, onChosen }) {
               padding: 14,
               borderRadius: 14,
               cursor: 'pointer',
-              border: selected === 'server' ? '2px solid #c86d3b' : '1px solid rgba(29,27,24,0.16)',
-              background: selected === 'server' ? '#fbf3e6' : '#faf8f3',
+              border: selected === 'server' ? '2px solid var(--color-action)' : '1px solid var(--color-card-edge)',
+              background: selected === 'server' ? 'var(--color-soft-bg)' : 'var(--color-card-bg)',
             }}
           >
             <strong style={{ display: 'block', marginBottom: 6 }}>{t('storage.serverTitle')}</strong>
-            <span style={{ fontSize: '0.83rem', color: '#625b52', lineHeight: 1.45, display: 'block', overflowWrap: 'anywhere' }}>
+            <span style={{ fontSize: '0.83rem', color: 'var(--color-ink-muted)', lineHeight: 1.45, display: 'block', overflowWrap: 'anywhere' }}>
               {t('storage.serverDesc')}
             </span>
           </button>
@@ -99,12 +99,12 @@ export default function StorageChoiceScreen({ account, onChosen }) {
               padding: 14,
               borderRadius: 14,
               cursor: 'pointer',
-              border: selected === 'device' ? '2px solid #c86d3b' : '1px solid rgba(29,27,24,0.16)',
-              background: selected === 'device' ? '#fbf3e6' : '#faf8f3',
+              border: selected === 'device' ? '2px solid var(--color-action)' : '1px solid var(--color-card-edge)',
+              background: selected === 'device' ? 'var(--color-soft-bg)' : 'var(--color-card-bg)',
             }}
           >
             <strong style={{ display: 'block', marginBottom: 6 }}>{t('storage.deviceTitle')}</strong>
-            <span style={{ fontSize: '0.83rem', color: '#625b52', lineHeight: 1.45, display: 'block', overflowWrap: 'anywhere' }}>
+            <span style={{ fontSize: '0.83rem', color: 'var(--color-ink-muted)', lineHeight: 1.45, display: 'block', overflowWrap: 'anywhere' }}>
               {t('storage.deviceDesc')}
             </span>
           </button>

@@ -1,5 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap');
+/* Flow 8 Phase 1 — Bubble stylesheet consumes authoritative styles/tokens.css */
 
 /* ── UI/UX Design v1.2: Character Orb side bubble & warm paper panels ── */
 .b-orb--character {
@@ -38,11 +37,11 @@
 }
 
 [data-theme="paper-v12"] .b-panel {
-  background: #FFFCF4 !important;
-  border: 1px solid #E3D7C3 !important;
-  color: #2A2521 !important;
-  box-shadow: -3px 10px 26px rgba(42, 37, 33, 0.14) !important;
-  font-family: 'Carlito', 'Inter', system-ui, sans-serif;
+  background: var(--color-card-bg) !important;
+  border: 1px solid var(--color-card-edge) !important;
+  color: var(--color-ink) !important;
+  box-shadow: var(--shadow-card) !important;
+  font-family: var(--font-sans);
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -63,100 +62,101 @@
 [data-theme="paper-v12"] .b-menu-title,
 [data-theme="paper-v12"] .b-play-current-title,
 [data-theme="paper-v12"] .b-task-sentence {
-  font-family: 'C059', 'Century Schoolbook', Georgia, serif;
-  color: #2A2521 !important;
+  font-family: var(--font-serif);
+  font-style: italic;
+  color: var(--color-ink) !important;
 }
 
 [data-theme="paper-v12"] .b-menu-sub,
 [data-theme="paper-v12"] .b-play-current-meta,
 [data-theme="paper-v12"] .b-label,
 [data-theme="paper-v12"] .b-menu-desc {
-  color: #7A6E5F !important;
+  color: var(--color-ink-muted) !important;
 }
 
 [data-theme="paper-v12"] .b-menu-btn {
-  background: #F7F1E4 !important;
-  border: 1px solid #E3D7C3 !important;
-  color: #2A2521 !important;
+  background: var(--color-soft-bg) !important;
+  border: 1px solid var(--color-card-edge) !important;
+  color: var(--color-ink) !important;
 }
 
 [data-theme="paper-v12"] .b-menu-btn:hover {
-  background: #EFE7F6 !important;
-  border-color: #6A4C93 !important;
+  background: var(--color-chip-tasks-bg) !important;
+  border-color: var(--color-action) !important;
 }
 
 [data-theme="paper-v12"] .b-menu-label {
-  color: #2A2521 !important;
+  color: var(--color-ink) !important;
 }
 
 [data-theme="paper-v12"] .b-input,
 [data-theme="paper-v12"] .b-textarea {
-  background: #F7F1E4 !important;
-  border: 1px solid #E3D7C3 !important;
-  color: #2A2521 !important;
+  background: var(--color-soft-bg) !important;
+  border: 1px solid var(--color-card-edge) !important;
+  color: var(--color-ink) !important;
 }
 
 [data-theme="paper-v12"] .b-input:focus,
 [data-theme="paper-v12"] .b-textarea:focus {
-  border-color: #6A4C93 !important;
-  background: #FFFCF4 !important;
+  border-color: var(--color-action) !important;
+  background: var(--color-ground) !important;
 }
 
 [data-theme="paper-v12"] .b-voice-btn {
-  background: #EFE7F6 !important;
-  border: 1px solid #6A4C93 !important;
-  color: #6A4C93 !important;
+  background: var(--color-soft-bg) !important;
+  border: 1px solid var(--color-action) !important;
+  color: var(--color-action) !important;
 }
 
 [data-theme="paper-v12"] .b-voice-btn--active {
-  background: #C4643C !important;
-  border-color: #C4643C !important;
-  color: #FFFCF4 !important;
+  background: var(--color-due) !important;
+  border-color: var(--color-due) !important;
+  color: var(--color-wordmark) !important;
 }
 
 [data-theme="paper-v12"] .b-close,
 [data-theme="paper-v12"] .b-back {
-  background: #FFFCF4 !important;
-  border: 1px solid #E3D7C3 !important;
-  color: #7A6E5F !important;
+  background: var(--color-card-bg) !important;
+  border: 1px solid var(--color-card-edge) !important;
+  color: var(--color-ink-muted) !important;
 }
 
 [data-theme="paper-v12"] .b-close:hover,
 [data-theme="paper-v12"] .b-back:hover {
-  background: #EFE7F6 !important;
-  border-color: #6A4C93 !important;
-  color: #6A4C93 !important;
+  background: var(--color-soft-bg) !important;
+  border-color: var(--color-action) !important;
+  color: var(--color-action) !important;
 }
 
 [data-theme="paper-v12"] .b-ob {
-  background: #FFFCF4 !important;
-  border: 1.5px solid #E3D7C3 !important;
-  color: #6A4C93 !important;
-  box-shadow: -2px 6px 16px rgba(42, 37, 33, 0.14) !important;
+  background: var(--color-card-bg) !important;
+  border: 1.5px solid var(--color-card-edge) !important;
+  color: var(--color-action) !important;
+  box-shadow: var(--shadow-card) !important;
   backdrop-filter: none !important;
 }
 
 [data-theme="paper-v12"] .b-ob:hover {
-  background: #EFE7F6 !important;
-  border-color: #6A4C93 !important;
-  color: #6A4C93 !important;
-  box-shadow: -2px 8px 20px rgba(42, 37, 33, 0.18) !important;
+  background: var(--color-soft-bg) !important;
+  border-color: var(--color-action) !important;
+  color: var(--color-action) !important;
+  box-shadow: var(--shadow-panel-lift) !important;
 }
 
 [data-theme="paper-v12"] .b-ob::after {
-  background: #FFFCF4 !important;
-  border: 1px solid #E3D7C3 !important;
-  color: #2A2521 !important;
-  box-shadow: -2px 4px 12px rgba(42, 37, 33, 0.12) !important;
+  background: var(--color-card-bg) !important;
+  border: 1px solid var(--color-card-edge) !important;
+  color: var(--color-ink) !important;
+  box-shadow: var(--shadow-card) !important;
 }
 
 [data-theme="paper-v12"] .b-ow::after {
-  border-color: rgba(106, 76, 147, 0.18) !important;
+  border-color: var(--color-card-edge) !important;
 }
 
 [data-theme="paper-v12"] .b-submit-btn {
-  background: #6A4C93 !important;
-  color: #FFFCF4 !important;
+  background: var(--color-action) !important;
+  color: var(--color-wordmark) !important;
   border: none !important;
 }
 
@@ -173,12 +173,12 @@
   min-width: 22px;
   height: 22px;
   padding: 0 6px;
-  border-radius: 999px;
-  background: #FFFCF4;
-  border: 1.5px solid #6A4C93;
-  color: #6A4C93;
-  font-size: 11px;
-  font-weight: 700;
+  border-radius: var(--radius-pill);
+  background: var(--color-card-bg);
+  border: 1.5px solid var(--color-action);
+  color: var(--color-action);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-sans-semibold);
   line-height: 19px;
   text-align: center;
   cursor: pointer;
@@ -189,7 +189,7 @@
 .b-queue-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   max-height: 260px;
   overflow-y: auto;
   width: 100%;
@@ -199,11 +199,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: #F7F1E4;
-  border: 1px solid #E3D7C3;
+  gap: var(--space-2);
+  padding: var(--space-2) 10px;
+  border-radius: var(--radius-soft);
+  background: var(--color-soft-bg);
+  border: 1px solid var(--color-card-edge);
 }
 
 .b-queue-item-body {
@@ -212,80 +212,17 @@
 }
 
 .b-queue-item-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: #2A2521;
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
 }
 
 .b-queue-item-sub {
-  font-size: 11px;
-  color: #7A6E5F;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
 
-/* ── Theme CSS variable defaults (overridden by active theme) ── */
-:root {
-  /* ── UI chrome accent ──────────────────────────────────────────────── */
-  --accent: #a78bfa;
-  --accent-rgb: 167, 139, 250;
-  --accent-glow: rgba(167, 139, 250, .28);
-  --accent-dim: rgba(167, 139, 250, .10);
-
-  /* ── Surfaces ──────────────────────────────────────────────────────── */
-  --bg: #0d0d14;
-  --bg-rgb: 13, 13, 20;
-  --bg-canvas: #0d0d14;
-  --bg-card: #1a1a27;
-  --bg-card-2: #222233;
-  --surface: rgba(26, 26, 39, .92);
-  --surface-rgb: 26, 26, 39;
-  --surface2: rgba(34, 34, 51, .92);
-  --surface-alt: #1a1a27;
-  --surface-alt2: #222233;
-
-  /* ── Borders & shadows ─────────────────────────────────────────────── */
-  --border: rgba(255, 255, 255, .07);
-  --shadow-ink: 0, 0, 0;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, .06), 0 8px 24px -8px rgba(0, 0, 0, .12);
-
-  /* ── Ink (text) ────────────────────────────────────────────────────── */
-  --text: #f0eeff;
-  --text2: #9b96c9;
-  --text3: #5a567a;
-  --text3-rgb: 90, 86, 122;
-  --ink-primary: #f0eeff;
-  --ink-muted: #9b96c9;
-  --ink-faint: #5a567a;
-
-  /* ── Semantic ──────────────────────────────────────────────────────── */
-  --high: #F9AB00;
-  --high-rgb: 249, 171, 0;
-  --med: #1E8E3E;
-  --low: #4285F4;
-  --low-rgb: 66, 133, 244;
-  --error: #E8703A;
-  --error-rgb: 232, 112, 58;
-
-  /* ── Fixed five-color category palette (spec 3.3) ──────────────────── */
-  --cat-blue: #4285F4;
-  --cat-blue-tint: #E8F0FE;
-  --cat-green: #1E8E3E;
-  --cat-green-tint: #E6F4EA;
-  --cat-amber: #F9AB00;
-  --cat-amber-tint: #FEF7E0;
-  --cat-coral: #E8703A;
-  --cat-coral-tint: #FCE8E0;
-  --cat-purple: #A142F4;
-  --cat-purple-tint: #F3E8FD;
-
-  /* ── Misc ──────────────────────────────────────────────────────────── */
-  --overlay: rgba(0, 0, 0, .55);
-  --glass-rgb: 255, 255, 255;
-  --shadow-rgb: 0, 0, 0;
-
-  /* ── Entrance easing (spec 3.5, identical on every card) ───────────── */
-  --ease-entrance: cubic-bezier(.22, 1, .36, 1);
-  --dur-entrance: 380ms;
-}
+/* Theme CSS variables live exclusively in styles/tokens.css */
 
 /* ── Reset ─────────────────────────────────────────────── */
 *,
@@ -307,7 +244,7 @@
 
 
 body {
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
   background: transparent;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
@@ -747,12 +684,12 @@ body {
 .b-task-complete {
   width: 100%;
   border: none;
-  border-radius: 13px;
+  border-radius: var(--radius-soft);
   padding: 11px 14px;
-  background: var(--cat-blue);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
+  background: var(--color-action);
+  color: var(--color-wordmark);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-semibold);
   cursor: pointer;
 }
 
@@ -797,7 +734,7 @@ body {
   color: var(--text);
   font-size: 14px;
   font-weight: 700;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -920,7 +857,7 @@ body {
   background: transparent;
   cursor: pointer;
   color: rgba(var(--text3-rgb), .9);
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
   white-space: normal;
   text-align: center;
   overflow-wrap: anywhere;
@@ -1034,7 +971,7 @@ body {
   text-align: left;
   width: 100%;
   transition: background .14s, border-color .14s, transform .14s, box-shadow .14s;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
 }
 
 .b-menu-btn:hover {
@@ -1120,7 +1057,7 @@ body {
   color: rgba(var(--text3-rgb), .8);
   font-size: 12px;
   font-weight: 600;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
   transition: all .2s;
 }
 
@@ -1169,7 +1106,7 @@ body {
   padding: 10px 12px;
   color: var(--text);
   font-size: 12px;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
   line-height: 1.5;
   outline: none;
   transition: border-color .14s;
@@ -1202,7 +1139,7 @@ body {
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
   transition: opacity .14s, transform .14s;
 }
 
@@ -1522,7 +1459,7 @@ body {
   border-radius: 10px;
   color: var(--text);
   font-size: 12px;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
   outline: none;
   transition: border-color .14s;
   user-select: text;
@@ -1739,7 +1676,7 @@ input[type="date"].b-input::-webkit-calendar-picker-indicator {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .8px;
@@ -1789,7 +1726,7 @@ input[type="date"].b-input::-webkit-calendar-picker-indicator {
 /* ─── Unified RTL Support (ar, fa, ur, he) ──────────────── */
 [dir="rtl"],
 [dir="rtl"] * {
-  font-family: 'Cairo', 'Vazirmatn', 'Noto Naskh Arabic', 'Noto Sans Hebrew', system-ui, sans-serif;
+  font-family: var(--font-rtl);
 }
 
 .b-input,
@@ -2035,12 +1972,12 @@ input[type="date"].b-input::-webkit-calendar-picker-indicator {
 }
 
 [data-theme="calmed-light"] .b-submit-btn {
-  background: var(--cat-blue);
-  color: #fff;
+  background: var(--color-action);
+  color: var(--color-wordmark);
 }
 
 [data-theme="calmed-light"] .b-submit-btn:hover {
-  background: #3367d6;
+  background: var(--color-balance-bg);
 }
 
 [data-theme="calmed-light"] ::-webkit-scrollbar-thumb {

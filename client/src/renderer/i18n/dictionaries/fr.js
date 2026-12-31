@@ -717,4 +717,26 @@ export default {
   "plural.steps.other": "{count} étapes",
   "plural.records.one": "{count} enregistrement",
   "plural.records.other": "{count} enregistrements",
+
+  // ── Flow 8 Phase 1: Shell & Reference Today keys ──
+  "nav.tasks": "Tâches",
+  "nav.week": "Semaine",
+  "nav.habits": "Habitudes",
+  "nav.vault": "Coffre",
+  "nav.personalAccount": "Personnel",
+  "day.headingQuestion": "De combien d’énergie disposes-tu aujourd’hui, honnêtement ?",
+  "day.ofEnergyMorning": "sur {balance} d’énergie définie ce matin",
+  "day.balanceSpare": "{planned} planifié · {left} restant",
+  "day.scratchLabel": "BROUILLON",
+  "day.scratchSet": "{balance} défini",
+  "day.scratchLeftLine": "{balance} − {planned} = {left} restant",
+  "day.scratchTopTaskLine": "Si tu fais la première tâche : {left} restant.",
+  "day.scratchOverTopTaskLine": "Si tu fais la première tâche : {over} en trop.",
+  "day.weightsSummary": "Les échéances d’abord, puis ce qui tient.",
+  "day.companionLine": "J’ai ta journée en main. {tasksPhrase}, {left} d’énergie libre.",
+  "day.companionLineOver": "J’ai ta journée en main. {tasksPhrase}, {over} d’énergie au-delà du solde.",
+  "day.companionLineEmpty": "Ta journée est libre. Ajoute une tâche quand tu veux.",
+  "shell.phase3Soon": "Prévu pour la phase 3 de l’interface.",
+  "shell.quickTools": "Assistant et Orbe",
 };
+

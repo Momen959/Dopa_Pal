@@ -40,12 +40,7 @@ export function ThemeProvider({ children }) {
     document.documentElement.setAttribute('data-orb-palette', orbPalette);
     document.documentElement.setAttribute('data-text-size', textSize);
     document.documentElement.setAttribute('data-reduced-motion', reducedMotion ? '1' : '0');
-    const rootStyle = document.documentElement.style;
-    rootStyle.setProperty('--orb-base', activePalette.base);
-    rootStyle.setProperty('--orb-deep', activePalette.deep);
-    rootStyle.setProperty('--orb-light', activePalette.light);
-    rootStyle.setProperty('--orb-specular', activePalette.specular);
-  }, [orbMaterial, orbPalette, textSize, reducedMotion, activePalette]);
+  }, [orbMaterial, orbPalette, textSize, reducedMotion]);
 
   useEffect(() => {
     const onStorage = (e) => {

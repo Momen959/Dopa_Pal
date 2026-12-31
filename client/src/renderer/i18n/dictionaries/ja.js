@@ -710,4 +710,26 @@ export default {
   "plural.minutes.other": "{count}分",
   "plural.steps.other": "{count}ステップ",
   "plural.records.other": "{count}件のレコード",
+
+  // ── Flow 8 Phase 1: Shell & Reference Today keys ──
+  "nav.tasks": "タスク",
+  "nav.week": "週",
+  "nav.habits": "習慣",
+  "nav.vault": "保管庫",
+  "nav.personalAccount": "個人",
+  "day.headingQuestion": "正直なところ、今日のエネルギーはどれくらいありますか？",
+  "day.ofEnergyMorning": "今朝設定した {balance} エネルギー中",
+  "day.balanceSpare": "{planned} 予定 · 残り {left}",
+  "day.scratchLabel": "メモ計算",
+  "day.scratchSet": "{balance} 設定",
+  "day.scratchLeftLine": "{balance} − {planned} = 残り {left}",
+  "day.scratchTopTaskLine": "最初のタスクを終えると: 残り {left}。",
+  "day.scratchOverTopTaskLine": "最初のタスクを行うと: {over} 超過。",
+  "day.weightsSummary": "締切を優先し、次に収まるものを並べます。",
+  "day.companionLine": "今日の予定を整理しました。{tasksPhrase}、余力 {left} エネルギー。",
+  "day.companionLineOver": "今日の予定を整理しました。{tasksPhrase}、今日の残高を {over} 超過。",
+  "day.companionLineEmpty": "今日は空いています。いつでもタスクを追加できます。",
+  "shell.phase3Soon": "インターフェース構築フェーズ3で実装予定です。",
+  "shell.quickTools": "アシスタントとオーブ",
 };
+

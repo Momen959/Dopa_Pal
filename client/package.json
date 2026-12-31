@@ -15,6 +15,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/cairo": "^6.0.0",
+    "@fontsource-variable/fraunces": "^6.0.3",
+    "@fontsource-variable/ibm-plex-sans": "^6.0.2",
     "@google/generative-ai": "^0.24.1",
     "axios": "^1.18.0",
     "better-sqlite3": "^12.11.1",

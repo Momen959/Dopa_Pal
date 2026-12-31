@@ -717,4 +717,26 @@ export default {
   "plural.steps.other": "{count} कदम",
   "plural.records.one": "{count} रिकॉर्ड",
   "plural.records.other": "{count} रिकॉर्ड",
+
+  // ── Flow 8 Phase 1: Shell & Reference Today keys ──
+  "nav.tasks": "कार्य",
+  "nav.week": "सप्ताह",
+  "nav.habits": "आदतें",
+  "nav.vault": "तिजोरी",
+  "nav.personalAccount": "व्यक्तिगत",
+  "day.headingQuestion": "ईमानदारी से, आज आपके पास कितनी ऊर्जा है?",
+  "day.ofEnergyMorning": "सुबह तय की गई {balance} ऊर्जा में से",
+  "day.balanceSpare": "{planned} नियोजित · {left} शेष",
+  "day.scratchLabel": "रफ़ हिसाब",
+  "day.scratchSet": "{balance} तय",
+  "day.scratchLeftLine": "{balance} − {planned} = {left} शेष",
+  "day.scratchTopTaskLine": "पहला काम पूरा करने पर: {left} शेष।",
+  "day.scratchOverTopTaskLine": "पहला काम करने पर: {over} अधिक।",
+  "day.weightsSummary": "पहले समयसीमा, फिर जो आज समा सके।",
+  "day.companionLine": "आपका दिन तैयार है। {tasksPhrase}, {left} ऊर्जा बची है।",
+  "day.companionLineOver": "आपका दिन तैयार है। {tasksPhrase}, आज की ऊर्जा से {over} अधिक।",
+  "day.companionLineEmpty": "आपका दिन खुला है। जब चाहें नया कार्य जोड़ें।",
+  "shell.phase3Soon": "इंटरफ़ेस सिस्टम के चरण 3 के लिए निर्धारित।",
+  "shell.quickTools": "सहायक और ऑर्ब",
 };
+

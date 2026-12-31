@@ -536,7 +536,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
               {/* FR-TSK-09: Local-only deletion confirmation */}
               {confirmLocalDelete && (
                 <div className="dp-tsk-preview dp-tsk-preview--warn">
-                  <strong style={{ display: 'block', color: '#C4643C', marginBottom: 6 }}>
+                  <strong style={{ display: 'block', color: 'var(--color-due)', marginBottom: 6 }}>
                     {t('tasks.deleteLocalTitle')}
                   </strong>
                   <p className="dp-tsk-subtitle" style={{ marginBottom: 10 }}>
@@ -714,7 +714,7 @@ export default function TasksView({ onOpenAddTask, onTasksChanged }) {
                   </div>
                   {(detail.propagation_failures || []).length > 0 && (
                     <div className="dp-tsk-preview dp-tsk-preview--warn" style={{ marginTop: 8 }}>
-                      <strong style={{ display: 'block', color: '#C4643C', marginBottom: 4 }}>
+                      <strong style={{ display: 'block', color: 'var(--color-due)', marginBottom: 4 }}>
                         {t('tasks.propagationFailed')}
                       </strong>
                       {detail.propagation_failures.map(f => (

@@ -1,0 +1,602 @@
+/* ==========================================================================
+   DopaPal Interface System v1.1 (Purple & White) — Authoritative Design Tokens
+   Source of truth: Interface System v1.1 Purple SVGs
+     - 4-today/37-today-b.svg (reference screen)
+     - 5-tasks/49-tasks-open-b.svg (protected Tasks reference)
+     - 1-first-run/02-sign-in-b.svg (rail-free frame)
+     - 4-today/124-inline-error-b.svg, 3-capture/35-draft-card-invalid-b.svg,
+       14-settings/108-settings-account-saved-b.svg,
+       14-settings/108-settings-account-error-b.svg (success & error states)
+     - 18-desktop/127-desktop-docked-rest-b.svg (desktop chrome)
+
+   Hard rules (Flow 8):
+     1. Purple & white ground (#FFFFFF ground, #6F51A0 rail).
+     2. v1.0 cream (#FFFDF8 cards, #FDF9EE face & bubble lines) ONLY where
+        v1.0 drew it. #B9A17A ONLY inside the 3-layer zero-blur shadows.
+     3. No warm paper tint, no grain texture, no new tan/brown/cream neutrals.
+     4. ZERO hex literals anywhere in client/src/ outside this file.
+   ========================================================================== */
+
+:root {
+  /* ── 1. Brand & Chrome (Rail, Ground, Dividers) ───────────────────────── */
+  --color-ground: #FFFFFF;
+  --color-rail: #6F51A0;
+  --color-rail-rule: #E2DBCE;
+  --color-nav-idle: #E8DEF6;
+  --color-nav-active-bg: #FFFFFF;
+  --color-nav-active-bar: #472072;
+  --color-nav-active-text: #472072;
+  --color-wordmark: #FFFFFF;
+  --color-avatar-bg: #7B3FE4;
+  --color-rail-name: #FFFFFF;
+  --color-rail-sub: #E8DEF6;
+
+  /* ── 2. Content Surfaces & Ink ────────────────────────────────────────── */
+  --color-kicker: #6234A0;
+  --color-ink: #221D19;
+  --color-ink-muted: #5A4A38;
+  --color-card-bg: #FFFDF8;          /* v1.0 card fill ONLY where v1.0 drew it */
+  --color-card-edge: #E2DBCE;        /* 1px hairline */
+  --color-soft-bg: #F3ECFA;          /* weights card, Tasks rows, filter fields */
+  --color-row-rule: #E6E0D4;         /* 1px hairline between Today rows */
+  --color-row-ring: #E6E0D4;         /* 1.6px checkbox ring */
+  --color-action: #6234A0;           /* "+ Capture task", "Tune", active tab, links */
+  --color-due: #A63A1C;              /* due-today meta text & 3x46 left row bar */
+  --color-shadow-warm: #B9A17A;      /* ONLY for zero-blur 3-layer shadows below */
+  --color-scrim: rgba(0, 0, 0, 0.18);
+
+  /* ── 3. Today Balance Card (#472072) ──────────────────────────────────── */
+  --color-balance-bg: #472072;
+  --color-balance-label: #CBB0E6;
+  --color-balance-number: #FDF9EE;
+  --color-balance-well: #2E144B;
+  --color-balance-bar: #E9C46A;
+  --color-balance-caption: #FDF9EE;
+  --color-balance-spare: #CBB0E6;
+
+  /* ── 4. Chips — Two Drawn Anatomies (Section 5 #3 & #4) ───────────────── */
+  /* 4a. Protected Tasks chip (#E6D8F3 fill, #6234A0 text, 18px tall, rx 9) */
+  --color-chip-tasks-bg: #E6D8F3;
+  --color-chip-tasks-fg: #6234A0;
+
+  /* 4b. Today energy cost ramp (22px tall, rx 11 — bands: >=20, 15-19, 8-14, <8) */
+  --color-energy-tier-4-bg: #3D4590;
+  --color-energy-tier-4-fg: #FFFFFF;
+  --color-energy-tier-3-bg: #5A63B4;
+  --color-energy-tier-3-fg: #FFFFFF;
+  --color-energy-tier-2-bg: #C6CBEE;
+  --color-energy-tier-2-fg: #2F3679;
+  --color-energy-tier-1-bg: #E6E8F7;
+  --color-energy-tier-1-fg: #3A4290;
+
+  /* ── 5. Semantic Feedback (Extracted verbatim from v1.1 SVGs) ─────────── */
+  /* 108-settings-account-saved-b.svg */
+  --color-success-bg: #DCE8D2;
+  --color-success-fg: #3F6B3A;
+  /* 124-inline-error-b.svg & 108-settings-account-error-b.svg & 35-draft-card-invalid-b.svg */
+  --color-error-banner-bg: #F7E3D8;
+  --color-error-pill-bg: #F5DCD4;
+  --color-error-fg: #9E3A21;
+  /* 35-draft-card-invalid-b.svg missing-field underline */
+  --color-warning-underline: #C98A3F;
+  /* 108-settings-account-saved-b.svg neutral status pill (Revoked / Expired) */
+  --color-neutral-pill-bg: #E4DAC6;
+
+  /* ── 6. Bubble Character & Rail Brand Mark ────────────────────────────── */
+  --color-bubble-top: #A473F0;
+  --color-bubble-mid: #7B3FE4;
+  --color-bubble-bot: #4A1C93;
+  --color-bubble-face: #FDF9EE;
+  --color-bubble-rim: #C9A6FF;
+  --color-bubble-glow: #E7C9FF;
+  --color-bubble-inner-shadow: #2E144B;
+  --color-bubble-shadow: #4A1C93;
+  --color-bubble-working: #A8B896;
+  --color-bubble-error: #9E3A21;
+  --color-bubble-specular: #FFFFFF;
+
+  --color-mark-body: #7B3FE4;
+  --color-mark-face: #2E2140;
+  --color-mark-face-deep: #2E144B;
+  --color-mark-bounce: #3B2A55;
+  --color-mark-shadow: #2E144B;
+  --color-mark-specular: #FFFFFF;
+
+  /* ── 7. Desktop Chrome (18-desktop/127-desktop-docked-rest-b.svg) ─────── */
+  --color-desktop-bar: #F4F2EE;
+  --color-desktop-well: #EDEAE4;
+  --color-desktop-surface: #F3F0EA;
+  --color-desktop-edge: #E3D9C6;
+  --color-desktop-icon: #B9B0A2;
+
+  /* ── 8. Interaction States (Logged in to-instinct.md — strictly in palette) */
+  --color-hover-soft: rgba(98, 52, 160, 0.08);
+  --color-hover-rail: rgba(255, 255, 255, 0.10);
+  --color-pressed-soft: rgba(71, 32, 114, 0.14);
+  --color-focus-ring: #6234A0;
+  --opacity-disabled: 0.48;
+
+  /* ── 9. Typography (Self-Hosted Variable Fonts Only — Zero Google Links) ─ */
+  --font-serif: 'Fraunces Variable', Georgia, serif;
+  --font-sans: 'IBM Plex Sans Variable', system-ui, -apple-system, sans-serif;
+  --font-rtl: 'Cairo Variable', 'IBM Plex Sans Variable', system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Variable font axis weights (never silently fall back to 400 / 700) */
+  --weight-sans-regular: 450;
+  --weight-sans-semibold: 600;
+  --weight-serif-italic: 480;
+  --weight-serif-display: 500;
+  --font-serif-settings-display: "opsz" 48, "SOFT" 0, "WONK" 0;
+  --font-serif-settings-title: "opsz" 32, "SOFT" 0, "WONK" 0;
+  --font-serif-settings-card: "opsz" 16, "SOFT" 0, "WONK" 0;
+  --font-sans-settings-regular: "wght" 450;
+  --font-sans-settings-semibold: "wght" 600;
+
+  /* Exact drawn type sizes */
+  --text-2xs: 9px;
+  --text-xs: 10px;
+  --text-sm: 11px;
+  --text-md: 12px;
+  --text-base: 13px;
+  --text-card: 15px;
+  --text-title: 30px;
+  --text-display: 44px;
+
+  /* Single line-height & tracking scale (Section 2 & 5 #7) */
+  --lh-display: 1.0;
+  --lh-title: 1.18;
+  --lh-card: 1.32;
+  --lh-body: 1.45;
+  --lh-compact: 1.25;
+  --tracking-tight: -0.015em;
+  --tracking-normal: 0em;
+  --tracking-kicker: 0.01em;
+  --tracking-caps: 0.05em;
+
+  /* ── 10. Spacing Scale (4px base derived from 8/12/16/24/28 SVG gaps) ─── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-14: 56px;
+
+  /* ── 11. Shell & Reference Frame Geometry ─────────────────────────────── */
+  --rail-width: 232px;
+  --rail-nav-pitch: 38px;
+  --rail-nav-height: 30px;
+  --rail-nav-inset: 10px;
+  --rail-nav-bar-w: 3px;
+  --rail-nav-bar-h: 20px;
+  --content-pad-top: 32px;
+  --content-pad-inline-start: 28px;
+  --content-pad-inline-end: 56px;
+  --content-pad-bottom: 28px;
+  --today-left-col: 300px;
+  --today-col-gap: 8px;
+
+  /* ── 12. Radii (Exact Section 2) ──────────────────────────────────────── */
+  --radius-hairline: 1.5px;
+  --radius-bar: 5px;
+  --radius-nav: 8px;
+  --radius-field: 8px;
+  --radius-chip-tasks: 9px;
+  --radius-chip-today: 11px;
+  --radius-soft: 12px;
+  --radius-card: 14px;
+  --radius-modal: 22px;
+  --radius-pill: 999px;
+
+  /* ── 13. Zero-Blur 3-Layer Shadows (#B9A17A ONLY) ─────────────────────── */
+  --shadow-card:
+    6px 6px 0 rgba(185, 161, 122, 0.05),
+    3px 3px 0 rgba(185, 161, 122, 0.07),
+    1px 1px 0 rgba(185, 161, 122, 0.10);
+  --shadow-panel-lift:
+    5px 5px 0 rgba(185, 161, 122, 0.12),
+    3px 3px 0 rgba(185, 161, 122, 0.18),
+    1px 1px 0 rgba(185, 161, 122, 0.22);
+  --shadow-auth-card:
+    6px 6px 0 rgba(185, 161, 122, 0.06),
+    3px 3px 0 rgba(185, 161, 122, 0.09),
+    1px 1px 0 rgba(185, 161, 122, 0.12);
+
+  /* ── 14. Orb Appearance Palettes (2-axis Material x Palette) ──────────── */
+  --orb-pal-plum-base: #7B3FE4;
+  --orb-pal-plum-deep: #4A1C93;
+  --orb-pal-plum-light: #A473F0;
+  --orb-pal-plum-specular: #E7C9FF;
+
+  --orb-pal-amber-base: #F2A03C;
+  --orb-pal-amber-deep: #A46212;
+  --orb-pal-amber-light: #EFD6B8;
+  --orb-pal-amber-specular: #F7F5F3;
+
+  --orb-pal-sage-base: #8FA477;
+  --orb-pal-sage-deep: #566445;
+  --orb-pal-sage-light: #D0D6C9;
+  --orb-pal-sage-specular: #F4F4F3;
+
+  --orb-pal-rose-base: #E2837F;
+  --orb-pal-rose-deep: #A7312C;
+  --orb-pal-rose-light: #EDD0CF;
+  --orb-pal-rose-specular: #F8F6F6;
+
+  --orb-base: var(--orb-pal-plum-base);
+  --orb-deep: var(--orb-pal-plum-deep);
+  --orb-light: var(--orb-pal-plum-light);
+  --orb-specular: var(--orb-pal-plum-specular);
+
+  /* ── 15. Hardware Focus Orb Simulator & Third-Party Provider Marks ────── */
+  --hw-chassis-top: #2C313C;
+  --hw-chassis-mid: #14171F;
+  --hw-chassis-bot: #0A0C10;
+  --hw-screen-top: #111827;
+  --hw-screen-bot: #05070D;
+  --hw-bezel-top: #1B2434;
+  --hw-bezel-bot: #0D121C;
+  --hw-oled-bg: #02040A;
+  --hw-oled-border: #334155;
+  --hw-oled-ink: #F8FAFC;
+  --hw-oled-muted: #CBD5E1;
+  --hw-oled-dim: #94A3B8;
+  --hw-oled-subtle: #64748B;
+  --hw-oled-ring: #E2E8F0;
+  --hw-led-cyan: #27DDDF;
+  --hw-led-green: #51CF66;
+  --hw-led-green-soft: #86EFAC;
+  --hw-led-amber: #F59E0B;
+  --hw-led-amber-soft: #FBBF24;
+  --hw-led-violet: #C4B5FD;
+
+  --brand-google-blue: #4285F4;
+  --brand-google-green: #34A853;
+  --brand-google-yellow: #FBBC05;
+  --brand-google-red: #EA4335;
+  --brand-jira-blue: #2684FF;
+  --brand-jira-tint: #DEEBFF;
+  --brand-white: #FFFFFF;
+  --brand-black: #000000;
+
+  /* ── 16. Legacy App Variable Aliases (Mapped to v1.1 Purple & White) ──── */
+  /* Ensures Phase-3-pending views stay strictly on Purple & White with zero warm-paper leakage */
+  --accent: var(--color-action);
+  --accent-rgb: 98, 52, 160;
+  --accent-glow: rgba(98, 52, 160, 0.16);
+  --accent-dim: var(--color-soft-bg);
+  --glow: var(--accent-glow);
+  --dim: var(--color-soft-bg);
+
+  --bg: var(--color-ground);
+  --bg-rgb: 255, 255, 255;
+  --bg-canvas: var(--color-ground);
+  --bg-card: var(--color-card-bg);
+  --bg-card-2: var(--color-soft-bg);
+  --surface: var(--color-card-bg);
+  --surface-rgb: 255, 253, 248;
+  --surface2: var(--color-soft-bg);
+  --surface-alt: var(--color-card-bg);
+  --surface-alt2: var(--color-soft-bg);
+
+  --border: var(--color-card-edge);
+  --shadow-ink: 185, 161, 122;
+  --shadow-rgb: 71, 32, 114;
+
+  --text: var(--color-ink);
+  --text2: var(--color-ink-muted);
+  --text3: var(--color-ink-muted);
+  --text3-rgb: 90, 74, 56;
+  --text4: var(--color-ink-muted);
+  --text-white: #FFFFFF;
+  --ink-primary: var(--color-ink);
+  --ink-muted: var(--color-ink-muted);
+  --ink-faint: var(--color-ink-muted);
+
+  --high: var(--color-balance-bar);
+  --high-rgb: 233, 196, 106;
+  --med: var(--color-success-fg);
+  --low: var(--color-action);
+  --low-rgb: 98, 52, 160;
+  --error: var(--color-error-fg);
+  --error-rgb: 158, 58, 33;
+  --warning: var(--color-warning-underline);
+  --text-warning: var(--color-due);
+  --success: var(--color-success-fg);
+  --danger: var(--color-error-fg);
+  --blue: var(--color-action);
+  --blue-rgb: 98, 52, 160;
+
+  --overlay: var(--color-scrim);
+  --overlay-rgb: 34, 29, 25;
+  --glass-rgb: 255, 253, 248;
+  --bg-dim: rgba(98, 52, 160, 0.06);
+
+  /* Legacy five-color category & PINCH tokens routed through tokens.css */
+  --cat-blue: #4285F4;
+  --cat-blue-tint: #E8F0FE;
+  --cat-green: #3F6B3A;
+  --cat-green-tint: #DCE8D2;
+  --cat-amber: #C98A3F;
+  --cat-amber-tint: #F7E3D8;
+  --cat-coral: #A63A1C;
+  --cat-coral-tint: #F5DCD4;
+  --cat-purple: #6234A0;
+  --cat-purple-tint: #F3ECFA;
+
+  --pinch-passion: #EC4899;
+  --pinch-interest: #38BDF8;
+  --pinch-novelty: #FB923C;
+  --pinch-challenge: #22C55E;
+  --pinch-hurry: #F59E0B;
+
+  --shop-brown-noise: #A473F0;
+  --shop-lofi: #5A63B4;
+  --shop-rain: #3F6B3A;
+  --shop-glass: #7B3FE4;
+  --shop-compact: #C98A3F;
+
+  /* Theme swatch previews for Settings & Shop */
+  --swatch-purple: #6F51A0;
+  --swatch-dark: #A78BFA;
+  --swatch-light: #4285F4;
+  --swatch-ocean: #38BDF8;
+  --swatch-sunset: #F97316;
+  --swatch-cyber: #EC4899;
+  --swatch-gold: #FBBF24;
+
+  /* Legacy dp-* and paper-* aliases */
+  --dp-paper: var(--color-ground);
+  --dp-paper-bg: var(--color-ground);
+  --dp-paper-alt: var(--color-soft-bg);
+  --dp-paper-surface: var(--color-card-bg);
+  --dp-surface: var(--color-card-bg);
+  --dp-ink: var(--color-ink);
+  --dp-ink-muted: var(--color-ink-muted);
+  --dp-border: var(--color-card-edge);
+  --dp-border-strong: var(--color-card-edge);
+  --dp-amber: var(--color-action);
+  --dp-font-sans: var(--font-sans);
+
+  --paper-bg: var(--color-ground);
+  --paper-card: var(--color-card-bg);
+  --paper-hairline: var(--color-card-edge);
+  --plum-ink: var(--color-action);
+  --plum-wash: var(--color-soft-bg);
+  --clay-accent: var(--color-due);
+  --font-ui: var(--font-sans);
+
+  /* Layout aliases */
+  --sidebar-w: var(--rail-width);
+  --titlebar-h: 32px;
+  --radius: var(--radius-card);
+  --radius-sm: var(--radius-nav);
+  --radius-lg: var(--radius-card);
+  --ease-entrance: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-entrance: 240ms;
+}
+
+/* ── Orb Palette Attribute Overrides ─────────────────────────────────────── */
+[data-orb-palette="plum"] {
+  --orb-base: var(--orb-pal-plum-base);
+  --orb-deep: var(--orb-pal-plum-deep);
+  --orb-light: var(--orb-pal-plum-light);
+  --orb-specular: var(--orb-pal-plum-specular);
+}
+
+[data-orb-palette="amber"] {
+  --orb-base: var(--orb-pal-amber-base);
+  --orb-deep: var(--orb-pal-amber-deep);
+  --orb-light: var(--orb-pal-amber-light);
+  --orb-specular: var(--orb-pal-amber-specular);
+}
+
+[data-orb-palette="sage"] {
+  --orb-base: var(--orb-pal-sage-base);
+  --orb-deep: var(--orb-pal-sage-deep);
+  --orb-light: var(--orb-pal-sage-light);
+  --orb-specular: var(--orb-pal-sage-specular);
+}
+
+[data-orb-palette="rose"] {
+  --orb-base: var(--orb-pal-rose-base);
+  --orb-deep: var(--orb-pal-rose-deep);
+  --orb-light: var(--orb-pal-rose-light);
+  --orb-specular: var(--orb-pal-rose-specular);
+}
+
+/* ── Default Theme ('paper-v12' kept as persisted server ID; renders v1.1 Purple & White) ── */
+[data-theme="paper-v12"] {
+  --color-ground: #FFFFFF;
+  --color-rail: #6F51A0;
+}
+
+/* ── Alternate Unlockable Shop Themes (Tokens centralized here — zero hex in themes.js) ── */
+[data-theme="default"] {
+  --accent: #A78BFA;
+  --accent-rgb: 167, 139, 250;
+  --accent-glow: rgba(167, 139, 250, 0.28);
+  --accent-dim: rgba(167, 139, 250, 0.12);
+  --bg: #0D0D14;
+  --bg-rgb: 13, 13, 20;
+  --bg-canvas: #0D0D14;
+  --bg-card: #1A1A27;
+  --bg-card-2: #222233;
+  --surface: rgba(26, 26, 39, 0.94);
+  --surface-rgb: 26, 26, 39;
+  --surface2: rgba(34, 34, 51, 0.94);
+  --surface-alt: #1A1A27;
+  --surface-alt2: #222233;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #F0EEFF;
+  --text2: #9B96C9;
+  --text3: #7A75A8;
+  --text3-rgb: 122, 117, 168;
+  --ink-primary: #F0EEFF;
+  --ink-muted: #9B96C9;
+  --ink-faint: #7A75A8;
+  --overlay: rgba(0, 0, 0, 0.55);
+  --overlay-rgb: 255, 255, 255;
+  --glass-rgb: 255, 255, 255;
+}
+
+[data-theme="calmed-light"] {
+  --accent: #6234A0;
+  --accent-rgb: 98, 52, 160;
+  --accent-glow: rgba(98, 52, 160, 0.16);
+  --accent-dim: #F3ECFA;
+  --bg: #FFFFFF;
+  --bg-rgb: 255, 255, 255;
+  --bg-canvas: #FFFFFF;
+  --bg-card: #FFFDF8;
+  --bg-card-2: #F3ECFA;
+  --surface: #FFFDF8;
+  --surface-rgb: 255, 253, 248;
+  --surface2: #F3ECFA;
+  --surface-alt: #FFFDF8;
+  --surface-alt2: #F3ECFA;
+  --border: #E2DBCE;
+  --text: #221D19;
+  --text2: #5A4A38;
+  --text3: #5A4A38;
+  --text3-rgb: 90, 74, 56;
+  --ink-primary: #221D19;
+  --ink-muted: #5A4A38;
+  --ink-faint: #5A4A38;
+  --overlay: rgba(0, 0, 0, 0.18);
+  --overlay-rgb: 34, 29, 25;
+  --glass-rgb: 255, 253, 248;
+}
+
+[data-theme="ocean"] {
+  --accent: #38BDF8;
+  --accent-rgb: 56, 189, 248;
+  --accent-glow: rgba(56, 189, 248, 0.28);
+  --accent-dim: rgba(56, 189, 248, 0.12);
+  --bg: #111827;
+  --bg-rgb: 17, 24, 39;
+  --bg-canvas: #111827;
+  --bg-card: #1F2937;
+  --bg-card-2: #243447;
+  --surface: rgba(31, 41, 55, 0.94);
+  --surface-rgb: 31, 41, 55;
+  --surface2: rgba(37, 51, 68, 0.94);
+  --surface-alt: #1F2937;
+  --surface-alt2: #243447;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #F8FAFC;
+  --text2: #CBD5E1;
+  --text3: #94A3B8;
+  --text3-rgb: 148, 163, 184;
+  --ink-primary: #F8FAFC;
+  --ink-muted: #CBD5E1;
+  --ink-faint: #94A3B8;
+  --overlay: rgba(0, 0, 0, 0.50);
+  --overlay-rgb: 255, 255, 255;
+  --glass-rgb: 255, 255, 255;
+}
+
+[data-theme="sunset"] {
+  --accent: #F97316;
+  --accent-rgb: 249, 115, 22;
+  --accent-glow: rgba(249, 115, 22, 0.28);
+  --accent-dim: rgba(249, 115, 22, 0.12);
+  --bg: #181310;
+  --bg-rgb: 24, 19, 16;
+  --bg-canvas: #181310;
+  --bg-card: #201914;
+  --bg-card-2: #2B221C;
+  --surface: rgba(40, 32, 28, 0.94);
+  --surface-rgb: 40, 32, 28;
+  --surface2: rgba(49, 40, 35, 0.94);
+  --surface-alt: #201914;
+  --surface-alt2: #2B221C;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #FFF7ED;
+  --text2: #F5D0B0;
+  --text3: #C8A28A;
+  --text3-rgb: 200, 162, 138;
+  --ink-primary: #FFF7ED;
+  --ink-muted: #F5D0B0;
+  --ink-faint: #C8A28A;
+  --overlay: rgba(0, 0, 0, 0.50);
+  --overlay-rgb: 255, 255, 255;
+  --glass-rgb: 255, 255, 255;
+}
+
+[data-theme="cyber"] {
+  --accent: #EC4899;
+  --accent-rgb: 236, 72, 153;
+  --accent-glow: rgba(236, 72, 153, 0.28);
+  --accent-dim: rgba(236, 72, 153, 0.12);
+  --bg: #12081A;
+  --bg-rgb: 18, 8, 26;
+  --bg-canvas: #12081A;
+  --bg-card: #1A1024;
+  --bg-card-2: #271336;
+  --surface: rgba(32, 18, 44, 0.94);
+  --surface-rgb: 32, 18, 44;
+  --surface2: rgba(40, 24, 56, 0.94);
+  --surface-alt: #1A1024;
+  --surface-alt2: #271336;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #FDF4FF;
+  --text2: #E9C5FF;
+  --text3: #C084FC;
+  --text3-rgb: 192, 132, 252;
+  --ink-primary: #FDF4FF;
+  --ink-muted: #E9C5FF;
+  --ink-faint: #C084FC;
+  --overlay: rgba(0, 0, 0, 0.50);
+  --overlay-rgb: 255, 255, 255;
+  --glass-rgb: 255, 255, 255;
+}
+
+[data-theme="gold"] {
+  --accent: #FBBF24;
+  --accent-rgb: 251, 191, 36;
+  --accent-glow: rgba(251, 191, 36, 0.28);
+  --accent-dim: rgba(251, 191, 36, 0.12);
+  --bg: #171208;
+  --bg-rgb: 23, 18, 8;
+  --bg-canvas: #171208;
+  --bg-card: #201807;
+  --bg-card-2: #2C220B;
+  --surface: rgba(40, 32, 20, 0.94);
+  --surface-rgb: 40, 32, 20;
+  --surface2: rgba(48, 39, 24, 0.94);
+  --surface-alt: #201807;
+  --surface-alt2: #2C220B;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #FEFCE8;
+  --text2: #F6E7B7;
+  --text3: #C9AA57;
+  --text3-rgb: 201, 170, 87;
+  --ink-primary: #FEFCE8;
+  --ink-muted: #F6E7B7;
+  --ink-faint: #C9AA57;
+  --overlay: rgba(0, 0, 0, 0.50);
+  --overlay-rgb: 255, 255, 255;
+  --glass-rgb: 255, 255, 255;
+}
+
+/* ── Reduced Motion Binding (Section 3 & Section 5 #9) ───────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html[data-reduced-motion="1"] *,
+html[data-reduced-motion="1"] *::before,
+html[data-reduced-motion="1"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}

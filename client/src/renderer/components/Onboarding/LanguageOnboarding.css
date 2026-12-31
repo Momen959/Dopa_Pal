@@ -1,4 +1,4 @@
-/* UI/UX Design v1.2 — Two-column 11-locale onboarding on warm uncoated paper */
+/* Flow 8 Phase 1 — Two-column 11-locale onboarding on Purple & White tokens */
 .onb-backdrop {
   position: fixed;
   inset: 0;
@@ -6,11 +6,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  background: #F7F1E4;
-  background-image:
-    radial-gradient(circle at 20% 15%, rgba(239, 231, 246, 0.72), transparent 45%),
-    radial-gradient(circle at 80% 85%, rgba(231, 195, 106, 0.14), transparent 42%);
+  padding: var(--space-5);
+  background: var(--color-ground);
   overflow-y: auto;
 }
 
@@ -19,51 +16,53 @@
   max-width: 560px;
   max-height: calc(100vh - 40px);
   overflow-y: auto;
-  padding: 28px 26px;
-  background: #FFFCF4;
-  border: 1px solid #E3D7C3;
-  border-radius: 14px;
-  box-shadow: -3px 10px 28px rgba(42, 37, 33, 0.08);
+  padding: var(--space-7) var(--space-6);
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-modal);
+  box-shadow: var(--shadow-auth-card);
   text-align: center;
-  color: #2A2521;
+  color: var(--color-ink);
 }
 
 .onb-orb-wrap {
   display: flex;
   justify-content: center;
-  margin-bottom: 10px;
+  margin-bottom: var(--space-3);
 }
 
 .onb-prompt {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-bottom: 6px;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
 }
 
 .onb-title {
-  font-family: "C059", "Century Schoolbook", Georgia, serif;
+  font-family: var(--font-serif);
+  font-style: italic;
   font-size: 24px;
-  line-height: 1.32;
-  font-weight: 700;
-  color: #2A2521;
+  line-height: var(--lh-title);
+  font-weight: var(--weight-serif-italic);
+  color: var(--color-ink);
   margin: 0;
 }
 
 [dir="rtl"] .onb-title {
-  font-family: "Cairo", "Vazirmatn", "Noto Naskh Arabic", "Noto Sans Hebrew", Georgia, serif;
+  font-family: var(--font-rtl);
+  font-style: normal;
 }
 
 .onb-sub {
-  font-family: "Carlito", "Inter", system-ui, sans-serif;
-  font-size: 13px;
-  line-height: 1.45;
-  color: #7A6E5F;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--lh-body);
+  color: var(--color-ink-muted);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
-  margin: 0 0 18px;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
 }
 
 .onb-dot {
@@ -74,7 +73,7 @@
 .onb-choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .onb-choice {
@@ -83,69 +82,68 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 12px 10px;
-  background: #FFFCF4;
-  border: 1.5px solid #E3D7C3;
-  border-radius: 12px;
-  color: #2A2521;
+  padding: var(--space-3) var(--space-2);
+  background: var(--color-card-bg);
+  border: 1.5px solid var(--color-card-edge);
+  border-radius: var(--radius-soft);
+  color: var(--color-ink);
   cursor: pointer;
   min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
-  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+  transition: border-color 140ms ease, background 140ms ease;
 }
 
 .onb-choice:hover,
 .onb-choice:focus-visible {
-  border-color: #6A4C93;
-  background: #EFE7F6;
-  transform: translateY(-1px);
+  border-color: var(--color-action);
+  background: var(--color-soft-bg);
   outline: none;
 }
 
 .onb-choice-label {
-  font-family: "C059", "Cairo", Georgia, serif;
-  font-size: 16px;
-  font-weight: 700;
-  color: #2A2521;
+  font-family: var(--font-serif);
+  font-size: var(--text-card);
+  font-weight: var(--weight-serif-display);
+  color: var(--color-ink);
 }
 
 .onb-choice-meta {
-  font-family: "Carlito", "Inter", system-ui, sans-serif;
-  font-size: 12px;
-  color: #7A6E5F;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  color: var(--color-ink-muted);
 }
 
 .onb-choice-coverage {
-  font-family: "Carlito", "Inter", system-ui, sans-serif;
-  font-size: 10px;
-  line-height: 1.3;
-  color: #8E7F6B;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: var(--lh-compact);
+  color: var(--color-ink-muted);
   text-align: center;
   overflow-wrap: anywhere;
   margin-top: 2px;
 }
 
 .onb-voice-btn {
-  padding: 8px 16px;
-  border-radius: 999px;
-  border: 1.5px solid #C97B32;
-  background: #FFF6EB;
-  color: #2A2521;
-  font-family: "Carlito", "Inter", system-ui, sans-serif;
-  font-size: 13px;
-  font-weight: 600;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--color-action);
+  background: var(--color-soft-bg);
+  color: var(--color-action);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-semibold);
   cursor: pointer;
 }
 
 .onb-voice-btn:hover {
-  background: #FDE9D2;
+  background: var(--color-chip-tasks-bg);
 }
 
 .onb-coverage-note {
-  margin: 16px 0 0;
-  font-family: "Carlito", "Inter", system-ui, sans-serif;
-  font-size: 11px;
-  line-height: 1.45;
-  color: #7A6E5F;
+  margin: var(--space-4) 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--lh-body);
+  color: var(--color-ink-muted);
 }

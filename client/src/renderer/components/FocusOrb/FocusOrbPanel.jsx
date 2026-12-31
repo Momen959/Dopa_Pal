@@ -162,7 +162,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
   const orbState = snapshot?.orb_state || 'idle';
   const fwState = snapshot?.firmware_state || 'idle';
   const oled = snapshot?.oled || {};
-  const led = snapshot?.led_profile || { pattern: 'off_dim', color: '#27dddf', brightness: 80, alerts_muted: false };
+  const led = snapshot?.led_profile || { pattern: 'off_dim', color: 'var(--hw-led-cyan)', brightness: 80, alerts_muted: false };
   const block = snapshot?.primary_block;
   const device = snapshot?.device;
   const checklist = snapshot?.checklist || { items: [], armed_count: 0, scanned_count: 0, missing_items: [], all_clear: true };
@@ -356,7 +356,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
             {t('orb.viewRound')}
           </button>
           <div className="orb-ws-pill">
-            <span className="orb-ws-dot" style={{ background: wsConnected ? '#51cf66' : '#f59e0b' }} />
+            <span className="orb-ws-dot" style={{ background: wsConnected ? 'var(--hw-led-green)' : 'var(--hw-led-amber)' }} />
             <span>{wsConnected ? t('orb.wsConnected') : t('orb.wsConnecting')}</span>
           </div>
         </div>
@@ -373,7 +373,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
         <div className="d-card orb-stage-card">
           {viewMode === 'prototype' ? (
             <div className="orb-oled-bezel">
-              <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.06em' }}>
+              <div style={{ fontSize: 10, color: 'var(--hw-oled-dim)', letterSpacing: '0.06em' }}>
                 ESP32-S3 N16R8 · SSD1306 128×64 (0x3C) · r=31 MASK
               </div>
               <div className="orb-oled-glass" onClick={handleScreenTapGesture} title={t('orb.touchHint')}>
@@ -403,7 +403,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
                   </div>
                 </div>
               </div>
-              <div style={{ fontSize: 10, color: '#64748b', textAlign: 'center' }}>
+              <div style={{ fontSize: 10, color: 'var(--hw-oled-subtle)', textAlign: 'center' }}>
                 Buzzer GPIO17 (Active/Passive) · Motor GPIO18 (PN2222)
               </div>
             </div>
@@ -412,7 +412,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
               <div
                 className={`orb-led-ring orb-led-ring--${led.pattern || 'off_dim'}`}
                 style={{
-                  '--orb-led-color': led.color || '#27dddf',
+                  '--orb-led-color': led.color || 'var(--hw-led-cyan)',
                   '--orb-led-opacity': (led.brightness ?? 80) / 100,
                 }}
               />
@@ -688,7 +688,7 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
             {lastDoorResult && (
               <div className="d-integration-message" dir="auto" style={{
                 borderColor: lastDoorResult.alert_triggered ? 'rgba(245,158,11,0.5)' : 'rgba(81,207,102,0.4)',
-                color: lastDoorResult.alert_triggered ? '#fbbf24' : '#51cf66',
+                color: lastDoorResult.alert_triggered ? 'var(--hw-led-amber-soft)' : 'var(--hw-led-green)',
               }}>
                 {lastDoorResult.message}
               </div>

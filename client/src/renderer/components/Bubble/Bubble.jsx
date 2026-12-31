@@ -41,9 +41,9 @@ function calcPriority(dueDateStr) {
 }
 
 const PRIORITY_META = {
-  focus: { label: 'FOCUS', color: '#a855f7' },
-  flow: { label: 'FLOW', color: '#8b5cf6' },
-  routine: { label: 'ROUTINE', color: '#6366f1' },
+  focus: { label: 'FOCUS', color: 'var(--color-bubble-mid)' },
+  flow: { label: 'FLOW', color: 'var(--color-action)' },
+  routine: { label: 'ROUTINE', color: 'var(--color-energy-tier-3-bg)' },
 };
 
 /* ─── SVG Icons ─────────────────────────────────────────── */
@@ -980,7 +980,7 @@ export default function Bubble() {
             }}>{t('bubble.imStuck')}</button>
           </div>
           {doorAlertBanner && (
-            <div style={{ marginTop: 6, padding: '6px 9px', borderRadius: 8, background: 'rgba(245, 158, 11, 0.16)', border: '1px solid rgba(245, 158, 11, 0.45)', color: '#fbbf24', fontSize: 11, fontWeight: 600 }}>
+            <div style={{ marginTop: 6, padding: '6px 9px', borderRadius: 8, background: 'var(--color-error-banner-bg)', border: '1px solid var(--color-warning-underline)', color: 'var(--color-error-fg)', fontSize: 11, fontWeight: 600 }}>
               ⚠ {doorAlertBanner}
             </div>
           )}

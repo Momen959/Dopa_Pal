@@ -37,3 +37,4 @@ export const translations = {
   ja,
   zh,
 };
+

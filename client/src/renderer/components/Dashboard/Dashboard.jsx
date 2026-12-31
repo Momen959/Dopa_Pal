@@ -17,6 +17,7 @@ import ProposalCard from '../Assistant/ProposalCard';
 import PendingProposalsView from '../Assistant/PendingProposalsView';
 import SettingsView from '../Settings/SettingsView';
 import TasksView from '../Tasks/TasksView';
+import AppRail from '../Shell/AppRail';
 
 
 /**
@@ -221,49 +222,49 @@ const IconChecklist = () => <Svg size={14}><rect x="3" y="3" width="18" height="
 const IconSun = () => <Svg size={16}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></Svg>;
 const IconMoon = () => <Svg size={16}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></Svg>;
 
-/* ── Brand icons (inline SVGs with brand colors) ── */
+/* ── Brand icons (inline SVGs using tokens.css custom properties) ── */
 const GoogleLogo = ({ size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24">
-    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" />
-    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+    <path fill="var(--brand-google-blue)" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" />
+    <path fill="var(--brand-google-green)" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+    <path fill="var(--brand-google-yellow)" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+    <path fill="var(--brand-google-red)" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
   </svg>
 );
 const GmailLogo = ({ size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24">
-    <path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.9 12 9.548 18.545 4.9l1.528-1.407C21.691 2.28 24 3.434 24 5.457z" />
+    <path fill="var(--brand-google-red)" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.9 12 9.548 18.545 4.9l1.528-1.407C21.691 2.28 24 3.434 24 5.457z" />
   </svg>
 );
 const CalendarLogo = ({ size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24">
-    <path fill="#4285F4" d="M3 3h18v18H3z" />
-    <path fill="#fff" d="M3 3h18v4H3z" />
-    <path fill="#fff" d="M3 7h18v4H3z" opacity="0" />
-    <rect x="7" y="2" width="2" height="5" rx="1" fill="#fff" />
-    <rect x="15" y="2" width="2" height="5" rx="1" fill="#fff" />
-    <text x="12" y="18" textAnchor="middle" fill="#fff" fontSize="10" fontWeight="bold" fontFamily="Arial">1</text>
+    <path fill="var(--brand-google-blue)" d="M3 3h18v18H3z" />
+    <path fill="var(--brand-white)" d="M3 3h18v4H3z" />
+    <path fill="var(--brand-white)" d="M3 7h18v4H3z" opacity="0" />
+    <rect x="7" y="2" width="2" height="5" rx="1" fill="var(--brand-white)" />
+    <rect x="15" y="2" width="2" height="5" rx="1" fill="var(--brand-white)" />
+    <text x="12" y="18" textAnchor="middle" fill="var(--brand-white)" fontSize="10" fontWeight="bold" fontFamily="Arial">1</text>
   </svg>
 );
 const NotionLogo = ({ size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24">
-    <rect width="24" height="24" rx="4" fill="#fff" />
-    <path fill="#000" d="M4 5.5c0-.8.6-1.2 1.6-1.3l12.4-1c.9 0 1.4.3 1.4 1v13.6c0 .8-.6 1.3-1.5 1.4l-12.5 1c-.8 0-1.4-.3-1.4-1V5.5z" opacity="0.9" />
-    <path fill="#fff" d="M6.7 6.3l7.5-.6v11.7l-7.5.6V6.3z" />
-    <path fill="#000" d="M10.5 7.3l4.5-.4v9.9l-4.5.4V7.3z" opacity="0.2" />
-    <path fill="#fff" d="M7.8 6.6l2.7-.2v10.5l-2.7.2V6.6z" />
+    <rect width="24" height="24" rx="4" fill="var(--brand-white)" />
+    <path fill="var(--brand-black)" d="M4 5.5c0-.8.6-1.2 1.6-1.3l12.4-1c.9 0 1.4.3 1.4 1v13.6c0 .8-.6 1.3-1.5 1.4l-12.5 1c-.8 0-1.4-.3-1.4-1V5.5z" opacity="0.9" />
+    <path fill="var(--brand-white)" d="M6.7 6.3l7.5-.6v11.7l-7.5.6V6.3z" />
+    <path fill="var(--brand-black)" d="M10.5 7.3l4.5-.4v9.9l-4.5.4V7.3z" opacity="0.2" />
+    <path fill="var(--brand-white)" d="M7.8 6.6l2.7-.2v10.5l-2.7.2V6.6z" />
   </svg>
 );
 const JiraLogo = ({ size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24">
-    <rect width="24" height="24" rx="4" fill="#2684ff" />
-    <path d="M12 4C7.58 4 4 7.58 4 12s3.58 8 8 8 8-3.58 8-8-3.58-8-8-8zm3.5 10.5l-3.5 3.5-3.5-3.5L12 11l3.5 3.5z" fill="#fff" />
-    <path d="M12 8l3.5 3.5L12 15l-3.5-3.5L12 8z" fill="#deebff" />
+    <rect width="24" height="24" rx="4" fill="var(--brand-jira-blue)" />
+    <path d="M12 4C7.58 4 4 7.58 4 12s3.58 8 8 8 8-3.58 8-8-3.58-8-8-8zm3.5 10.5l-3.5 3.5-3.5-3.5L12 11l3.5 3.5z" fill="var(--brand-white)" />
+    <path d="M12 8l3.5 3.5L12 15l-3.5-3.5L12 8z" fill="var(--brand-jira-tint)" />
   </svg>
 );
 
 const TaskListLogo = ({ size = 20 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#34d399" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="var(--color-success-fg)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <rect x="3" y="3" width="18" height="18" rx="2" />
     <path d="M9 8h6" />
     <path d="M9 12h6" />
@@ -295,12 +296,12 @@ const SchemaSelect = ({ label, schema, types, value, onChange, placeholder, help
 /* ─── Themes Store (imported from themes.js) ─────────────── */
 
 const SHOP_ITEMS = [
-  { id: 'music-brown-noise', type: 'Music', name: 'Deep Brown Noise', cost: 0, accent: '#a78bfa', description: 'Free audio: Endless, calming brown noise for deep focus.' },
+  { id: 'music-brown-noise', type: 'Music', name: 'Deep Brown Noise', cost: 0, accent: 'var(--shop-brown-noise)', description: 'Free audio: Endless, calming brown noise for deep focus.' },
 
-  { id: 'music-lofi', type: 'Music', name: 'Lo-fi Focus Loop', cost: 800, accent: '#38bdf8', description: 'Soft study ambience for deep work sessions.' },
-  { id: 'music-rain', type: 'Music', name: 'Rain Desk', cost: 1200, accent: '#34d399', description: 'Gentle rain bed for the bubble and dashboard.' },
-  { id: 'visual-glass', type: 'Visual', name: 'Frosted Panels', cost: 900, accent: '#f472b6', description: 'Adds a brighter glass treatment to panels.' },
-  { id: 'visual-compact', type: 'Visual', name: 'Compact Mode', cost: 600, accent: '#fbbf24', description: 'Tighter spacing for dense planning days.' },
+  { id: 'music-lofi', type: 'Music', name: 'Lo-fi Focus Loop', cost: 800, accent: 'var(--shop-lofi)', description: 'Soft study ambience for deep work sessions.' },
+  { id: 'music-rain', type: 'Music', name: 'Rain Desk', cost: 1200, accent: 'var(--shop-rain)', description: 'Gentle rain bed for the bubble and dashboard.' },
+  { id: 'visual-glass', type: 'Visual', name: 'Frosted Panels', cost: 900, accent: 'var(--shop-glass)', description: 'Adds a brighter glass treatment to panels.' },
+  { id: 'visual-compact', type: 'Visual', name: 'Compact Mode', cost: 600, accent: 'var(--shop-compact)', description: 'Tighter spacing for dense planning days.' },
 ];
 
 const CORE_THEMES = THEMES.filter(t => t.id === 'default' || t.id === 'calmed-light');
@@ -313,27 +314,27 @@ const THEME_UNLOCK_NOTES = {
 };
 
 const INTEGRATION_PROVIDERS = [
-  { id: 'google', name: 'Google', accent: '#38bdf8', apps: ['Tasks', 'Calendar', 'Gmail'], tokenLabel: 'OAuth access token', settingLabel: 'Account email', settingKey: 'email' },
-  { id: 'notion', name: 'Notion', accent: '#f8fafc', apps: ['Databases', 'Tasks'], tokenLabel: 'Integration token', settingLabel: 'Database ID', settingKey: 'database_id' },
-  { id: 'jira', name: 'Jira', accent: '#60a5fa', apps: ['Issues', 'Projects'], tokenLabel: 'API token', settingLabel: 'Project key', settingKey: 'project_key' },
+  { id: 'google', name: 'Google', accent: 'var(--brand-google-blue)', apps: ['Tasks', 'Calendar', 'Gmail'], tokenLabel: 'OAuth access token', settingLabel: 'Account email', settingKey: 'email' },
+  { id: 'notion', name: 'Notion', accent: 'var(--color-ink)', apps: ['Databases', 'Tasks'], tokenLabel: 'Integration token', settingLabel: 'Database ID', settingKey: 'database_id' },
+  { id: 'jira', name: 'Jira', accent: 'var(--brand-jira-blue)', apps: ['Issues', 'Projects'], tokenLabel: 'API token', settingLabel: 'Project key', settingKey: 'project_key' },
 ];
 
 /* ─── PINCH categories — single source of truth (no emojis) ── */
 const PINCH_CATEGORIES = [
-  { id: 'passion', label: 'Passion', color: '#ec4899' },
-  { id: 'interest', label: 'Interest', color: '#38bdf8' },
-  { id: 'novelty', label: 'Novelty', color: '#fb923c' },
-  { id: 'challenge', label: 'Challenge', color: '#22c55e' },
-  { id: 'hurry', label: 'Hurry', color: '#f59e0b' },
+  { id: 'passion', label: 'Passion', color: 'var(--pinch-passion)' },
+  { id: 'interest', label: 'Interest', color: 'var(--pinch-interest)' },
+  { id: 'novelty', label: 'Novelty', color: 'var(--pinch-novelty)' },
+  { id: 'challenge', label: 'Challenge', color: 'var(--pinch-challenge)' },
+  { id: 'hurry', label: 'Hurry', color: 'var(--pinch-hurry)' },
 ];
 const PINCH_BY_ID = Object.fromEntries(PINCH_CATEGORIES.map(c => [c.id, c]));
 
 const getThemeLockNote = (theme) => THEME_UNLOCK_NOTES[theme.id] || `Unlocks at ${theme.cost} XP`;
 const getInterestDotColor = (task) => {
   if (task.interestTag && PINCH_BY_ID[task.interestTag]) return PINCH_BY_ID[task.interestTag].color;
-  if (task.priority === 'high') return '#fbbf24';
-  if (task.priority === 'medium') return '#38bdf8';
-  if (task.priority === 'low') return '#a78bfa';
+  if (task.priority === 'high') return 'var(--pinch-hurry)';
+  if (task.priority === 'medium') return 'var(--pinch-interest)';
+  if (task.priority === 'low') return 'var(--color-action)';
   return 'var(--text3)';
 };
 const formatVaultCaption = (task) => {
@@ -371,7 +372,11 @@ const PinchTag = ({ category }) => {
   return (
     <span
       className="d-pinch-tag"
-      style={{ color: cat.color, borderColor: cat.color + '66', background: cat.color + '1f' }}
+      style={{
+        color: cat.color,
+        borderColor: `color-mix(in srgb, ${cat.color} 40%, transparent)`,
+        background: `color-mix(in srgb, ${cat.color} 12%, transparent)`,
+      }}
     >
       {cat.label}
     </span>
@@ -394,8 +399,8 @@ const PinchFilterBar = ({ value, onChange }) => (
         className={`d-pinch-pill${value === cat.id ? ' active' : ''}`}
         onClick={() => onChange(cat.id)}
         style={value === cat.id
-          ? { background: cat.color + '33', borderColor: cat.color, color: 'var(--ink-primary, var(--text))' }
-          : { borderColor: cat.color + '80', color: cat.color }}
+          ? { background: `color-mix(in srgb, ${cat.color} 20%, transparent)`, borderColor: cat.color, color: 'var(--ink-primary, var(--text))' }
+          : { borderColor: `color-mix(in srgb, ${cat.color} 50%, transparent)`, color: cat.color }}
       >
         {cat.label}
       </button>
@@ -2130,242 +2135,238 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="d-root">
+    <div className="dp-shell d-root">
       {showLanguageOnboarding && (
         <LanguageOnboarding onComplete={() => setShowLanguageOnboarding(false)} />
       )}
 
-      {/* ── Title bar (draggable, frameless — UI/UX v1.4 Orb mark, no brain emoji) ── */}
-      <div className="d-titlebar">
-        <div className="d-titlebar-drag">
-          <div className="d-logo d-logo--orb" aria-hidden="true">
-            <DopaPalOrb
-              state="idle"
-              material={orbMaterial}
-              paletteId={orbPalette}
-              size={24}
-              reducedMotion={reducedMotion}
-            />
+      {IS_ELECTRON && (
+        <>
+          <div className="dp-electron-drag-strip" aria-hidden="true" />
+          <div className="dp-electron-controls">
+            <button type="button" className="dp-win-btn" onClick={minimize} aria-label="Minimize"><IconMinus /></button>
+            <button type="button" className="dp-win-btn" onClick={maximize} aria-label="Maximize"><IconMaximize /></button>
+            <button type="button" className="dp-win-btn dp-win-btn--close" onClick={close} aria-label="Close"><IconClose /></button>
           </div>
-          <span className="d-appname">DopaPal</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        </>
+      )}
 
-          <div className="d-titlebar-actions">
-            <button className="d-titlebar-btn" onClick={minimize}><IconMinus /></button>
-            <button className="d-titlebar-btn" onClick={maximize}><IconMaximize /></button>
-            <button className="d-titlebar-close" onClick={close}><IconClose /></button>
-          </div>
-        </div>
-      </div>
+      {/* ── Unified Interface System v1.1 Purple Rail (232px) ── */}
+      <AppRail
+        activeTab={tab}
+        onSelectTab={setTab}
+        userName={userName}
+        accountSub={t('nav.personalAccount')}
+      />
 
-      {/* ── Sidebar ─────────────────────────────────────── */}
-      <div className="d-layout">
-        <aside className={`d-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
-          <div className="d-sidebar-main">
-            <button
-              className="d-nav-btn d-sidebar-toggle"
-              onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-              title={t('nav.toggle')}
-              data-label={t('nav.toggle')}
-              style={{ marginBottom: 8 }}
-            >
-              <IconMenu />
-              {!isSidebarCollapsed && <span className="d-nav-label">{t('nav.menu')}</span>}
-            </button>
-            {[
-              { id: 'home', label: t('nav.today'), Icon: IconHome },
-              { id: 'sync-queue', label: t('nav.syncQueue'), Icon: IconSync },
-              { id: 'tasks', label: t('nav.taskMap'), Icon: IconTask },
-              { id: 'assistant', label: t('nav.assistant'), Icon: IconSparkle },
-              { id: 'proposals', label: t('nav.proposals'), Icon: IconChecklist },
-              { id: 'focus-orb', label: t('nav.focusOrb'), Icon: IconOrb },
-              { id: 'audio-lab', label: t('nav.audioLab'), Icon: IconMusic },
-            ].map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                className={`d-nav-btn${tab === id ? ' active' : ''}`}
-                onClick={() => setTab(id)}
-                data-label={label}
-              >
-                <Icon />
-                <span className="d-nav-label">{label}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="d-sidebar-tools">
-            {[
-              { id: 'profile', label: t('nav.profile'), Icon: IconBrain },
-              { id: 'shop', label: t('nav.shop'), Icon: IconShop },
-              { id: 'settings', label: t('nav.settings'), Icon: IconSettings },
-            ].map(({ id, label, Icon }) => (
-              id === 'profile' ? (
+      {showFloatingPlayer && !isPlayerDismissed && (
+        <div className="d-floating-player">
+          {(() => {
+            const ownedSounds = SHOP_ITEMS.filter(item => item.type === 'Music' && unlockedShopItems.includes(item.id));
+            const mixIds = customMixes.map(mix => `mix:${mix.id}`);
+            const ordered = [...ownedSounds.map(s => s.id), ...mixIds];
+            const displayMusic = activeMusic && activeMusic !== 'none' ? activeMusic : lastActiveMusic;
+            const idx = displayMusic ? ordered.indexOf(displayMusic) : -1;
+            const currentLabel = displayMusic ? getMusicLabel(displayMusic) : t('audioLab.noAudio');
+            return (
+              <div className="d-floating-player-inner">
                 <button
-                  key={id}
-                  className={`d-profile-nav${tab === id ? ' active' : ''}`}
-                  onClick={() => setTab(id)}
-                  data-label={label}
-                  aria-label={label}
+                  className={`d-floating-player-icon${audioPlayerRef.current ? ' playing' : ''}`}
+                  onClick={() => {
+                    if (audioPlayerRef.current) {
+                      setActiveMusic('none');
+                      localStorage.setItem('dopapal_active_music_v1', 'none');
+                    } else {
+                      setIsPlayerDismissed(false);
+                      setActiveMusic(activeMusic);
+                      localStorage.setItem('dopapal_active_music_v1', activeMusic);
+                    }
+                  }}
+                  title="Toggle Play"
                 >
-                  <div className="d-profile-nav-avatar">{(userName || 'D').trim().charAt(0).toUpperCase()}</div>
+                  <IconMusic />
                 </button>
-              ) : (
-                <button
-                  key={id}
-                  className={`d-icon-nav${tab === id ? ' active' : ''}`}
-                  onClick={() => setTab(id)}
-                  data-label={label}
-                  aria-label={label}
-                >
-                  <Icon />
-                </button>
-              )
-            ))}
-          </div>
-        </aside>
 
-        {showFloatingPlayer && !isPlayerDismissed && (
-          <div className="d-floating-player">
-            {(() => {
-              const ownedSounds = SHOP_ITEMS.filter(item => item.type === 'Music' && unlockedShopItems.includes(item.id));
-              const mixIds = customMixes.map(mix => `mix:${mix.id}`);
-              const ordered = [...ownedSounds.map(s => s.id), ...mixIds];
-              const displayMusic = activeMusic && activeMusic !== 'none' ? activeMusic : lastActiveMusic;
-              const idx = displayMusic ? ordered.indexOf(displayMusic) : -1;
-              const currentLabel = displayMusic ? getMusicLabel(displayMusic) : t('audioLab.noAudio');
-              return (
-                <div className="d-floating-player-inner">
+                <div className="d-floating-track-meta">
                   <button
-                    className={`d-floating-player-icon${audioPlayerRef.current ? ' playing' : ''}`}
+                    className="d-floating-player-name"
+                    onClick={() => setTab('audio-lab')}
+                    title={currentLabel}
+                  >
+                    {currentLabel}
+                  </button>
+                  <span className="d-floating-player-status">{
+                    isAudioPlaying ? t('audioLab.nowPlaying') :
+                      activeMusic && activeMusic !== 'none' ? t('audioLab.readyToPlay') :
+                        t('audioLab.stopped')
+                  }</span>
+                </div>
+
+                <button
+                  className="d-floating-player-close"
+                  onClick={() => {
+                    setShowFloatingPlayer(false);
+                    setIsPlayerDismissed(true);
+                    setLastActiveMusic(null);
+                  }}
+                  title="Close player"
+                >
+                  ✕
+                </button>
+
+                <div className="d-floating-player-controls">
+                  <button
+                    className="d-player-prev"
                     onClick={() => {
-                      if (audioPlayerRef.current) {
+                      if (ordered.length === 0) return;
+                      const nextIdx = idx > 0 ? idx - 1 : ordered.length - 1;
+                      setActiveMusic(ordered[nextIdx]);
+                      localStorage.setItem('dopapal_active_music_v1', ordered[nextIdx]);
+                    }}
+                    title="Previous"
+                  >
+                    ⏮
+                  </button>
+                  <button
+                    className="d-player-play"
+                    onClick={() => {
+                      if (!audioPlayerRef.current) {
+                        setIsPlayerDismissed(false);
+                        const toPlay = displayMusic || activeMusic || (ordered[0] || 'none');
+                        setActiveMusic(toPlay);
+                        localStorage.setItem('dopapal_active_music_v1', toPlay);
+                      } else {
                         setActiveMusic('none');
                         localStorage.setItem('dopapal_active_music_v1', 'none');
-                      } else {
-                        setIsPlayerDismissed(false);
-                        setActiveMusic(activeMusic);
-                        localStorage.setItem('dopapal_active_music_v1', activeMusic);
                       }
                     }}
-                    title="Toggle Play"
+                    title={audioPlayerRef.current ? 'Pause' : 'Play'}
                   >
-                    <IconMusic />
+                    {audioPlayerRef.current ? '⏸' : '▶'}
                   </button>
-
-                  <div className="d-floating-track-meta">
-                    <button
-                      className="d-floating-player-name"
-                      onClick={() => setTab('audio-lab')}
-                      title={currentLabel}
-                    >
-                      {currentLabel}
-                    </button>
-                    <span className="d-floating-player-status">{
-                      isAudioPlaying ? t('audioLab.nowPlaying') :
-                        activeMusic && activeMusic !== 'none' ? t('audioLab.readyToPlay') :
-                          t('audioLab.stopped')
-                    }</span>
-                  </div>
-
                   <button
-                    className="d-floating-player-close"
+                    className="d-player-next"
                     onClick={() => {
-                      setShowFloatingPlayer(false);
-                      setIsPlayerDismissed(true);
-                      setLastActiveMusic(null);
+                      if (ordered.length === 0) return;
+                      const nextIdx = idx < ordered.length - 1 ? idx + 1 : 0;
+                      setActiveMusic(ordered[nextIdx]);
+                      localStorage.setItem('dopapal_active_music_v1', ordered[nextIdx]);
                     }}
-                    title="Close player"
+                    title="Next"
                   >
-                    ✕
+                    ⏭
                   </button>
-
-                  <div className="d-floating-player-controls">
-                    <button
-                      className="d-player-prev"
-                      onClick={() => {
-                        if (ordered.length === 0) return;
-                        const nextIdx = idx > 0 ? idx - 1 : ordered.length - 1;
-                        setActiveMusic(ordered[nextIdx]);
-                        localStorage.setItem('dopapal_active_music_v1', ordered[nextIdx]);
-                      }}
-                      title="Previous"
-                    >
-                      ⏮
-                    </button>
-                    <button
-                      className="d-player-play"
-                      onClick={() => {
-                        if (!audioPlayerRef.current) {
-                          setIsPlayerDismissed(false);
-                          const toPlay = displayMusic || activeMusic || (ordered[0] || 'none');
-                          setActiveMusic(toPlay);
-                          localStorage.setItem('dopapal_active_music_v1', toPlay);
-                        } else {
-                          setActiveMusic('none');
-                          localStorage.setItem('dopapal_active_music_v1', 'none');
-                        }
-                      }}
-                      title={audioPlayerRef.current ? 'Pause' : 'Play'}
-                    >
-                      {audioPlayerRef.current ? '⏸' : '▶'}
-                    </button>
-                    <button
-                      className="d-player-next"
-                      onClick={() => {
-                        if (ordered.length === 0) return;
-                        const nextIdx = idx < ordered.length - 1 ? idx + 1 : 0;
-                        setActiveMusic(ordered[nextIdx]);
-                        localStorage.setItem('dopapal_active_music_v1', ordered[nextIdx]);
-                      }}
-                      title="Next"
-                    >
-                      ⏭
-                    </button>
-                  </div>
                 </div>
-              );
-            })()}
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* ── Main content scroll viewport ──────────────────────────────── */}
+      <main className="dp-shell-main">
+
+        {/* ══ TODAY TAB (Flow 8 Phase 1 reference screen 4-today/37-today-b.svg) ══ */}
+        {tab === 'home' && (
+          <TodayView
+            onTasksChanged={fetchTasksAndBubble}
+            onOpenSyncQueue={() => setTab('sync-queue')}
+            onOpenAssistant={() => setTab('assistant')}
+            onOpenAddModal={() => {
+              setShowAddTaskModal(true);
+              setAddTaskView('options');
+            }}
+          />
+        )}
+
+        {/* ══ WEEK / HABITS / VAULT RAIL SURFACES (Phase 3 folders 10, 11, 12) ══ */}
+        {tab === 'week' && (
+          <div className="dp-phase3-placeholder">
+            <span className="dp-phase3-kicker">{t('nav.week')}</span>
+            <h1 className="dp-phase3-title">{t('nav.week')}</h1>
+            <div className="dp-phase3-card">
+              <p className="dp-phase3-note">{t('shell.phase3Soon')}</p>
+              <div className="dp-phase3-links">
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('home')}>{t('nav.today')}</button>
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('tasks')}>{t('nav.tasks')}</button>
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('sync-queue')}>{t('nav.syncQueue')}</button>
+              </div>
+            </div>
           </div>
         )}
 
-        {/* ── Main content ──────────────────────────────── */}
-        <main className="d-main">
+        {tab === 'habits' && (
+          <div className="dp-phase3-placeholder">
+            <span className="dp-phase3-kicker">{t('nav.habits')}</span>
+            <h1 className="dp-phase3-title">{t('nav.habits')}</h1>
+            <div className="dp-phase3-card">
+              <p className="dp-phase3-note">{t('shell.phase3Soon')}</p>
+              <div className="dp-phase3-links">
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('home')}>{t('nav.today')}</button>
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('focus-orb')}>{t('nav.focusOrb')}</button>
+              </div>
+            </div>
+          </div>
+        )}
 
-          {/* ══ TODAY TAB (Flow 2: dashboard home Figure 12, check-up, close-out — SRS v1.4 FR-DAY-01..22) ══ */}
-          {tab === 'home' && (
-            <TodayView
-              onTasksChanged={fetchTasksAndBubble}
-              onOpenSyncQueue={() => setTab('sync-queue')}
-              onOpenAddModal={() => {
-                setShowAddTaskModal(true);
-                setAddTaskView('options');
-              }}
-            />
-          )}
+        {tab === 'vault' && (
+          <div className="dp-phase3-placeholder">
+            <span className="dp-phase3-kicker">{t('nav.vault')}</span>
+            <h1 className="dp-phase3-title">{t('nav.vault')}</h1>
+            <div className="dp-phase3-card">
+              {interestVaultEntries.length === 0 ? (
+                <p className="dp-phase3-note">{t('shell.phase3Soon')}</p>
+              ) : (
+                <div className="d-shop-vault">
+                  {interestVaultEntries.map(task => (
+                    <div key={task.id} className="d-shop-vault-item">
+                      <span className="d-shop-vault-dot" style={{ background: getInterestDotColor(task) }} />
+                      <div>
+                        <div className="d-shop-vault-label">{formatVaultCaption(task)}</div>
+                        <div className="d-shop-vault-meta">{task.priority ? `${task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}` : ''}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="dp-phase3-links">
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('assistant')}>{t('nav.assistant')}</button>
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('proposals')}>{t('nav.proposals')}</button>
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('focus-orb')}>{t('nav.focusOrb')}</button>
+              </div>
+            </div>
+          </div>
+        )}
 
-          {/* ══ SYNC QUEUE TAB (Flow 4: Screen 7 of 13 — SRS v1.4 FR-SYN-01..13) ══ */}
-          {tab === 'sync-queue' && (
-            <SyncQueueView onTasksChanged={fetchTasksAndBubble} />
-          )}
+        {/* ══ SYNC QUEUE TAB (Flow 4: Screen 7 of 13 — SRS v1.4 FR-SYN-01..13) ══ */}
+        {tab === 'sync-queue' && (
+          <SyncQueueView onTasksChanged={fetchTasksAndBubble} />
+        )}
 
-          {/* ══ TASKS TAB (Flow 8 — SRS v1.4 FR-TSK-01..16, Screen 9 of 13 warm paper rebuild) ══ */}
-          {tab === 'tasks' && (
-            <TasksView
-              onOpenAddTask={() => {
-                setShowAddTaskModal(true);
-                setAddTaskView('options');
-              }}
-              onTasksChanged={fetchTasksAndBubble}
-            />
-          )}
+        {/* ══ TASKS TAB (Flow 8 — SRS v1.4 FR-TSK-01..16, protected 5-tasks) ══ */}
+        {tab === 'tasks' && (
+          <TasksView
+            onOpenAddTask={() => {
+              setShowAddTaskModal(true);
+              setAddTaskView('options');
+            }}
+            onTasksChanged={fetchTasksAndBubble}
+          />
+        )}
 
-          {/* ══ ACCOUNT TAB ══ */}
-          {tab === 'profile' && (
-            <div className="d-section fade-in">
-              <div className="d-card">
-                <div className="d-card-header"><IconUser /><span>Profile</span></div>
-                <p className="d-field-help">This is your personal summary page. Use Account in Settings to edit the profile details that appear here.</p>
+        {/* ══ ACCOUNT / PROFILE TAB ══ */}
+        {tab === 'profile' && (
+          <div className="d-section fade-in" style={{ padding: 'var(--content-pad-top) var(--content-pad-inline-end) var(--content-pad-bottom) var(--content-pad-inline-start)' }}>
+            <div className="d-card">
+              <div className="d-card-header"><IconUser /><span>{t('nav.profile')}</span></div>
+              <div className="dp-phase3-links" style={{ marginBottom: 8 }}>
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('assistant')}>{t('nav.assistant')}</button>
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('proposals')}>{t('nav.proposals')}</button>
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('sync-queue')}>{t('nav.syncQueue')}</button>
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('focus-orb')}>{t('nav.focusOrb')}</button>
+                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('settings')}>{t('nav.settings')}</button>
+              </div>
+              <p className="d-field-help">This is your personal summary page. Use Account in Settings to edit the profile details that appear here.</p>
 
                 <div className="d-profile-hero">
                   <div className="d-profile-hero-avatar">{USER.avatar}</div>
@@ -3030,7 +3031,7 @@ export default function Dashboard() {
                         >
                           <div className="audio-lab-cartridge-head">
                             <div className="audio-lab-cartridge-left">
-                              <div className="audio-lab-cartridge-icon" style={{ background: item.accent ? `${item.accent}22` : overlayColor(0.08), color: item.accent || 'var(--accent)' }}>
+                              <div className="audio-lab-cartridge-icon" style={{ background: item.accent ? 'var(--color-soft-bg)' : overlayColor(0.08), color: item.accent || 'var(--accent)' }}>
                                 {isActiveSound ? <IconEqualizer size={18} /> : <IconMusic size={18} />}
                               </div>
                               <div className="audio-lab-cartridge-text">
@@ -3117,7 +3118,7 @@ export default function Dashboard() {
                       placeholder={t('audioLab.mixNamePlaceholder')}
                       style={{ padding: '14px 16px', borderRadius: '14px', border: `1px solid ${overlayColor(0.12)}`, background: 'var(--surface)', color: 'var(--text)', width: '100%' }}
                     />
-                    {mixBuilderError && <div style={{ color: '#f59e0b', fontSize: '12px' }}>{mixBuilderError}</div>}
+                    {mixBuilderError && <div style={{ color: 'var(--color-due)', fontSize: '12px' }}>{mixBuilderError}</div>}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                       <button
                         className="d-btn d-btn--primary"
@@ -3169,7 +3170,7 @@ export default function Dashboard() {
                           {deleteConfirmId === mix.id ? (
                             <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                               <span style={{ color: 'var(--text3)', fontSize: '12px' }}>{t('audioLab.removePrompt')}</span>
-                              <button onClick={() => deleteCustomMix(mix.id)} style={{ background: 'transparent', border: 'none', color: '#f87171', cursor: 'pointer', fontSize: '12px' }}>{t('common.yes')}</button>
+                              <button onClick={() => deleteCustomMix(mix.id)} style={{ background: 'transparent', border: 'none', color: 'var(--color-error-fg)', cursor: 'pointer', fontSize: '12px' }}>{t('common.yes')}</button>
                               <button onClick={() => setDeleteConfirmId(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text3)', cursor: 'pointer', fontSize: '12px' }}>{t('common.no')}</button>
                             </div>
                           ) : (
@@ -3348,7 +3349,7 @@ export default function Dashboard() {
                     return (
                       <div key={item.id} className="d-shop-item" style={{ borderColor: isActive ? item.accent : 'var(--border)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', minWidth: 0 }}>
-                          <div className="d-shop-item-icon" style={{ color: item.accent, background: `${item.accent}22` }}>
+                          <div className="d-shop-item-icon" style={{ color: item.accent, background: 'var(--color-soft-bg)' }}>
                             <IconMusic />
                           </div>
                           <div style={{ minWidth: 0 }}>
@@ -3364,9 +3365,9 @@ export default function Dashboard() {
                         </div>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                           {isActive ? (
-                            <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: item.accent, padding: '6px', borderRadius: '6px', transition: 'background 0.14s ease-out' }} onClick={() => { setActiveMusic('none'); localStorage.setItem('dopapal_active_music_v1', 'none'); }} onMouseEnter={e => e.target.style.background = `${item.accent}22`} onMouseLeave={e => e.target.style.background = 'transparent'} title="Stop audio"><IconStop size={18} /></button>
+                            <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: item.accent, padding: '6px', borderRadius: '6px', transition: 'background 0.14s ease-out' }} onClick={() => { setActiveMusic('none'); localStorage.setItem('dopapal_active_music_v1', 'none'); }} onMouseEnter={e => e.target.style.background = 'var(--color-soft-bg)'} onMouseLeave={e => e.target.style.background = 'transparent'} title="Stop audio"><IconStop size={18} /></button>
                           ) : isUnlocked ? (
-                            <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: item.accent, padding: '6px', borderRadius: '6px', transition: 'background 0.14s ease-out' }} onClick={() => equipShopItem(item)} onMouseEnter={e => e.target.style.background = `${item.accent}22`} onMouseLeave={e => e.target.style.background = 'transparent'} title="Play audio"><IconPlay size={18} /></button>
+                            <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: item.accent, padding: '6px', borderRadius: '6px', transition: 'background 0.14s ease-out' }} onClick={() => equipShopItem(item)} onMouseEnter={e => e.target.style.background = 'var(--color-soft-bg)'} onMouseLeave={e => e.target.style.background = 'transparent'} title="Play audio"><IconPlay size={18} /></button>
                           ) : (
                             <button className="d-btn" onClick={() => buyShopItem(item.id, item.cost)} style={{ background: 'var(--med)', color: 'var(--bg)' }}>
                               Buy
@@ -3389,7 +3390,7 @@ export default function Dashboard() {
                     return (
                       <div key={item.id} className="d-shop-item" style={{ borderColor: isActive ? item.accent : 'var(--border)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', minWidth: 0 }}>
-                          <div className="d-shop-item-icon" style={{ color: item.accent, background: `${item.accent}22` }}>
+                          <div className="d-shop-item-icon" style={{ color: item.accent, background: 'var(--color-soft-bg)' }}>
                             <IconSparkle />
                           </div>
                           <div style={{ minWidth: 0 }}>
@@ -3407,7 +3408,7 @@ export default function Dashboard() {
                           {isActive ? (
                             <button className="d-btn d-btn--secondary" onClick={() => { setActiveVisual('none'); localStorage.setItem('dopapal_active_visual_v1', 'none'); }} style={{ background: 'transparent', border: `1px solid ${item.accent}`, color: item.accent }}>Stop</button>
                           ) : isUnlocked ? (
-                            <button className="d-btn" onClick={() => equipShopItem(item)} style={{ background: item.accent, color: item.accent === '#fbbf24' ? 'var(--bg)' : 'var(--text-white)' }}>Use</button>
+                            <button className="d-btn" onClick={() => equipShopItem(item)} style={{ background: item.accent, color: 'var(--color-wordmark)' }}>Use</button>
                           ) : (
                             <button className="d-btn" onClick={() => buyShopItem(item.id, item.cost)} style={{ background: 'var(--med)', color: 'var(--bg)' }}>
                               Buy
@@ -3422,8 +3423,7 @@ export default function Dashboard() {
             </div>
           )}
 
-        </main>
-      </div >
+      </main>
 
       {
         floatingEmojis.map(f => (
@@ -3500,8 +3500,8 @@ export default function Dashboard() {
                     </div>
                   </button>
                   <button className="d-modal-btn" onClick={isRecording ? stopRecording : startRecording}>
-                    <div className="d-modal-icon" style={{ background: isRecording ? 'rgba(var(--high-rgb),.15)' : 'rgba(56,189,248,.15)', color: isRecording ? 'var(--high)' : '#38bdf8' }}>
-                      {isRecording ? <div className="b-dot" style={{ background: 'var(--high)', width: 12, height: 12, borderRadius: '50%' }} /> : <IconMic />}
+                    <div className="d-modal-icon" style={{ background: isRecording ? 'var(--color-error-pill-bg)' : 'var(--color-soft-bg)', color: isRecording ? 'var(--color-error-fg)' : 'var(--color-action)' }}>
+                      {isRecording ? <div className="b-dot" style={{ background: 'var(--color-error-fg)', width: 12, height: 12, borderRadius: '50%' }} /> : <IconMic />}
                     </div>
                     <div className="d-modal-text">
                       <strong>{isRecording ? t('modal.recordingStop') : t('bubble.voiceMemo')}</strong>
@@ -3509,7 +3509,7 @@ export default function Dashboard() {
                     </div>
                   </button>
                   <button className="d-modal-btn" onClick={() => setAddTaskView('manual')}>
-                    <div className="d-modal-icon" style={{ background: 'rgba(249,115,22,.15)', color: '#f97316' }}><IconKeyboard /></div>
+                    <div className="d-modal-icon" style={{ background: 'var(--color-soft-bg)', color: 'var(--color-action)' }}><IconKeyboard /></div>
                     <div className="d-modal-text">
                       <strong>{t('bubble.manualEntry')}</strong>
                       <span>{t('bubble.manualEntryDesc')}</span>
