@@ -146,10 +146,25 @@ def test_ac_set_02_notifications_and_theme_persist_across_sessions():
             }
 
             # Verify /api/v1/user/settings also returns the persisted theme (never silently dropped)
-            r_legacy = client.patch("/api/v1/user/settings", json={"theme": "paper-v12"})
+            r_legacy = client.patch("/api/v1/user/settings", json={"theme": "purple-white"})
             assert r_legacy.status_code == 200
-            assert r_legacy.json()["theme"] == "paper-v12"
-            assert client.get("/api/v1/settings").json()["theme"] == "paper-v12"
+            assert r_legacy.json()["theme"] == "purple-white"
+            assert client.get("/api/v1/settings").json()["theme"] == "purple-white"
+
+            # Flow 8 §2A #8: old 'paper-v12' is rejected on write, and any legacy DB row migrates on read
+            r_old = client.patch("/api/v1/settings", json={"theme": "paper-v12"})
+            assert r_old.status_code == 422
+            db_mig = SessionLocal()
+            try:
+                app_row = db_mig.query(AccountAppearance).first()
+                app_row.theme_id = "paper-v12"
+                db_mig.commit()
+            finally:
+                db_mig.close()
+            r_migrated = client.get("/api/v1/settings")
+            assert r_migrated.status_code == 200
+            assert r_migrated.json()["theme"] == "purple-white"
+            assert r_migrated.json()["appearance"]["theme"] == "purple-white"
 
         # Verify InterruptPolicy honors `checkup=False` stored in notification_preferences (FR-SET-02)
         db = SessionLocal()
@@ -386,7 +401,7 @@ def test_flow11_non_null_account_id_and_db_check_constraints():
         # DB CHECK constraint rejects invalid material directly at storage layer
         bad = AccountAppearance(
             account_id=u1.id + 99,
-            theme_id="paper-v12",
+            theme_id="purple-white",
             material="chrome_neon",
             palette="amber",
             text_size="standard",

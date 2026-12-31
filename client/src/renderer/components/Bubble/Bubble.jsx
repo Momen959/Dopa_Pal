@@ -1359,6 +1359,7 @@ export default function Bubble() {
                   reducedMotion={reducedMotion}
                   timerMinutes={liveTimerMinutes}
                   timerProgress={liveTimerProgress}
+                  timerLabel={`${liveTimerMinutes} ${t('common.minShort')}`}
                 />
               </div>
 
@@ -1509,10 +1510,11 @@ export default function Bubble() {
           state={liveOrbState}
           material={orbMaterial}
           paletteId={orbPalette}
-          size={76}
+          size={70}
           reducedMotion={reducedMotion}
           timerMinutes={liveTimerMinutes}
           timerProgress={liveTimerProgress}
+          timerLabel={`${liveTimerMinutes} ${t('common.minShort')}`}
         />
         {bubbleQueueCount > 0 && (
           <button

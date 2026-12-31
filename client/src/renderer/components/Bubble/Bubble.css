@@ -36,7 +36,7 @@
   box-shadow: none !important;
 }
 
-[data-theme="paper-v12"] .b-panel {
+[data-theme="purple-white"] .b-panel {
   background: var(--color-card-bg) !important;
   border: 1px solid var(--color-card-edge) !important;
   color: var(--color-ink) !important;
@@ -59,76 +59,76 @@
   padding-right: 2px;
 }
 
-[data-theme="paper-v12"] .b-menu-title,
-[data-theme="paper-v12"] .b-play-current-title,
-[data-theme="paper-v12"] .b-task-sentence {
+[data-theme="purple-white"] .b-menu-title,
+[data-theme="purple-white"] .b-play-current-title,
+[data-theme="purple-white"] .b-task-sentence {
   font-family: var(--font-serif);
   font-style: italic;
   color: var(--color-ink) !important;
 }
 
-[data-theme="paper-v12"] .b-menu-sub,
-[data-theme="paper-v12"] .b-play-current-meta,
-[data-theme="paper-v12"] .b-label,
-[data-theme="paper-v12"] .b-menu-desc {
+[data-theme="purple-white"] .b-menu-sub,
+[data-theme="purple-white"] .b-play-current-meta,
+[data-theme="purple-white"] .b-label,
+[data-theme="purple-white"] .b-menu-desc {
   color: var(--color-ink-muted) !important;
 }
 
-[data-theme="paper-v12"] .b-menu-btn {
+[data-theme="purple-white"] .b-menu-btn {
   background: var(--color-soft-bg) !important;
   border: 1px solid var(--color-card-edge) !important;
   color: var(--color-ink) !important;
 }
 
-[data-theme="paper-v12"] .b-menu-btn:hover {
+[data-theme="purple-white"] .b-menu-btn:hover {
   background: var(--color-chip-tasks-bg) !important;
   border-color: var(--color-action) !important;
 }
 
-[data-theme="paper-v12"] .b-menu-label {
+[data-theme="purple-white"] .b-menu-label {
   color: var(--color-ink) !important;
 }
 
-[data-theme="paper-v12"] .b-input,
-[data-theme="paper-v12"] .b-textarea {
+[data-theme="purple-white"] .b-input,
+[data-theme="purple-white"] .b-textarea {
   background: var(--color-soft-bg) !important;
   border: 1px solid var(--color-card-edge) !important;
   color: var(--color-ink) !important;
 }
 
-[data-theme="paper-v12"] .b-input:focus,
-[data-theme="paper-v12"] .b-textarea:focus {
+[data-theme="purple-white"] .b-input:focus,
+[data-theme="purple-white"] .b-textarea:focus {
   border-color: var(--color-action) !important;
   background: var(--color-ground) !important;
 }
 
-[data-theme="paper-v12"] .b-voice-btn {
+[data-theme="purple-white"] .b-voice-btn {
   background: var(--color-soft-bg) !important;
   border: 1px solid var(--color-action) !important;
   color: var(--color-action) !important;
 }
 
-[data-theme="paper-v12"] .b-voice-btn--active {
+[data-theme="purple-white"] .b-voice-btn--active {
   background: var(--color-due) !important;
   border-color: var(--color-due) !important;
   color: var(--color-wordmark) !important;
 }
 
-[data-theme="paper-v12"] .b-close,
-[data-theme="paper-v12"] .b-back {
+[data-theme="purple-white"] .b-close,
+[data-theme="purple-white"] .b-back {
   background: var(--color-card-bg) !important;
   border: 1px solid var(--color-card-edge) !important;
   color: var(--color-ink-muted) !important;
 }
 
-[data-theme="paper-v12"] .b-close:hover,
-[data-theme="paper-v12"] .b-back:hover {
+[data-theme="purple-white"] .b-close:hover,
+[data-theme="purple-white"] .b-back:hover {
   background: var(--color-soft-bg) !important;
   border-color: var(--color-action) !important;
   color: var(--color-action) !important;
 }
 
-[data-theme="paper-v12"] .b-ob {
+[data-theme="purple-white"] .b-ob {
   background: var(--color-card-bg) !important;
   border: 1.5px solid var(--color-card-edge) !important;
   color: var(--color-action) !important;
@@ -136,25 +136,25 @@
   backdrop-filter: none !important;
 }
 
-[data-theme="paper-v12"] .b-ob:hover {
+[data-theme="purple-white"] .b-ob:hover {
   background: var(--color-soft-bg) !important;
   border-color: var(--color-action) !important;
   color: var(--color-action) !important;
   box-shadow: var(--shadow-panel-lift) !important;
 }
 
-[data-theme="paper-v12"] .b-ob::after {
+[data-theme="purple-white"] .b-ob::after {
   background: var(--color-card-bg) !important;
   border: 1px solid var(--color-card-edge) !important;
   color: var(--color-ink) !important;
   box-shadow: var(--shadow-card) !important;
 }
 
-[data-theme="paper-v12"] .b-ow::after {
+[data-theme="purple-white"] .b-ow::after {
   border-color: var(--color-card-edge) !important;
 }
 
-[data-theme="paper-v12"] .b-submit-btn {
+[data-theme="purple-white"] .b-submit-btn {
   background: var(--color-action) !important;
   color: var(--color-wordmark) !important;
   border: none !important;

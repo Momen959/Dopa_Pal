@@ -188,7 +188,7 @@ def _seed_local_day(store: LocalEncryptedStore, account_id: int) -> dict[str, in
         )
         appearance = AccountAppearance(
             account_id=account_id,
-            theme_id="paper-v12",
+            theme_id="purple-white",
             material="jelly",
             palette="sage",
             text_size="large",

@@ -87,12 +87,14 @@
   --color-bubble-mid: #7B3FE4;
   --color-bubble-bot: #4A1C93;
   --color-bubble-face: #FDF9EE;
+  --color-bubble-pupil: #2E2140;
   --color-bubble-rim: #C9A6FF;
   --color-bubble-glow: #E7C9FF;
-  --color-bubble-inner-shadow: #2E144B;
+  --color-bubble-inner-shadow: #472072;
   --color-bubble-shadow: #4A1C93;
   --color-bubble-working: #A8B896;
   --color-bubble-error: #9E3A21;
+  --color-bubble-spark: #E9C46A;
   --color-bubble-specular: #FFFFFF;
 
   --color-mark-body: #7B3FE4;
@@ -409,8 +411,8 @@
   --orb-specular: var(--orb-pal-rose-specular);
 }
 
-/* ── Default Theme ('paper-v12' kept as persisted server ID; renders v1.1 Purple & White) ── */
-[data-theme="paper-v12"] {
+/* ── Default Theme ('purple-white', display label 'Purple & White') ── */
+[data-theme="purple-white"] {
   --color-ground: #FFFFFF;
   --color-rail: #6F51A0;
 }

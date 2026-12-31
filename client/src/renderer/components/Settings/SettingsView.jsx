@@ -48,7 +48,7 @@ export default function SettingsView({
   integrationStatuses = [],
   integrationSaving = false,
   integrationMessage = '',
-  unlockedThemes = ['paper-v12', 'default', 'calmed-light'],
+  unlockedThemes = ['purple-white', 'default', 'calmed-light'],
   onConnectGoogle,
   onDisconnectGoogle,
   onConnectNotion,

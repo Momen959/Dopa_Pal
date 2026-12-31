@@ -27,7 +27,8 @@ from app.core.database import Base
 ALLOWED_MATERIALS = ("gummy", "jelly", "putty")
 ALLOWED_PALETTES = ("amber", "plum", "sage", "rose")
 ALLOWED_TEXT_SIZES = ("compact", "standard", "large", "xlarge")
-ALLOWED_THEMES = ("paper-v12", "default", "calmed-light", "ocean", "sunset", "cyber", "gold")
+ALLOWED_THEMES = ("purple-white", "default", "calmed-light", "ocean", "sunset", "cyber", "gold")
+LEGACY_THEME_MAP = {"paper-v12": "purple-white"}
 ALLOWED_ASSISTANT_TONES = ("warm", "concise", "direct", "gentle")
 ALLOWED_STORAGE_MODES = ("server", "local_export")
 
@@ -85,7 +86,7 @@ class AccountAppearance(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, nullable=False
     )
     theme_id: Mapped[str] = mapped_column(
-        String(48), nullable=False, default="paper-v12", server_default="paper-v12"
+        String(48), nullable=False, default="purple-white", server_default="purple-white"
     )
     material: Mapped[str] = mapped_column(
         String(24), nullable=False, default="gummy", server_default="gummy"

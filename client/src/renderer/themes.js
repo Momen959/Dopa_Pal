@@ -46,11 +46,10 @@ export const ORB_PALETTES = [
   },
 ];
 
-// Note: persisted backend theme ID 'paper-v12' is retained for zero API/schema change (Rule 4)
-// and resolves in tokens.css to the approved Interface System v1.1 Purple & White palette.
+// Flow 8 §2A #8: stored theme ID is 'purple-white' with display label 'Purple & White'.
 export const THEMES = [
   {
-    id: 'paper-v12',
+    id: 'purple-white',
     name: 'Purple & White',
     cost: 0,
     accent: 'var(--swatch-purple)',
@@ -107,16 +106,27 @@ export const THEMES = [
   },
 ];
 
+export function normalizeThemeId(themeId) {
+  if (!themeId || themeId === 'paper-v12') return 'purple-white';
+  return THEMES.some(t => t.id === themeId) ? themeId : 'purple-white';
+}
+
 export function applyTheme(themeId) {
-  const theme = THEMES.find(t => t.id === themeId) || THEMES[0];
+  const id = normalizeThemeId(themeId);
+  const theme = THEMES.find(t => t.id === id) || THEMES[0];
   document.documentElement.setAttribute('data-theme', theme.id);
 }
 
 export function getActiveThemeId() {
   try {
-    return localStorage.getItem('dopapal_active_theme_v3') || 'paper-v12';
+    const stored = localStorage.getItem('dopapal_active_theme_v3');
+    const normalized = normalizeThemeId(stored);
+    if (stored === 'paper-v12') {
+      try { localStorage.setItem('dopapal_active_theme_v3', normalized); } catch {}
+    }
+    return normalized;
   } catch {
-    return 'paper-v12';
+    return 'purple-white';
   }
 }
 

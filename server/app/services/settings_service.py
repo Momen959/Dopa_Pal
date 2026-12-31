@@ -50,6 +50,7 @@ from app.models.settings import (
     ALLOWED_STORAGE_MODES,
     ALLOWED_TEXT_SIZES,
     ALLOWED_THEMES,
+    LEGACY_THEME_MAP,
     AccountAppearance,
     AccountSetting,
 )
@@ -73,6 +74,14 @@ def _utcnow_naive() -> datetime.datetime:
 # Appearance & Account Settings Helpers (ERD v1.4 Tables 23 & 26)
 # ---------------------------------------------------------------------------
 
+def normalize_theme_id(theme_id: Optional[str]) -> str:
+    """Map legacy stored theme IDs (e.g. `paper-v12`) onto `purple-white` (Flow 8 §2A #8)."""
+    raw = (theme_id or "").strip()
+    if raw in LEGACY_THEME_MAP:
+        return LEGACY_THEME_MAP[raw]
+    return raw if raw in ALLOWED_THEMES else "purple-white"
+
+
 def get_or_create_appearance(db: Session, account_id: int) -> AccountAppearance:
     row = (
         db.query(AccountAppearance)
@@ -82,7 +91,7 @@ def get_or_create_appearance(db: Session, account_id: int) -> AccountAppearance:
     if row is None:
         row = AccountAppearance(
             account_id=account_id,
-            theme_id="paper-v12",
+            theme_id="purple-white",
             material="gummy",
             palette="amber",
             text_size="standard",
@@ -92,6 +101,11 @@ def get_or_create_appearance(db: Session, account_id: int) -> AccountAppearance:
             updated_at=_utcnow_naive(),
         )
         db.add(row)
+        db.commit()
+        db.refresh(row)
+    elif row.theme_id in LEGACY_THEME_MAP:
+        row.theme_id = LEGACY_THEME_MAP[row.theme_id]
+        row.updated_at = _utcnow_naive()
         db.commit()
         db.refresh(row)
     return row
@@ -143,7 +157,7 @@ def set_assistant_tone(db: Session, account_id: int, tone: str) -> str:
 
 def serialize_appearance(row: AccountAppearance) -> dict[str, Any]:
     return {
-        "theme": row.theme_id,
+        "theme": normalize_theme_id(row.theme_id),
         "orb_material": row.material,
         "orb_palette": row.palette,
         "text_size": row.text_size,
@@ -194,7 +208,7 @@ def get_full_settings(db: Session, user: User) -> dict[str, Any]:
             serialize_appearance(appearance_row)
             if appearance_row is not None
             else {
-                "theme": "paper-v12",
+                "theme": "purple-white",
                 "orb_material": "gummy",
                 "orb_palette": "amber",
                 "text_size": "standard",

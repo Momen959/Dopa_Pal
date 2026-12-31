@@ -1,66 +1,9 @@
 import React from 'react';
 import { useLanguage } from '../../contexts/LanguageContext';
+import BrandMark from '../Bubble/BrandMark';
 import './AppShell.css';
 
-/**
- * Scaled 20-unit brand mark from 4-today/37-today-b.svg (Section 1 & 2):
- * Eye arcs scaled to 1.00, mouth scaled to 0.95, body fill var(--color-mark-body),
- * face stroke var(--color-mark-face). Zero hex literals.
- */
-export function BrandMark({ className = 'dp-rail-mark' }) {
-  return (
-    <svg
-      className={className}
-      viewBox="29 25 22 22"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <circle
-        cx="40.00"
-        cy="45.60"
-        r="7.20"
-        fill="var(--color-mark-shadow)"
-        opacity="0.30"
-      />
-      <path
-        d="M50.24 36.00 L50.14 37.33 L49.80 38.62 L49.26 39.84 L48.61 40.97 L47.86 42.03 L47.03 43.03 L46.09 43.93 L45.00 44.67 L43.81 45.19 L42.55 45.52 L41.28 45.69 L40.00 45.77 L38.71 45.78 L37.41 45.67 L36.11 45.39 L34.88 44.88 L33.75 44.14 L32.77 43.23 L31.94 42.18 L31.27 41.04 L30.77 39.82 L30.44 38.56 L30.27 37.28 L30.24 36.00 L30.31 34.72 L30.48 33.45 L30.79 32.18 L31.29 30.97 L32.00 29.86 L32.89 28.89 L33.91 28.07 L35.00 27.35 L36.15 26.72 L37.37 26.20 L38.66 25.86 L40.00 25.77 L41.32 25.95 L42.58 26.35 L43.77 26.91 L44.88 27.56 L45.93 28.28 L46.91 29.09 L47.81 30.01 L48.59 31.04 L49.25 32.17 L49.76 33.39 L50.10 34.67 L50.24 36.00 Z"
-        fill="var(--color-mark-body)"
-      />
-      <ellipse
-        cx="36.60"
-        cy="31.80"
-        rx="2.80"
-        ry="1.70"
-        fill="var(--color-mark-specular)"
-        opacity="0.45"
-        transform="rotate(-24 36.60 31.80)"
-      />
-      <g>
-        <path
-          d="M35.40 36.30 Q36.70 34.85 38.00 36.30"
-          fill="none"
-          stroke="var(--color-mark-face)"
-          strokeWidth="1.00"
-          strokeLinecap="round"
-        />
-        <path
-          d="M42.00 36.30 Q43.30 34.85 44.60 36.30"
-          fill="none"
-          stroke="var(--color-mark-face)"
-          strokeWidth="1.00"
-          strokeLinecap="round"
-        />
-        <path
-          d="M37.55 38.60 Q40.00 40.65 42.45 38.60"
-          fill="none"
-          stroke="var(--color-mark-face)"
-          strokeWidth="0.95"
-          strokeLinecap="round"
-        />
-      </g>
-    </svg>
-  );
-}
+export { BrandMark };
 
 /**
  * Hand-drawn 8-spoke Settings cog copied verbatim from 4-today/37-today-b.svg
@@ -112,7 +55,7 @@ export default function AppRail({
   return (
     <aside className="dp-rail" aria-label={t('nav.menu')}>
       <div className="dp-rail-brand">
-        <BrandMark />
+        <BrandMark size={14} className="dp-rail-mark" />
         <span className="dp-rail-wordmark">DopaPal</span>
       </div>
 

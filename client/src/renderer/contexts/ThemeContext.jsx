@@ -6,6 +6,7 @@ import {
   ORB_PALETTES,
   TEXT_SIZES,
   applyTheme,
+  normalizeThemeId,
   getActiveThemeId,
   getStoredOrbMaterial,
   getStoredOrbPalette,
@@ -44,8 +45,8 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     const onStorage = (e) => {
-      if (e.key === 'dopapal_active_theme_v3' && e.newValue && THEMES.some(t => t.id === e.newValue)) {
-        setThemeId(e.newValue);
+      if (e.key === 'dopapal_active_theme_v3' && e.newValue) {
+        setThemeId(normalizeThemeId(e.newValue));
       } else if (e.key === 'dopapal_orb_material' && e.newValue && ORB_MATERIALS.some(m => m.id === e.newValue)) {
         setOrbMaterialState(e.newValue);
       } else if (e.key === 'dopapal_orb_palette' && e.newValue && ORB_PALETTES.some(p => p.id === e.newValue)) {
@@ -61,7 +62,8 @@ export function ThemeProvider({ children }) {
   }, []);
 
   const hydrateAppearance = useCallback((appearance, fallbackTheme) => {
-    const nextTheme = appearance?.theme || fallbackTheme;
+    const rawTheme = appearance?.theme || fallbackTheme;
+    const nextTheme = rawTheme ? normalizeThemeId(rawTheme) : null;
     if (nextTheme && THEMES.some(t => t.id === nextTheme)) {
       setThemeId(nextTheme);
       try { localStorage.setItem('dopapal_active_theme_v3', nextTheme); } catch {}
@@ -151,7 +153,7 @@ export function ThemeProvider({ children }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    changeTheme(themeId === 'paper-v12' ? 'default' : 'paper-v12');
+    changeTheme(themeId === 'purple-white' ? 'default' : 'purple-white');
   }, [themeId, changeTheme]);
 
   return (

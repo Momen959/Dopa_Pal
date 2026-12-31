@@ -29,21 +29,19 @@
   z-index: 20;
 }
 
-/* Brand lockup: mark centered at (40, 36), wordmark at (58, 42) */
+/* Brand lockup: 14px mark (Flow 8 §2A Defect #2) + wordmark, first nav item stays at y=64 */
 .dp-rail-brand {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding-top: 25px;
-  padding-bottom: 17px;
-  padding-inline-start: 29px;
+  padding-top: 29px;
+  padding-bottom: 21px;
+  padding-inline-start: 33px;
   padding-inline-end: var(--space-4);
   -webkit-app-region: drag;
 }
 
 .dp-rail-mark {
-  width: 22px;
-  height: 22px;
   flex-shrink: 0;
   display: block;
 }

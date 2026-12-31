@@ -1,0 +1,25 @@
+/* ==========================================================================
+   DopaPal Nine-State Bubble & Brand Mark (Flow 8 Phase 2)
+   All colours come from styles/tokens.css. Zero hex literals.
+   ========================================================================== */
+
+.dp-bubble-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  flex-shrink: 0;
+  user-select: none;
+  line-height: 0;
+}
+
+.dp-bubble-svg {
+  display: block;
+  overflow: visible;
+}
+
+.dp-brand-mark {
+  display: block;
+  overflow: visible;
+  flex-shrink: 0;
+}

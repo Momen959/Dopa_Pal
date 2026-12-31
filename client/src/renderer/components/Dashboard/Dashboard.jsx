@@ -835,7 +835,7 @@ export default function Dashboard() {
 
   // Theme state
   const [userXp, setUserXp] = useState(0);
-  const [unlockedThemes, setUnlockedThemes] = useState(['paper-v12', 'default', 'calmed-light']);
+  const [unlockedThemes, setUnlockedThemes] = useState(['purple-white', 'default', 'calmed-light']);
   const [unlockedShopItems, setUnlockedShopItems] = useState([]);
   const [activeMusic, setActiveMusic] = useState('none');
   const [audioVolume, setAudioVolume] = useState(0.55);
@@ -1048,11 +1048,11 @@ export default function Dashboard() {
 
     const savedUnlocked = localStorage.getItem('dopapal_themes_v3');
     if (savedUnlocked) {
-      const merged = [...new Set([...JSON.parse(savedUnlocked), 'paper-v12', 'default', 'calmed-light'])];
+      const merged = [...new Set([...JSON.parse(savedUnlocked), 'purple-white', 'default', 'calmed-light'])];
       setUnlockedThemes(merged);
       localStorage.setItem('dopapal_themes_v3', JSON.stringify(merged));
     } else {
-      const seededThemes = ['paper-v12', 'default', 'calmed-light'];
+      const seededThemes = ['purple-white', 'default', 'calmed-light'];
       setUnlockedThemes(seededThemes);
       localStorage.setItem('dopapal_themes_v3', JSON.stringify(seededThemes));
     }

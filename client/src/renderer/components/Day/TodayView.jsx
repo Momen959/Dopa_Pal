@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import api from '../../services/api';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useTheme } from '../../contexts/ThemeContext';
 import { LOCALE_META } from '../../i18n/localeCatalog';
+import DopaPalBubble from '../Bubble/DopaPalBubble';
 import CheckUpView from './CheckUpView';
 import CloseOutView from './CloseOutView';
 import './Day.css';
@@ -18,7 +20,7 @@ function formatShortDeadline(iso, locale, t, dueTodayFlag) {
 }
 
 /**
- * Energy cost ramp bands (Flow 8 Section 5 #3 — logged in to-instinct.md):
+ * Energy cost ramp bands (Flow 8 §2A #5 — confirmed):
  *   >= 20  -> tier 4 (var(--color-energy-tier-4-bg) / var(--color-energy-tier-4-fg))
  *   15..19 -> tier 3 (var(--color-energy-tier-3-bg) / var(--color-energy-tier-3-fg))
  *   8..14  -> tier 2 (var(--color-energy-tier-2-bg) / var(--color-energy-tier-2-fg))
@@ -33,56 +35,7 @@ function energyTierClass(price) {
 }
 
 /**
- * Resting purple jelly companion bubble copied verbatim from 4-today/37-today-b.svg.
- * All colours consume styles/tokens.css variables (zero hex literals).
- * Phase 2 upgrades this to the full 9-state Bubble character component.
- */
-function RestingCompanionBubble() {
-  return (
-    <svg width="72" height="70" viewBox="952 424 98 94" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id="dp-today-bb-body" x1="0" y1="420" x2="0" y2="518" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="var(--color-bubble-top)" />
-          <stop offset="0.42" stopColor="var(--color-bubble-mid)" />
-          <stop offset="1" stopColor="var(--color-bubble-bot)" />
-        </linearGradient>
-        <radialGradient id="dp-today-bb-spec" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stopColor="var(--color-bubble-specular)" stopOpacity="0.90" />
-          <stop offset="0.5" stopColor="var(--color-bubble-specular)" stopOpacity="0.38" />
-          <stop offset="1" stopColor="var(--color-bubble-specular)" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id="dp-today-bb-glow" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stopColor="var(--color-bubble-glow)" stopOpacity="0.60" />
-          <stop offset="1" stopColor="var(--color-bubble-glow)" stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id="dp-today-bb-inshad" x1="0" y1="466" x2="0" y2="514" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="var(--color-bubble-inner-shadow)" stopOpacity="0" />
-          <stop offset="1" stopColor="var(--color-bubble-inner-shadow)" stopOpacity="0.55" />
-        </linearGradient>
-      </defs>
-      <ellipse cx="1000.00" cy="511.00" rx="21.00" ry="4.60" fill="var(--color-bubble-shadow)" opacity="0.26" />
-      <ellipse cx="1000.00" cy="509.50" rx="13.00" ry="3.10" fill="var(--color-bubble-shadow)" opacity="0.34" />
-      <path
-        d="M1046.53 470.00 L1046.30 474.21 L1045.41 478.33 L1043.94 482.29 L1042.01 486.05 L1039.77 489.61 L1037.32 493.00 L1034.70 496.27 L1031.86 499.38 L1028.71 502.27 L1025.21 504.81 L1021.37 506.87 L1017.25 508.41 L1012.97 509.45 L1008.65 510.10 L1004.32 510.49 L1000.00 510.72 L995.64 510.82 L991.22 510.71 L986.76 510.25 L982.34 509.32 L978.08 507.83 L974.08 505.78 L970.44 503.23 L967.18 500.27 L964.31 497.01 L961.84 493.52 L959.78 489.83 L958.15 485.99 L956.99 482.03 L956.26 478.02 L955.92 474.00 L955.89 470.00 L956.09 466.01 L956.51 462.02 L957.20 458.02 L958.27 454.06 L959.83 450.20 L961.96 446.56 L964.63 443.23 L967.76 440.27 L971.21 437.65 L974.86 435.29 L978.64 433.14 L982.56 431.17 L986.66 429.45 L990.96 428.10 L995.44 427.29 L1000.00 427.12 L1004.53 427.62 L1008.90 428.71 L1013.07 430.25 L1017.03 432.09 L1020.80 434.10 L1024.44 436.27 L1027.94 438.60 L1031.27 441.16 L1034.38 443.98 L1037.21 447.07 L1039.72 450.42 L1041.89 453.99 L1043.72 457.77 L1045.16 461.71 L1046.13 465.81 L1046.53 470.00 Z"
-        fill="url(#dp-today-bb-body)"
-      />
-      <ellipse cx="1000.00" cy="486.00" rx="27.00" ry="19.00" fill="url(#dp-today-bb-glow)" />
-      <path
-        d="M1046.53 470.00 L1046.30 474.21 L1045.41 478.33 L1043.94 482.29 L1042.01 486.05 L1039.77 489.61 L1037.32 493.00 L1034.70 496.27 L1031.86 499.38 L1028.71 502.27 L1025.21 504.81 L1021.37 506.87 L1017.25 508.41 L1012.97 509.45 L1008.65 510.10 L1004.32 510.49 L1000.00 510.72 L995.64 510.82 L991.22 510.71 L986.76 510.25 L982.34 509.32 L978.08 507.83 L974.08 505.78 L970.44 503.23 L967.18 500.27 L964.31 497.01 L961.84 493.52 L959.78 489.83 L958.15 485.99 L956.99 482.03 L956.26 478.02 L955.92 474.00 L955.89 470.00 L956.09 466.01 L956.51 462.02 L957.20 458.02 L958.27 454.06 L959.83 450.20 L961.96 446.56 L964.63 443.23 L967.76 440.27 L971.21 437.65 L974.86 435.29 L978.64 433.14 L982.56 431.17 L986.66 429.45 L990.96 428.10 L995.44 427.29 L1000.00 427.12 L1004.53 427.62 L1008.90 428.71 L1013.07 430.25 L1017.03 432.09 L1020.80 434.10 L1024.44 436.27 L1027.94 438.60 L1031.27 441.16 L1034.38 443.98 L1037.21 447.07 L1039.72 450.42 L1041.89 453.99 L1043.72 457.77 L1045.16 461.71 L1046.13 465.81 L1046.53 470.00 Z"
-        fill="url(#dp-today-bb-inshad)"
-      />
-      <ellipse cx="984.00" cy="452.00" rx="17.00" ry="9.50" fill="url(#dp-today-bb-spec)" transform="rotate(-24.0 984.0 452.0)" />
-      <ellipse cx="1013.00" cy="463.00" rx="4.20" ry="2.50" fill="url(#dp-today-bb-spec)" />
-      <path d="M962.50 449.50 A44 44 0 0 1 1028.00 452.50" fill="none" stroke="var(--color-bubble-rim)" strokeWidth="1.70" opacity="0.55" strokeLinecap="round" />
-      <path d="M978.30 471.80 Q984.90 465.60 991.50 471.80" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.60" strokeLinecap="round" />
-      <path d="M1008.50 471.80 Q1015.10 465.60 1021.70 471.80" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.60" strokeLinecap="round" />
-      <path d="M988.00 480.60 Q1000.00 492.60 1012.00 480.60" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.30" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-/**
- * Flow 8 Phase 1 — Reference Today Screen (4-today/37-today-b.svg, FR-DAY-01..22).
+ * Flow 8 Phase 1 & 2 — Reference Today Screen (4-today/37-today-b.svg, FR-DAY-01..22).
  * Presentation-only update: all endpoints, state, check-up, close-out, interrupts,
  * and ranking weights behaviour remain untouched.
  */
@@ -93,6 +46,7 @@ export default function TodayView({
   onOpenAssistant,
 }) {
   const { t, tp, lang, direction } = useLanguage();
+  const { orbMaterial, orbPalette, reducedMotion } = useTheme();
   const [mode, setMode] = useState('today'); // 'today' | 'checkup' | 'closeout'
   const [dayData, setDayData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -597,7 +551,13 @@ export default function TodayView({
           aria-label={t('nav.assistant')}
           title={t('nav.assistant')}
         >
-          <RestingCompanionBubble />
+          <DopaPalBubble
+            state={busy ? 'working' : balanceRemaining <= 0 ? 'low-energy' : 'idle'}
+            size={70}
+            material={orbMaterial}
+            paletteId={orbPalette}
+            reducedMotion={reducedMotion}
+          />
         </button>
       </div>
     </div>
