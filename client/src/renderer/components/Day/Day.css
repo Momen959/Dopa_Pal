@@ -653,6 +653,124 @@
   outline-offset: 2px;
 }
 
+/* 40-hard-deadline-banner-b (804x96 cream lift banner above the two Today columns) */
+.dp-hd-banner {
+  width: 100%;
+  max-width: 804px;
+  min-height: 96px;
+  padding: var(--space-5) var(--space-6);
+  box-sizing: border-box;
+  border-radius: var(--radius-deck-backdrop);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-card-bg);
+  box-shadow: var(--shadow-auth-card);
+  margin-bottom: var(--space-5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.dp-hd-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.dp-hd-banner-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  color: var(--color-kicker-detail);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-kicker);
+}
+
+.dp-hd-banner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-kicker-detail);
+  flex-shrink: 0;
+}
+
+.dp-hd-banner-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-card);
+  font-weight: var(--weight-serif-italic);
+  font-variation-settings: var(--font-serif-settings-card);
+  color: var(--color-ink);
+  line-height: var(--lh-card);
+}
+
+.dp-hd-banner-msg {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  color: var(--color-ink-muted);
+  line-height: var(--lh-compact);
+}
+
+.dp-hd-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-shrink: 0;
+}
+
+.dp-hd-btn {
+  height: 38px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition: opacity 120ms ease, border-color 120ms ease;
+}
+
+.dp-hd-btn--primary {
+  min-width: 130px;
+  border: none;
+  background: var(--color-action);
+  color: var(--color-card-bg);
+}
+
+.dp-hd-btn--soft {
+  min-width: 86px;
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-soft-bg);
+  color: var(--color-ink);
+}
+
+.dp-hd-btn--soft:hover:not(:disabled) {
+  border-color: var(--color-action);
+}
+
+.dp-hd-btn:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.dp-hd-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
 /* Resize Proposal & Hard-Deadline Banner */
 .dp-proposal-banner {
   background: var(--color-card-bg);

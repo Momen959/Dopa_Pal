@@ -80,6 +80,10 @@
   --color-error-fg: #9E3A21;
   /* 35-draft-card-invalid-b.svg missing-field underline */
   --color-warning-underline: #C98A3F;
+  /* 11-onboarding-model-unavailable-b.svg model-offline amber banner */
+  --color-warning-banner-bg: #F9E9C8;
+  --color-warning-banner-edge: #E0C287;
+  --color-warning-banner-fg: #8A5A16;
   /* 108-settings-account-saved-b.svg neutral status pill (Revoked / Expired) */
   --color-neutral-pill-bg: #E4DAC6;
 
@@ -195,6 +199,7 @@
   --radius-soft: 12px;
   --radius-card: 14px;
   --radius-deck-backdrop: 16px;
+  --radius-skip-card: 18px;
   --radius-modal: 22px;
   --radius-deck: 28px;
   --radius-pill: 999px;

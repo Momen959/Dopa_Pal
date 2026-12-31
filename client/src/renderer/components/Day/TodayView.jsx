@@ -6,6 +6,7 @@ import { LOCALE_META } from '../../i18n/localeCatalog';
 import DopaPalBubble from '../Bubble/DopaPalBubble';
 import CheckUpView from './CheckUpView';
 import CloseOutView from './CloseOutView';
+import HardDeadlineBanner from './HardDeadlineBanner';
 import './Day.css';
 
 function formatShortDeadline(iso, locale, t, dueTodayFlag) {
@@ -243,38 +244,23 @@ export default function TodayView({
         </div>
       </header>
 
-      {/* ── Delivered Hard-Deadline Interrupt (FR-INT-03, FR-INT-04, FR-INT-07) ── */}
+      {/* ── Delivered Hard-Deadline Interrupt (40-hard-deadline-banner-b; FR-INT-03, FR-INT-04, FR-INT-07) ── */}
       {hardInterrupt && !focusOn && (
-        <div className="dp-proposal-banner">
-          <h2 className="dp-proposal-title">{t('day.hardDeadlineTitle', { title: hardInterrupt.title })}</h2>
-          <p className="dp-ritual-sub" style={{ textAlign: 'start' }}>{hardInterrupt.message}</p>
-          <div className="dp-closeout-actions" style={{ justifyContent: 'flex-start' }}>
-            <button
-              type="button"
-              className="dp-btn-plum"
-              disabled={busy}
-              onClick={async () => {
-                await api.actOnInterrupt(hardInterrupt.event_id, 'start_now').catch(() => {});
-                setHardInterrupt(null);
-              }}
-            >
-              {t('day.startItNow')}
-            </button>
-            <button
-              type="button"
-              className="dp-btn-paper"
-              disabled={busy}
-              onClick={async () => {
-                await api.actOnInterrupt(hardInterrupt.event_id, 'move').catch(() => {});
-                setHardInterrupt(null);
-                loadToday();
-                if (onTasksChanged) onTasksChanged();
-              }}
-            >
-              {t('day.moveToTomorrow')}
-            </button>
-          </div>
-        </div>
+        <HardDeadlineBanner
+          title={hardInterrupt.title}
+          message={hardInterrupt.message}
+          busy={busy}
+          onStartNow={async () => {
+            await api.actOnInterrupt(hardInterrupt.event_id, 'start_now').catch(() => {});
+            setHardInterrupt(null);
+          }}
+          onMove={async () => {
+            await api.actOnInterrupt(hardInterrupt.event_id, 'move').catch(() => {});
+            setHardInterrupt(null);
+            loadToday();
+            if (onTasksChanged) onTasksChanged();
+          }}
+        />
       )}
 
       {/* ── Quiet pre-open Sync Queue strip (FR-SYN-11, zero sidebar badge) ── */}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import DopaPalOrb from '../Orb/DopaPalOrb';
+import DopaPalBubble from '../Bubble/DopaPalBubble';
 import { useLanguage, detectSystemLanguage } from '../../contexts/LanguageContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import api from '../../services/api';
@@ -12,13 +12,302 @@ import {
 import './OnboardingFlow.css';
 
 /**
- * Flow 7b Part 2 + Flow 7c Part 3 — Voice-First Resumable Onboarding Conversation
+ * Pure presentational card surface for 1-first-run Batch 2 screens (08..11):
+ *   - 08-onboarding-language-b
+ *   - 09-onboarding-choices-b
+ *   - 10-onboarding-not-understood-b
+ *   - 11-onboarding-model-unavailable-b
+ */
+export function OnboardingCardSurface({
+  t,
+  dir,
+  orbMaterial,
+  orbPalette,
+  reducedMotion,
+  isLocal = false,
+  voiceActive = true,
+  onToggleVoice,
+  listening = false,
+  busy = false,
+  stepNumber = 1,
+  totalQuestions = 6,
+  question,
+  orderedLanguages = [],
+  selectedChoiceId = null,
+  statusMsg = '',
+  modelUnavailable = false,
+  typedAnswer = '',
+  setTypedAnswer,
+  canOfferFirstTask = false,
+  onRepeat,
+  onVoiceCapture,
+  onSelectLanguage,
+  onSelectChoice,
+  onSubmitTyped,
+  onSkip,
+  onFinishFirstTask,
+  onRetryModel,
+}) {
+  const isLangQ = Boolean(question?.is_language_picker);
+  const screenId = isLangQ
+    ? '08-onboarding-language'
+    : modelUnavailable
+      ? '11-onboarding-model-unavailable'
+      : statusMsg
+        ? '10-onboarding-not-understood'
+        : '09-onboarding-choices';
+
+  const effectiveVoiceOn = voiceActive && !modelUnavailable;
+  const primaryPrompt =
+    isLangQ && (question?.language === 'en' || !question?.prompt)
+      ? LOCALE_META.ar.questionPrompt
+      : (question?.prompt || LOCALE_META.ar.questionPrompt);
+  const primaryDir = isLangQ && question?.language === 'en' ? 'rtl' : dir;
+
+  return (
+    <div className="dp-onb-shell" dir={dir} data-screen={screenId}>
+      <div className="dp-onb-wordmark">DopaPal</div>
+
+      <div className={`dp-onb-card${isLangQ ? ' dp-onb-card--language' : ''}`}>
+        {isLangQ ? (
+          <>
+            {/* 08-onboarding-language-b top header: centered bubble, Voice: On top-right, 1 / 6 below bubble */}
+            <div className="dp-onb-top dp-onb-top--lang">
+              <button
+                type="button"
+                className={`dp-onb-voice-pill dp-onb-voice-pill--sm dp-onb-top-voice-abs${effectiveVoiceOn ? '' : ' is-off'}`}
+                onClick={onToggleVoice}
+              >
+                {effectiveVoiceOn ? t('onboarding.voiceOn') : t('onboarding.voiceOff')}
+              </button>
+              <div className="dp-onb-bubble-center">
+                <DopaPalBubble
+                  state={listening ? 'listening' : busy ? 'thinking' : 'idle'}
+                  material={orbMaterial}
+                  paletteId={orbPalette}
+                  size={96}
+                  reducedMotion={reducedMotion}
+                />
+              </div>
+              <span className="dp-onb-counter-pill dp-onb-counter-pill--sm">
+                {stepNumber} / {totalQuestions}
+              </span>
+            </div>
+
+            <h1 className="dp-onb-lang-title" dir={primaryDir}>{primaryPrompt}</h1>
+            <p className="dp-onb-lang-sub" dir="ltr">{LOCALE_META.en.questionPrompt}</p>
+
+            <div className="dp-onb-inline-actions">
+              <button
+                type="button"
+                className="dp-onb-action-link"
+                disabled={busy}
+                onClick={onRepeat}
+              >
+                {t('onboarding.repeatQuestion')}
+              </button>
+              <button
+                type="button"
+                className="dp-onb-action-link"
+                disabled={busy || listening}
+                onClick={onVoiceCapture}
+              >
+                {listening ? t('onboarding.listening') : t('onboarding.answerByVoice')}
+              </button>
+            </div>
+
+            {statusMsg && <div className="dp-onb-feedback-line">{statusMsg}</div>}
+
+            <div className="dp-onb-lang-grid">
+              {orderedLanguages.map((option) => {
+                const badgeText = option.isComplete
+                  ? t('locale.chipComplete')
+                  : option.allSurfacesCovered
+                    ? t('locale.chipAwaiting', {
+                        covered: option.coveredCount,
+                        total: option.totalSurfaces,
+                      })
+                    : t('locale.chipFallback');
+                const fullDesc = option.isComplete
+                  ? t('locale.completeBadge')
+                  : option.allSurfacesCovered
+                    ? t('locale.coveredAwaitingBadge', {
+                        covered: option.coveredCount,
+                        total: option.totalSurfaces,
+                      })
+                    : t('locale.fallbackNotice', {
+                        surfaces: option.uncoveredSurfaces.map((s) => t(`surface.${s}`)).join(', '),
+                      });
+                return (
+                  <button
+                    key={option.code}
+                    type="button"
+                    className="dp-onb-lang-cell"
+                    title={fullDesc}
+                    aria-label={`${option.native} (${option.label}) — ${fullDesc}`}
+                    disabled={busy}
+                    onClick={() => onSelectLanguage?.(option.code)}
+                  >
+                    <span className="dp-onb-lang-native" dir={option.dir}>{option.native}</span>
+                    <span className="dp-onb-lang-bottom">
+                      <span className="dp-onb-lang-en" dir="ltr">
+                        {option.code === 'en' ? '' : option.label}
+                      </span>
+                      <span className="dp-onb-lang-badge">{badgeText}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="dp-onb-footnote">
+              {isLocal ? t('onboarding.localBadge') : t('locale.ttsUnifiedNote')}
+            </p>
+          </>
+        ) : (
+          <>
+            {/* 09 / 10 / 11 top bar: 1 / 6 left, centered 96px bubble, VOICE: ON/OFF right */}
+            <div className="dp-onb-top">
+              <span className="dp-onb-counter-pill">
+                {stepNumber} / {totalQuestions}
+              </span>
+              <div className="dp-onb-bubble-center">
+                <DopaPalBubble
+                  state={listening ? 'listening' : busy ? 'thinking' : 'idle'}
+                  material={orbMaterial}
+                  paletteId={orbPalette}
+                  size={96}
+                  reducedMotion={reducedMotion}
+                />
+              </div>
+              <button
+                type="button"
+                className={`dp-onb-voice-pill${effectiveVoiceOn ? '' : ' is-off'}`}
+                onClick={onToggleVoice}
+              >
+                {effectiveVoiceOn ? t('onboarding.voiceOn') : t('onboarding.voiceOff')}
+              </button>
+            </div>
+
+            <h1 className="dp-onb-question" dir="auto">{question?.prompt}</h1>
+
+            {/* 2-3 tappable radio choice cards (FR-ONB-14) */}
+            <div className="dp-onb-choices" role="radiogroup" aria-label={question?.prompt}>
+              {(question?.choices || []).map((ch) => {
+                const isSelected = selectedChoiceId === ch.choice_id;
+                return (
+                  <button
+                    key={ch.choice_id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    className={`dp-onb-choice-card${isSelected ? ' is-selected' : ''}`}
+                    disabled={busy}
+                    onClick={() => onSelectChoice?.(ch.choice_id)}
+                  >
+                    <span className="dp-onb-radio" aria-hidden="true">
+                      {isSelected && <span className="dp-onb-radio-dot" />}
+                    </span>
+                    <span className="dp-onb-choice-text">
+                      <span className="dp-onb-choice-label" dir="auto">{ch.label}</span>
+                      {ch.description && (
+                        <span className="dp-onb-choice-sub" dir="auto">{ch.description}</span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 10 Not-understood inline clay italic feedback */}
+            {!modelUnavailable && statusMsg && (
+              <p className="dp-onb-feedback-line" role="status">{statusMsg}</p>
+            )}
+
+            {/* 11 Model-unavailable amber notice */}
+            {modelUnavailable && (
+              <div className="dp-onb-model-notice" role="status">
+                <span className="dp-onb-model-notice-title">
+                  {t('onboarding.modelUnavailableTitle')}
+                </span>
+                <span className="dp-onb-model-notice-sub">
+                  {t('onboarding.modelUnavailableSub')}
+                </span>
+              </div>
+            )}
+
+            {/* Typed answer always available without ending voice path (FR-ONB-13, FR-ONB-14) */}
+            <form
+              className="dp-onb-type-row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!typedAnswer.trim()) return;
+                onSubmitTyped?.(typedAnswer.trim());
+              }}
+            >
+              <input
+                type="text"
+                className="dp-onb-input"
+                value={typedAnswer}
+                onChange={(e) => setTypedAnswer?.(e.target.value)}
+                placeholder={t('onboarding.typePlaceholder')}
+                disabled={busy}
+              />
+              {typedAnswer.trim() && (
+                <button type="submit" className="dp-onb-send-btn" disabled={busy}>
+                  {t('common.send')}
+                </button>
+              )}
+            </form>
+
+            {/* Footer: Skip (no default, FR-ONB-12) + First-task offer (FR-ONB-03) or Try again (11) */}
+            <div className="dp-onb-footer">
+              <button
+                type="button"
+                className="dp-onb-skip-link"
+                disabled={busy}
+                onClick={onSkip}
+              >
+                {t('onboarding.skipQuestion')}
+              </button>
+
+              {modelUnavailable ? (
+                <button
+                  type="button"
+                  className="dp-onb-offer-link"
+                  disabled={busy}
+                  onClick={onRetryModel}
+                >
+                  {t('onboarding.tryAgain')}
+                </button>
+              ) : (
+                canOfferFirstTask && (
+                  <button
+                    type="button"
+                    className="dp-onb-offer-link"
+                    disabled={busy}
+                    onClick={onFinishFirstTask}
+                  >
+                    {t('onboarding.startFirstTask')}
+                  </button>
+                )
+              )}
+            </div>
+
+            <p className="dp-onb-footnote">{t('onboarding.footnote')}</p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Flow 7b Part 2 + Flow 7c Part 3 + Flow 8 Phase 3 (08..11) — Voice-First Resumable Onboarding
  * (FR-ONB-01..18, FR-LOC-01..11, AC-ACC-07, AC-ACC-08, AC-ACC-10, AC-ACC-11).
  *
- * - Zero language special-casing: every UI label routes through `useLanguage().t()`.
- * - Works identically in Server mode (`/onboarding/sessions`) and Local mode (stateless
- *   `/local-compute/onboarding/step` + `/local-compute/onboarding/speak`, persisting profile
- *   fields ONLY in the encrypted device DB and leaving ZERO profile rows on PostgreSQL).
+ * Presentation only in Flow 8: keeps all server/local onboarding endpoints, encrypted `.dpdb`
+ * persistence, voice TTS/STT, skip, repeat, and offline scripted fallback behavior intact.
  */
 export default function OnboardingFlow({ account, onComplete }) {
   const { t, lang, spokenLang, changeLanguage } = useLanguage();
@@ -38,6 +327,7 @@ export default function OnboardingFlow({ account, onComplete }) {
   const [voiceActive, setVoiceActive] = useState(true);
   const [listening, setListening] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
+  const [modelUnavailable, setModelUnavailable] = useState(false);
   const audioRef = useRef(null);
 
   const orderedLanguages = useMemo(
@@ -45,9 +335,8 @@ export default function OnboardingFlow({ account, onComplete }) {
     [detectedLocale]
   );
 
-  // Speak any onboarding question aloud via server stateless TTS (falling back to browser Web Speech)
   const speakQuestion = async (promptText, targetLang) => {
-    if (!voiceActive || !promptText) return;
+    if (!voiceActive || modelUnavailable || !promptText) return;
     const effLang = targetLang || spokenLang || lang || detectedLocale;
     try {
       const res = await api.localOnboardingSpeak({ text: promptText, language: effLang });
@@ -73,46 +362,46 @@ export default function OnboardingFlow({ account, onComplete }) {
     }
   };
 
-  useEffect(() => {
-    let active = true;
-    const init = async () => {
-      try {
-        let res;
-        if (isLocal) {
-          res = await api.localOnboardingStep({
-            depth: 'onboarding',
-            language: detectedLocale,
-            detected_locale: detectedLocale,
-            action: 'start',
-            input_mode: 'voice',
-          });
-        } else {
-          res = await api.startOrResumeConversation({
-            depth: 'onboarding',
-            input_mode: 'voice',
-            detected_locale: detectedLocale,
-          });
-        }
-        if (!active) return;
-        setSessionState(res);
-        if (res?.current_question?.prompt) {
-          speakQuestion(res.current_question.prompt, res.voice?.language || detectedLocale);
-        }
-      } catch (err) {
-        if (active) setStatusMsg(err?.response?.data?.detail || t('onboarding.opening'));
-      } finally {
-        if (active) setLoading(false);
+  const loadSession = async () => {
+    setLoading(true);
+    try {
+      let res;
+      if (isLocal) {
+        res = await api.localOnboardingStep({
+          depth: 'onboarding',
+          language: detectedLocale,
+          detected_locale: detectedLocale,
+          action: 'start',
+          input_mode: 'voice',
+        });
+      } else {
+        res = await api.startOrResumeConversation({
+          depth: 'onboarding',
+          input_mode: 'voice',
+          detected_locale: detectedLocale,
+        });
       }
-    };
-    init();
+      setSessionState(res);
+      setModelUnavailable(Boolean(res?.model_unavailable));
+      if (res?.current_question?.prompt && !res?.model_unavailable) {
+        speakQuestion(res.current_question.prompt, res.voice?.language || detectedLocale);
+      }
+    } catch (err) {
+      setModelUnavailable(true);
+      setStatusMsg(err?.response?.data?.detail || t('onboarding.opening'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadSession();
     return () => {
-      active = false;
       if (audioRef.current) audioRef.current.pause();
     };
   }, [isLocal, detectedLocale]);
 
   const finishLocalAndPersist = async (finalLang, allUpdates) => {
-    // Write profile updates into the local encrypted store on Electron (never PostgreSQL!)
     if (window.electronAPI?.localStoreWrite && account?.account_id) {
       try {
         const existing = (await window.electronAPI.localStoreRead?.(account.account_id)) || { tables: {} };
@@ -122,7 +411,7 @@ export default function OnboardingFlow({ account, onComplete }) {
           const provUntil = upd.provisional_days
             ? new Date(Date.now() + upd.provisional_days * 86400 * 1000).toISOString()
             : null;
-          const idx = profileRows.findIndex(r => r.facet === upd.facet);
+          const idx = profileRows.findIndex((r) => r.facet === upd.facet);
           const row = {
             account_id: account.account_id,
             facet: upd.facet,
@@ -169,7 +458,7 @@ export default function OnboardingFlow({ account, onComplete }) {
           choice_id: choiceId,
           text,
           input_channel: inputChannel,
-          input_mode: voiceActive ? 'voice' : 'text',
+          input_mode: voiceActive && !modelUnavailable ? 'voice' : 'text',
         });
         setLocalAnswers(res.answers_so_far || {});
         setLocalSkipped(res.skipped_questions || []);
@@ -177,8 +466,8 @@ export default function OnboardingFlow({ account, onComplete }) {
         const mergedUpdates = [...localProfileUpdates, ...(res.profile_updates || [])];
         setLocalProfileUpdates(mergedUpdates);
         setSessionState(res);
+        setModelUnavailable(Boolean(res?.model_unavailable));
 
-        // FR-ONB-17: apply language + direction + voice immediately before Q2 draws
         if (q?.is_language_picker && res.understood && res.language) {
           await changeLanguage(res.language, { syncBackend: false });
         }
@@ -195,6 +484,7 @@ export default function OnboardingFlow({ account, onComplete }) {
           input_channel: inputChannel,
         });
         setSessionState(res);
+        setModelUnavailable(Boolean(res?.model_unavailable));
         if (q?.is_language_picker && res.understood && res.language) {
           await changeLanguage(res.language, { syncBackend: false });
         }
@@ -207,18 +497,25 @@ export default function OnboardingFlow({ account, onComplete }) {
       setTypedAnswer('');
       if (res.feedback_message) {
         setStatusMsg(res.feedback_message);
+      } else if (res.understood === false) {
+        setStatusMsg(t('onboarding.notUnderstoodFallback'));
       }
-      if (res.current_question?.prompt) {
+      if (res.current_question?.prompt && !res.model_unavailable) {
         speakQuestion(res.current_question.prompt, res.voice?.language || res.language);
       }
     } catch (err) {
-      setStatusMsg(err?.response?.data?.detail || t('common.working'));
+      setModelUnavailable(true);
+      setStatusMsg(err?.response?.data?.detail || t('onboarding.modelUnavailableTitle'));
     } finally {
       setBusy(false);
     }
   };
 
   const handleVoiceCapture = () => {
+    if (modelUnavailable) {
+      setStatusMsg(t('onboarding.modelUnavailableSub'));
+      return;
+    }
     const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
     if (!SpeechRec) {
       setStatusMsg(t('onboarding.typePlaceholder'));
@@ -248,9 +545,10 @@ export default function OnboardingFlow({ account, onComplete }) {
   if (loading || !sessionState) {
     return (
       <div className="dp-onb-shell" dir={textDirectionForLocale(detectedLocale)}>
-        <div className="dp-onb-card" style={{ textAlign: 'center' }}>
-          <DopaPalOrb state="thinking" material={orbMaterial} paletteId={orbPalette} size={86} reducedMotion={reducedMotion} />
-          <p className="dp-onb-sub" style={{ marginTop: 12 }}>{t('onboarding.opening')}</p>
+        <div className="dp-onb-wordmark">DopaPal</div>
+        <div className="dp-onb-card dp-onb-card--loading">
+          <DopaPalBubble state="thinking" material={orbMaterial} paletteId={orbPalette} size={86} reducedMotion={reducedMotion} />
+          <p className="dp-onb-footnote" style={{ paddingTop: 0, margin: 0 }}>{t('onboarding.opening')}</p>
         </div>
       </div>
     );
@@ -260,160 +558,44 @@ export default function OnboardingFlow({ account, onComplete }) {
   const activeDir = sessionState.direction || textDirectionForLocale(sessionState.language || lang);
 
   return (
-    <div className="dp-onb-shell" dir={activeDir}>
-      <div className="dp-onb-card">
-        <div className="dp-onb-top">
-          <DopaPalOrb
-            state={listening ? 'listening' : busy ? 'thinking' : 'idle'}
-            material={orbMaterial}
-            paletteId={orbPalette}
-            size={96}
-            reducedMotion={reducedMotion}
-          />
-          <div className="dp-onb-progress">
-            <span>
-              {Math.min((sessionState.cursor || 0) + 1, sessionState.total_questions || 6)} / {sessionState.total_questions || 6}
-            </span>
-            {isLocal && <span className="dp-onb-pill">{t('onboarding.localBadge')}</span>}
-            <button
-              type="button"
-              className="dp-onb-mini-btn"
-              onClick={() => setVoiceActive(v => !v)}
-            >
-              {voiceActive ? t('onboarding.voiceOn') : t('onboarding.voiceOff')}
-            </button>
-          </div>
-        </div>
-
-        {q && (
-          <>
-            <h1 className="dp-onb-question">{q.prompt}</h1>
-            {q.is_language_picker && q.language !== 'en' && (
-              <p className="dp-onb-sub" dir="ltr" style={{ marginTop: -6 }}>
-                {LOCALE_META.en.questionPrompt}
-              </p>
-            )}
-
-            {/* Repeat aloud + Speak controls (FR-ONB-13, FR-ONB-15, FR-ONB-18) */}
-            <div className="dp-onb-voice-bar">
-              <button
-                type="button"
-                className="dp-onb-btn"
-                disabled={busy}
-                onClick={() => sendStep({ action: 'repeat' })}
-              >
-                {t('onboarding.repeatQuestion')}
-              </button>
-              <button
-                type="button"
-                className="dp-onb-btn dp-onb-btn--primary"
-                disabled={busy || listening}
-                onClick={handleVoiceCapture}
-              >
-                {listening ? t('onboarding.listening') : t('onboarding.answerByVoice')}
-              </button>
-            </div>
-
-            {statusMsg && <div className="dp-onb-feedback">{statusMsg}</div>}
-
-            {/* Question 1: 11-language 2-column grid, no search field, coverage & review reported separately (FR-ONB-16..18, FR-LOC-11) */}
-            {q.is_language_picker ? (
-              <>
-                <div className="dp-onb-lang-grid">
-                  {orderedLanguages.map(option => (
-                    <button
-                      key={option.code}
-                      type="button"
-                      className="dp-onb-lang-btn"
-                      dir={option.dir}
-                      disabled={busy}
-                      onClick={() => sendStep({ action: 'answer', choiceId: option.code, inputChannel: 'tap' })}
-                    >
-                      <span className="dp-onb-lang-native">{option.native}</span>
-                      <span className="dp-onb-lang-en" dir="ltr">{option.label}</span>
-                      <span className="dp-onb-lang-cov">
-                        {option.isComplete
-                          ? t('locale.completeBadge')
-                          : option.allSurfacesCovered
-                            ? t('locale.coveredAwaitingBadge', {
-                              covered: option.coveredCount,
-                              total: option.totalSurfaces,
-                            })
-                            : t('locale.fallbackNotice', {
-                              surfaces: option.uncoveredSurfaces.map(s => t(`surface.${s}`)).join(', '),
-                            })}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <p className="dp-onb-footnote">
-                  {t('locale.ttsUnifiedNote')}
-                </p>
-              </>
-            ) : (
-              /* Questions 2-6: 2-3 tappable choices (FR-ONB-14) */
-              <div className="dp-onb-choices">
-                {(q.choices || []).map(ch => (
-                  <button
-                    key={ch.choice_id}
-                    type="button"
-                    className="dp-onb-choice-btn"
-                    disabled={busy}
-                    onClick={() => sendStep({ action: 'answer', choiceId: ch.choice_id, inputChannel: 'tap' })}
-                  >
-                    {ch.label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Typing is ALWAYS available without ending the voice path (FR-ONB-13, FR-ONB-14) */}
-            <form
-              className="dp-onb-type-row"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!typedAnswer.trim()) return;
-                sendStep({ action: 'answer', text: typedAnswer.trim(), inputChannel: 'text' });
-              }}
-            >
-              <input
-                type="text"
-                className="dp-onb-input"
-                value={typedAnswer}
-                onChange={(e) => setTypedAnswer(e.target.value)}
-                placeholder={t('onboarding.typePlaceholder')}
-                disabled={busy}
-              />
-              <button type="submit" className="dp-onb-btn" disabled={busy || !typedAnswer.trim()}>
-                {t('common.send')}
-              </button>
-            </form>
-
-            {/* Footer actions: Skip (no default, FR-ONB-12) + First-Task Offer after answer #3 (FR-ONB-03) */}
-            <div className="dp-onb-footer">
-              <button
-                type="button"
-                className="dp-onb-link"
-                disabled={busy}
-                onClick={() => sendStep({ action: 'skip', inputChannel: 'tap' })}
-              >
-                {t('onboarding.skipQuestion')}
-              </button>
-
-              {sessionState.can_offer_first_task && (
-                <button
-                  type="button"
-                  className="dp-onb-btn dp-onb-btn--accent"
-                  disabled={busy}
-                  onClick={() => sendStep({ action: 'finish' })}
-                >
-                  {t('onboarding.startFirstTask')}
-                </button>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+    <OnboardingCardSurface
+      t={t}
+      dir={activeDir}
+      orbMaterial={orbMaterial}
+      orbPalette={orbPalette}
+      reducedMotion={reducedMotion}
+      isLocal={isLocal}
+      voiceActive={voiceActive}
+      onToggleVoice={() => {
+        if (modelUnavailable) {
+          setStatusMsg(t('onboarding.modelUnavailableSub'));
+          return;
+        }
+        setVoiceActive((v) => !v);
+      }}
+      listening={listening}
+      busy={busy}
+      stepNumber={Math.min((sessionState.cursor || 0) + 1, sessionState.total_questions || 6)}
+      totalQuestions={sessionState.total_questions || 6}
+      question={q}
+      orderedLanguages={orderedLanguages}
+      statusMsg={statusMsg}
+      modelUnavailable={modelUnavailable}
+      typedAnswer={typedAnswer}
+      setTypedAnswer={setTypedAnswer}
+      canOfferFirstTask={Boolean(sessionState.can_offer_first_task)}
+      onRepeat={() => sendStep({ action: 'repeat' })}
+      onVoiceCapture={handleVoiceCapture}
+      onSelectLanguage={(code) => sendStep({ action: 'answer', choiceId: code, inputChannel: 'tap' })}
+      onSelectChoice={(choiceId) => sendStep({ action: 'answer', choiceId, inputChannel: 'tap' })}
+      onSubmitTyped={(txt) => sendStep({ action: 'answer', text: txt, inputChannel: 'text' })}
+      onSkip={() => sendStep({ action: 'skip', inputChannel: 'tap' })}
+      onFinishFirstTask={() => sendStep({ action: 'finish' })}
+      onRetryModel={() => {
+        setModelUnavailable(false);
+        setStatusMsg('');
+        loadSession();
+      }}
+    />
   );
 }
