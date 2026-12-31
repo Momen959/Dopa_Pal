@@ -86,7 +86,7 @@
   --color-bubble-top: #A473F0;
   --color-bubble-mid: #7B3FE4;
   --color-bubble-bot: #4A1C93;
-  --color-bubble-face: #FDF9EE;
+  --color-bubble-face: #FFFDF8;
   --color-bubble-pupil: #2E2140;
   --color-bubble-rim: #C9A6FF;
   --color-bubble-glow: #E7C9FF;
@@ -191,7 +191,9 @@
   --radius-chip-today: 11px;
   --radius-soft: 12px;
   --radius-card: 14px;
+  --radius-deck-backdrop: 16px;
   --radius-modal: 22px;
+  --radius-deck: 28px;
   --radius-pill: 999px;
 
   /* ── 13. Zero-Blur 3-Layer Shadows (#B9A17A ONLY) ─────────────────────── */
@@ -203,6 +205,10 @@
     5px 5px 0 rgba(185, 161, 122, 0.12),
     3px 3px 0 rgba(185, 161, 122, 0.18),
     1px 1px 0 rgba(185, 161, 122, 0.22);
+  --shadow-deck-lift:
+    10px 10px 0 rgba(185, 161, 122, 0.08),
+    6px 6px 0 rgba(185, 161, 122, 0.12),
+    2px 2px 0 rgba(185, 161, 122, 0.18);
   --shadow-auth-card:
     6px 6px 0 rgba(185, 161, 122, 0.06),
     3px 3px 0 rgba(185, 161, 122, 0.09),

@@ -5,10 +5,10 @@ import React from 'react';
  *
  * Source of truth: 4-today/37-today-b.svg lines 5-10.
  * - 20-unit body geometry centered at (40, 36) in viewBox "29.5 25.2 21 21".
- * - Body: var(--color-mark-body) (#7B3FE4)
- * - Contact shadow: var(--color-mark-shadow) (#2E144B) at 0.30 opacity
- * - Specular: var(--color-mark-specular) (#FFFFFF) at 0.45 opacity
- * - Face: var(--color-mark-face) (#2E2140), eye strokes 1.00, mouth 0.95 (scaled body units)
+ * - Body: var(--color-mark-body)
+ * - Contact shadow: var(--color-mark-shadow) at 0.30 opacity
+ * - Specular: var(--color-mark-specular) at 0.45 opacity
+ * - Face: var(--color-mark-face), eye strokes 1.00, mouth 0.95 (scaled body units)
  * - Renders cleanly at 14, 20, and 32 without the face collapsing.
  */
 const MARK_BODY_PATH =
