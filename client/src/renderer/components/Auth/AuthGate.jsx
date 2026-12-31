@@ -3,17 +3,310 @@ import './Auth.css';
 import api, { getAuthToken, clearAuthToken } from '../../services/api';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage, detectSystemLanguage } from '../../contexts/LanguageContext';
-import DopaPalOrb from '../Orb/DopaPalOrb';
+import DopaPalBubble from '../Bubble/DopaPalBubble';
 import StorageChoiceScreen from '../Storage/StorageChoiceScreen';
 import OnboardingFlow from '../Onboarding/OnboardingFlow';
 
 /**
- * Flow 7a — Warm-paper Email + Password Authentication Gate
- * (SRS v1.4 FR-ACC-01, 02, 04, 10, 14; locked owner decision TBD-07).
+ * Pure presentational surfaces for 1-first-run Batch 1 screens (01..05):
+ *   - 01-session-check-b (SessionCheckSurface)
+ *   - 02-sign-in-b / 03-create-account-b / 04-claim-b (AuthCardSurface)
+ *   - 05-other-device-b (OtherDeviceSurface)
+ */
+export function SessionCheckSurface({ dir, t, orbMaterial, orbPalette, reducedMotion }) {
+  return (
+    <div className="dp-auth-shell" dir={dir} data-screen="01-session-check">
+      <div className="dp-fr-wordmark">DopaPal</div>
+      <div className="dp-fr-session-wrap">
+        <DopaPalBubble
+          state="thinking"
+          material={orbMaterial}
+          paletteId={orbPalette}
+          size={76}
+          reducedMotion={reducedMotion}
+        />
+        <div className="dp-fr-session-dots" aria-hidden="true">
+          <span className="dp-fr-session-dot" />
+          <span className="dp-fr-session-dot" />
+          <span className="dp-fr-session-dot" />
+        </div>
+        <p className="dp-fr-session-line">{t('auth.checkingSession')}</p>
+      </div>
+    </div>
+  );
+}
+
+export function OtherDeviceSurface({ dir, t, noticeText, onContinue }) {
+  return (
+    <div className="dp-auth-shell" dir={dir} data-screen="05-other-device">
+      <div className="dp-fr-wordmark">DopaPal</div>
+      <div className="dp-auth-stage">
+        <div className="dp-auth-card dp-auth-card--other-device">
+          <div className="dp-auth-hero">
+            <h1 className="dp-auth-title">{t('auth.otherDeviceTitle')}</h1>
+            <p className="dp-auth-sub">{noticeText}</p>
+            <p className="dp-auth-sub dp-auth-sub--spaced">{t('auth.otherDeviceSettingsHint')}</p>
+          </div>
+          <button
+            type="button"
+            className="dp-auth-soft-btn"
+            onClick={onContinue}
+          >
+            {t('auth.otherDeviceContinueShort')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AuthCardSurface({
+  dir,
+  t,
+  mode,
+  setMode,
+  hasClaimableAccount,
+  orbMaterial,
+  orbPalette,
+  reducedMotion,
+  name,
+  setName,
+  email,
+  setEmail,
+  newEmail,
+  setNewEmail,
+  claimToken,
+  setClaimToken,
+  password,
+  setPassword,
+  confirmPassword,
+  setConfirmPassword,
+  busy,
+  error,
+  setError,
+  onSubmit,
+}) {
+  const screenId =
+    mode === 'claim'
+      ? '04-claim'
+      : mode === 'register'
+        ? '03-create-account'
+        : '02-sign-in';
+
+  const cardClass = mode === 'claim' ? 'dp-auth-card dp-auth-card--claim' : 'dp-auth-card';
+
+  return (
+    <div className="dp-auth-shell" dir={dir} data-screen={screenId}>
+      <div className="dp-fr-wordmark">DopaPal</div>
+
+      <div className="dp-auth-stage">
+        <div className={cardClass}>
+          {mode === 'claim' ? (
+            <>
+              <div className="dp-auth-hero" style={{ marginBottom: 0 }}>
+                <h1 className="dp-auth-title">{t('auth.tabClaim')}</h1>
+              </div>
+              <div className="dp-auth-banner">{t('auth.claimBanner')}</div>
+            </>
+          ) : (
+            <>
+              <div className="dp-auth-hero">
+                <div className="dp-auth-bubble-slot">
+                  <DopaPalBubble
+                    state="idle"
+                    material={orbMaterial}
+                    paletteId={orbPalette}
+                    size={74}
+                    reducedMotion={reducedMotion}
+                  />
+                </div>
+                <h1 className="dp-auth-title">
+                  {mode === 'register' ? t('auth.createAccountTitle') : t('auth.welcomeTitle')}
+                </h1>
+                <p className="dp-auth-sub">
+                  {mode === 'register' ? t('auth.createAccountSub') : t('auth.welcomeSub')}
+                </p>
+              </div>
+
+              <div className="dp-auth-tabs" role="tablist">
+                {hasClaimableAccount && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === 'claim'}
+                    className={`dp-auth-tab${mode === 'claim' ? ' active' : ''}`}
+                    onClick={() => { setMode('claim'); setError?.(''); }}
+                  >
+                    {t('auth.tabClaim')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'login'}
+                  className={`dp-auth-tab${mode === 'login' ? ' active' : ''}`}
+                  onClick={() => { setMode('login'); setError?.(''); }}
+                >
+                  {t('auth.tabLogin')}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'register'}
+                  className={`dp-auth-tab${mode === 'register' ? ' active' : ''}`}
+                  onClick={() => { setMode('register'); setError?.(''); }}
+                >
+                  {t('auth.tabRegister')}
+                </button>
+              </div>
+            </>
+          )}
+
+          <form className="dp-auth-form" onSubmit={onSubmit}>
+            {mode === 'register' && (
+              <label className="dp-auth-field">
+                <span className="dp-auth-label">{t('settings.displayName')}</span>
+                <input
+                  className="dp-auth-input"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={t('settings.namePlaceholder')}
+                  required
+                />
+              </label>
+            )}
+
+            <label className="dp-auth-field">
+              <span className={`dp-auth-label${mode === 'claim' ? ' dp-auth-label--caps' : ''}`}>
+                {mode === 'claim' ? t('auth.existingEmail') : t('auth.email')}
+              </span>
+              <input
+                className="dp-auth-input"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                required
+                autoComplete="email"
+              />
+            </label>
+
+            {mode === 'claim' && (
+              <label className="dp-auth-field">
+                <span className="dp-auth-label dp-auth-label--caps">{t('auth.newEmail')}</span>
+                <input
+                  className="dp-auth-input"
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder={t('auth.newEmailPlaceholder')}
+                />
+              </label>
+            )}
+
+            {mode === 'claim' && (
+              <label className="dp-auth-field">
+                <span className="dp-auth-label dp-auth-label--caps">{t('auth.claimToken')}</span>
+                <input
+                  className="dp-auth-input"
+                  type="text"
+                  value={claimToken}
+                  onChange={(e) => setClaimToken(e.target.value)}
+                  placeholder={t('auth.claimTokenPlaceholder')}
+                />
+              </label>
+            )}
+
+            <label className="dp-auth-field">
+              <span className={`dp-auth-label${mode === 'claim' ? ' dp-auth-label--caps' : ''}`}>
+                {t('auth.password')}
+              </span>
+              <input
+                className={`dp-auth-input${error ? ' is-error' : ''}`}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={
+                  mode === 'register'
+                    ? t('auth.passwordRulePlaceholder')
+                    : '••••••••'
+                }
+                required
+                minLength={mode === 'login' ? 1 : 10}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              />
+            </label>
+
+            {(mode === 'register' || mode === 'claim') && (
+              <label className="dp-auth-field">
+                <span className={`dp-auth-label${mode === 'claim' ? ' dp-auth-label--caps' : ''}`}>
+                  {t('auth.confirmPassword')}
+                </span>
+                <input
+                  className={`dp-auth-input${error ? ' is-error' : ''}`}
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder={
+                    mode === 'register'
+                      ? t('auth.confirmPlaceholder')
+                      : '••••••••'
+                  }
+                  required
+                  minLength={10}
+                  autoComplete="new-password"
+                />
+              </label>
+            )}
+
+            {error && <div className="dp-auth-error" role="alert">{error}</div>}
+
+            <button type="submit" className="dp-auth-submit" disabled={busy}>
+              {busy
+                ? t('auth.pleaseWait')
+                : mode === 'login'
+                  ? t('auth.tabLogin')
+                  : mode === 'register'
+                    ? t('auth.tabRegister')
+                    : t('auth.setPasswordContinue')}
+            </button>
+          </form>
+        </div>
+
+        {mode === 'login' && (
+          <div className="dp-auth-note">{t('auth.baseSigninNote')}</div>
+        )}
+
+        {mode === 'claim' && setMode && (
+          <div className="dp-auth-switch-row">
+            <button
+              type="button"
+              className="dp-auth-switch-link"
+              onClick={() => { setMode('login'); setError?.(''); }}
+            >
+              {t('auth.tabLogin')}
+            </button>
+            <button
+              type="button"
+              className="dp-auth-switch-link"
+              onClick={() => { setMode('register'); setError?.(''); }}
+            >
+              {t('auth.tabRegister')}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Flow 7a / Flow 8 Phase 3 (1-first-run 01..05) — Email + Password Authentication Gate
+ * (SRS v1.4 FR-ACC-01, 02, 04, 10, 12, 14; locked owner decision TBD-07).
  *
- * Email + Argon2id password is the base credential. Google attaches later as an
- * optional linked service inside Settings and is never the only way in.
- * Storage-mode choice and voice onboarding remain deferred to Flow 7b.
+ * Presentation only in Flow 8: keeps all existing auth, migration-claim, storage-choice,
+ * onboarding, and second-device behaviors and API endpoints unchanged.
  */
 export default function AuthGate({ children }) {
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
@@ -70,7 +363,7 @@ export default function AuthGate({ children }) {
 
     const handleExpired = () => {
       setAuthenticated(false);
-      setError('Your session expired or was signed out. Please sign in again.');
+      setError(t('auth.errSessionExpired'));
     };
     const handleChanged = (evt) => {
       const isAuthed = !!evt?.detail?.authenticated;
@@ -93,18 +386,18 @@ export default function AuthGate({ children }) {
       window.removeEventListener('dopapal-auth-changed', handleChanged);
       window.removeEventListener('storage', handleStorage);
     };
-  }, [verifySession]);
+  }, [verifySession, t]);
 
   const handleSubmit = async (evt) => {
     evt.preventDefault();
     setError('');
 
     if (mode !== 'login' && password !== confirmPassword) {
-      setError('Passwords do not match.');
+      setError(t('auth.errPasswordMismatch'));
       return;
     }
     if (mode !== 'login' && (password.length < 10 || !/[A-Za-z\u0600-\u06FF]/.test(password) || !/\d/.test(password))) {
-      setError('Password must be at least 10 characters and include at least one letter and one number.');
+      setError(t('auth.errPasswordPolicy'));
       return;
     }
 
@@ -136,7 +429,7 @@ export default function AuthGate({ children }) {
       setAuthenticated(true);
     } catch (err) {
       const detail = err?.response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : 'Could not sign in. Please check your details.');
+      setError(typeof detail === 'string' ? detail : t('auth.errInvalidDetails'));
     } finally {
       setBusy(false);
     }
@@ -144,18 +437,13 @@ export default function AuthGate({ children }) {
 
   if (checking) {
     return (
-      <div className="dp-auth-shell" dir={dir}>
-        <div className="dp-auth-card" style={{ textAlign: 'center' }}>
-          <DopaPalOrb
-            state="thinking"
-            material={orbMaterial}
-            paletteId={orbPalette}
-            size={76}
-            reducedMotion={reducedMotion}
-          />
-          <p className="dp-auth-sub" style={{ marginTop: 14 }}>{t('auth.checkingSession')}</p>
-        </div>
-      </div>
+      <SessionCheckSurface
+        dir={dir}
+        t={t}
+        orbMaterial={orbMaterial}
+        orbPalette={orbPalette}
+        reducedMotion={reducedMotion}
+      />
     );
   }
 
@@ -201,22 +489,12 @@ export default function AuthGate({ children }) {
       !window.electronAPI?.localStoreStatus
     ) {
       return (
-        <div className="dp-auth-shell" dir={dir}>
-          <div className="dp-auth-card">
-            <div className="dp-auth-hero">
-              <h1 className="dp-auth-title">{t('auth.otherDeviceTitle')}</h1>
-              <p className="dp-auth-sub">{accountInfo.second_device_local_notice}</p>
-            </div>
-            <button
-              type="button"
-              className="dp-auth-submit"
-              style={{ width: '100%' }}
-              onClick={() => setSecondDeviceNoticeAck(true)}
-            >
-              {t('auth.otherDeviceContinue')}
-            </button>
-          </div>
-        </div>
+        <OtherDeviceSurface
+          dir={dir}
+          t={t}
+          noticeText={accountInfo.second_device_local_notice}
+          onContinue={() => setSecondDeviceNoticeAck(true)}
+        />
       );
     }
 
@@ -224,163 +502,31 @@ export default function AuthGate({ children }) {
   }
 
   return (
-    <div className="dp-auth-shell" dir={dir}>
-      <div className="dp-auth-card">
-        <div className="dp-auth-hero">
-          <DopaPalOrb
-            state="idle"
-            material={orbMaterial}
-            paletteId={orbPalette}
-            size={74}
-            reducedMotion={reducedMotion}
-          />
-          <h1 className="dp-auth-title">{t('auth.welcomeTitle')}</h1>
-          <p className="dp-auth-sub">
-            {t('auth.welcomeSub')}
-          </p>
-        </div>
-
-        <div className="dp-auth-tabs" role="tablist">
-          {migrationInfo?.has_unclaimed_migrated_account && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'claim'}
-              className={`dp-auth-tab${mode === 'claim' ? ' active' : ''}`}
-              onClick={() => { setMode('claim'); setError(''); }}
-            >
-              {t('auth.tabClaim')}
-            </button>
-          )}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'login'}
-            className={`dp-auth-tab${mode === 'login' ? ' active' : ''}`}
-            onClick={() => { setMode('login'); setError(''); }}
-          >
-            {t('auth.tabLogin')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'register'}
-            className={`dp-auth-tab${mode === 'register' ? ' active' : ''}`}
-            onClick={() => { setMode('register'); setError(''); }}
-          >
-            {t('auth.tabRegister')}
-          </button>
-        </div>
-
-        {mode === 'claim' && migrationInfo?.has_unclaimed_migrated_account && (
-          <div className="dp-auth-banner">
-            {t('auth.claimBanner')}
-          </div>
-        )}
-
-        <form className="dp-auth-form" onSubmit={handleSubmit}>
-          {(mode === 'register' || mode === 'claim') && (
-            <label className="dp-auth-field">
-              <span className="dp-auth-label">{t('settings.displayName')}</span>
-              <input
-                className="dp-auth-input"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t('settings.namePlaceholder')}
-                required={mode === 'register'}
-              />
-            </label>
-          )}
-
-          <label className="dp-auth-field">
-            <span className="dp-auth-label">
-              {mode === 'claim' ? t('auth.existingEmail') : t('auth.email')}
-            </span>
-            <input
-              className="dp-auth-input"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              required
-              autoComplete="email"
-            />
-          </label>
-
-          {mode === 'claim' && (
-            <label className="dp-auth-field">
-              <span className="dp-auth-label">{t('auth.newEmail')}</span>
-              <input
-                className="dp-auth-input"
-                type="email"
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="you@example.com"
-              />
-            </label>
-          )}
-
-          {mode === 'claim' && (
-            <label className="dp-auth-field">
-              <span className="dp-auth-label">{t('auth.claimToken')}</span>
-              <input
-                className="dp-auth-input"
-                type="text"
-                value={claimToken}
-                onChange={(e) => setClaimToken(e.target.value)}
-                placeholder="localhost"
-              />
-            </label>
-          )}
-
-          <label className="dp-auth-field">
-            <span className="dp-auth-label">{t('auth.password')}</span>
-            <input
-              className="dp-auth-input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t('auth.password')}
-              required
-              minLength={mode === 'login' ? 1 : 10}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            />
-          </label>
-
-          {(mode === 'register' || mode === 'claim') && (
-            <label className="dp-auth-field">
-              <span className="dp-auth-label">{t('auth.confirmPassword')}</span>
-              <input
-                className="dp-auth-input"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder={t('auth.confirmPassword')}
-                required
-                minLength={10}
-                autoComplete="new-password"
-              />
-            </label>
-          )}
-
-          {error && <div className="dp-auth-error" role="alert">{error}</div>}
-
-          <button type="submit" className="dp-auth-submit" disabled={busy}>
-            {busy
-              ? t('auth.pleaseWait')
-              : mode === 'login'
-                ? t('auth.tabLogin')
-                : mode === 'register'
-                  ? t('auth.tabRegister')
-                  : t('auth.setPasswordContinue')}
-          </button>
-        </form>
-
-        <div className="dp-auth-note">
-          {t('auth.baseSigninNote')}
-        </div>
-      </div>
-    </div>
+    <AuthCardSurface
+      dir={dir}
+      t={t}
+      mode={mode}
+      setMode={setMode}
+      hasClaimableAccount={Boolean(migrationInfo?.has_unclaimed_migrated_account)}
+      orbMaterial={orbMaterial}
+      orbPalette={orbPalette}
+      reducedMotion={reducedMotion}
+      name={name}
+      setName={setName}
+      email={email}
+      setEmail={setEmail}
+      newEmail={newEmail}
+      setNewEmail={setNewEmail}
+      claimToken={claimToken}
+      setClaimToken={setClaimToken}
+      password={password}
+      setPassword={setPassword}
+      confirmPassword={confirmPassword}
+      setConfirmPassword={setConfirmPassword}
+      busy={busy}
+      error={error}
+      setError={setError}
+      onSubmit={handleSubmit}
+    />
   );
 }

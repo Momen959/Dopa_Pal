@@ -11,9 +11,16 @@ import {
   sampleAmbientFrame,
   verticesToPath,
 } from './bubbleMotionConfig';
+import {
+  buildFaceTargetPose,
+  contourToPath,
+  DONE_SPARK_SPECS,
+  interpolateFacePose,
+  resolveFaceTokenRgb,
+} from './bubbleFaceMorph';
 import './DopaPalBubble.css';
 
-const TIMER_CIRCUMFERENCE = 2 * Math.PI * 53;
+const TIMER_CIRCUMFERENCE_BASE = 2 * Math.PI;
 
 /**
  * Live reduced-motion hook bound to BOTH:
@@ -81,215 +88,205 @@ function getPaletteTokens(paletteId) {
   };
 }
 
-function BubbleFaceLayer({
-  state,
-  ambient,
-  opacity,
-  carryDy = 0,
-  carryScale = 1,
+/**
+ * Single continuously-morphed face layer (Flow 8 §2C #1 — true geometric morph, zero cross-fade).
+ * Every persistent feature (leftEye, rightEye, mouth, leftBrow, rightBrow, centerDot, workBarLower)
+ * renders from its live 32-point interpolated contour and RGB color.
+ */
+function MorphedBubbleFace({
+  pose,
   timerMinutes = 24,
   timerProgress = 0.75,
   timerLabel = null,
 }) {
-  if (opacity <= 0.004) return null;
   const { x: cx, y: cy } = BUBBLE_CENTER;
-  const faceTransform =
-    carryDy !== 0 || carryScale !== 1
-      ? `translate(${cx} ${cy}) translate(0 ${carryDy.toFixed(2)}) scale(${carryScale.toFixed(4)}) translate(${-cx} ${-cy})`
-      : undefined;
-
   const progress = Math.max(0, Math.min(1, Number(timerProgress ?? 0.75)));
-  const dashFilled = progress * TIMER_CIRCUMFERENCE;
-  const dashGap = Math.max(0, TIMER_CIRCUMFERENCE - dashFilled);
+  const ringCirc = TIMER_CIRCUMFERENCE_BASE * pose.timerRingRadius;
+  const ringReveal = Math.max(0, Math.min(1, pose.timerRingStroke / 4.0));
+  const dashFilled = progress * ringCirc * ringReveal;
+  const dashGap = Math.max(0, ringCirc - dashFilled);
   const formattedTimer =
     timerLabel != null
       ? timerLabel
       : `${Math.max(0, Math.round(Number(timerMinutes ?? 24)))} min`;
 
   return (
-    <g
-      data-face-state={state}
-      opacity={opacity.toFixed(3)}
-      transform={faceTransform}
-    >
-      {state === 'idle' && (
-        <>
-          <path d="M981.5 467.8 Q986.8 462.1 992.1 467.8" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.60" strokeLinecap="round" data-name="eye arc" />
-          <path d="M1007.9 467.8 Q1013.2 462.1 1018.5 467.8" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.60" strokeLinecap="round" data-name="eye arc" />
-          <path d="M988.00 480.60 Q1000.00 492.60 1012.00 480.60" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.30" strokeLinecap="round" data-name="mouth" />
-        </>
+    <g data-name="face" data-face-morph="true">
+      {/* Listening halo (expands geometrically from the bubble rim r=44 -> r=52) */}
+      {pose.haloStrokeWidth > 0.04 && pose.haloOpacity > 0.005 && (
+        <circle
+          cx={cx.toFixed(2)}
+          cy={cy.toFixed(2)}
+          r={pose.haloRadius.toFixed(2)}
+          fill="none"
+          stroke="var(--color-bubble-face)"
+          strokeWidth={pose.haloStrokeWidth.toFixed(2)}
+          opacity={pose.haloOpacity.toFixed(3)}
+          data-name="listening halo"
+        />
       )}
 
-      {state === 'listening' && (
-        <>
-          <circle cx="986.5" cy="466.00" r="5.40" fill="var(--color-bubble-face)" data-name="eye open" />
-          <circle cx="986.5" cy="466.00" r="2.10" fill="var(--color-bubble-pupil)" data-name="pupil" />
-          <circle cx="1013.5" cy="466.00" r="5.40" fill="var(--color-bubble-face)" data-name="eye open" />
-          <circle cx="1013.5" cy="466.00" r="2.10" fill="var(--color-bubble-pupil)" data-name="pupil" />
-          <ellipse cx="1000.00" cy="481.00" rx="4.20" ry="3.20" fill="var(--color-bubble-face)" data-name="mouth small" />
-          <circle
-            cx="1000.00"
-            cy="470.00"
-            r={(52.0 + ambient.haloRadiusDelta).toFixed(2)}
-            fill="none"
-            stroke="var(--color-bubble-face)"
-            strokeWidth="1.60"
-            opacity={ambient.haloOpacity.toFixed(3)}
-            data-name="listening halo"
-          />
-        </>
-      )}
-
-      {state === 'thinking' && (
-        <>
-          <path d="M981.5 459.8 Q986.8 454.1 992.1 459.8" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.60" strokeLinecap="round" data-name="eye arc" />
-          <path d="M1007.9 459.8 Q1013.2 454.1 1018.5 459.8" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.60" strokeLinecap="round" data-name="eye arc" />
-          <circle cx="987" cy={(441.0 + ambient.dotLifts[0]).toFixed(2)} r="2.60" fill="var(--color-bubble-face)" opacity={ambient.dotOpacities[0].toFixed(3)} data-name="think dot 0" />
-          <circle cx="1000" cy={(437.0 + ambient.dotLifts[1]).toFixed(2)} r="2.60" fill="var(--color-bubble-face)" opacity={ambient.dotOpacities[1].toFixed(3)} data-name="think dot 1" />
-          <circle cx="1013" cy={(441.0 + ambient.dotLifts[2]).toFixed(2)} r="2.60" fill="var(--color-bubble-face)" opacity={ambient.dotOpacities[2].toFixed(3)} data-name="think dot 2" />
-        </>
-      )}
-
-      {state === 'speaking' && (
-        <>
-          {[985.0, 992.5, 1000.0, 1007.5, 1015.0].map((bx, i) => {
-            const h = ambient.voiceBarHeights[i];
-            const y = 482.0 - h / 2;
+      {/* Celebratory done sparks (extend radially outward from body perimeter) */}
+      {pose.sparkReach > 0.02 && (
+        <g
+          transform={
+            pose.sparkScale !== 1
+              ? `translate(${cx} ${cy}) scale(${pose.sparkScale.toFixed(4)}) translate(${-cx} ${-cy})`
+              : undefined
+          }
+          data-name="done sparks"
+        >
+          {DONE_SPARK_SPECS.map((sp, i) => {
+            const reach = 0.72 + 0.28 * pose.sparkReach;
+            const px = cx + (sp.tx - cx) * reach;
+            const py = cy + (sp.ty - cy) * reach;
+            const w = 4.4 * pose.sparkReach;
+            const h = 14.0 * pose.sparkReach;
             return (
-              <rect
-                key={bx}
-                x={bx.toFixed(2)}
-                y={y.toFixed(2)}
-                width="4.00"
-                height={h.toFixed(2)}
-                rx="2"
-                fill="var(--color-bubble-face)"
-                data-name={`voice bar ${i}`}
-              />
+              <g key={sp.deg} transform={`translate(${px.toFixed(2)} ${py.toFixed(2)}) rotate(${sp.deg})`}>
+                <rect
+                  x={(-w * 0.5).toFixed(2)}
+                  y={(-h * 0.5).toFixed(2)}
+                  width={w.toFixed(2)}
+                  height={h.toFixed(2)}
+                  rx={(w * 0.5).toFixed(2)}
+                  fill="var(--color-bubble-spark)"
+                  data-name={`spark ${i}`}
+                />
+              </g>
             );
           })}
-        </>
+        </g>
       )}
 
-      {state === 'working' && (
-        <>
-          <line x1="980.50" y1="462.00" x2="992.50" y2="462.00" stroke="var(--color-bubble-face)" strokeWidth="2.40" strokeLinecap="round" data-name="lid" />
-          <path d="M981.00 464.40 Q986.50 469.60 992.00 464.40" fill="none" stroke="var(--color-bubble-face)" strokeWidth="2.20" strokeLinecap="round" data-name="eye half" />
-          <line x1="1007.50" y1="462.00" x2="1019.50" y2="462.00" stroke="var(--color-bubble-face)" strokeWidth="2.40" strokeLinecap="round" data-name="lid" />
-          <path d="M1008.00 464.40 Q1013.50 469.60 1019.00 464.40" fill="none" stroke="var(--color-bubble-face)" strokeWidth="2.20" strokeLinecap="round" data-name="eye half" />
-          <rect
-            x={(1000 - ambient.workBarWidths[0] / 2).toFixed(2)}
-            y="478.00"
-            width={ambient.workBarWidths[0].toFixed(2)}
-            height="3.20"
-            rx="1.6"
-            fill="var(--color-bubble-working)"
-            opacity={ambient.workBarOpacities[0].toFixed(3)}
-            data-name="work bar 0"
-          />
-          <rect
-            x={(1000 - ambient.workBarWidths[1] / 2).toFixed(2)}
-            y="486.00"
-            width={ambient.workBarWidths[1].toFixed(2)}
-            height="3.20"
-            rx="1.6"
-            fill="var(--color-bubble-working)"
-            opacity={ambient.workBarOpacities[1].toFixed(3)}
-            data-name="work bar 1"
-          />
-        </>
+      {/* Timer ring (expands from rim r=44 -> r=53 while sweeping progress arc) */}
+      {pose.timerRingStroke > 0.04 && pose.timerRingOpacity > 0.005 && (
+        <circle
+          cx={cx.toFixed(2)}
+          cy={cy.toFixed(2)}
+          r={pose.timerRingRadius.toFixed(2)}
+          fill="none"
+          stroke="var(--color-bubble-spark)"
+          strokeWidth={pose.timerRingStroke.toFixed(2)}
+          strokeDasharray={`${dashFilled.toFixed(1)} ${dashGap.toFixed(1)}`}
+          opacity={pose.timerRingOpacity.toFixed(3)}
+          data-name="timer ring"
+        />
       )}
 
-      {state === 'done' && (
-        <>
-          <path d="M981.5 467.8 Q986.8 460.1 992.1 467.8" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.60" strokeLinecap="round" data-name="eye arc" />
-          <path d="M1007.9 467.8 Q1013.2 460.1 1018.5 467.8" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.60" strokeLinecap="round" data-name="eye arc" />
-          <path d="M990.3 475.0 Q1000.0 489.5 1009.7 475.0" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.30" strokeLinecap="round" data-name="mouth" />
-          <g
-            transform={
-              ambient.sparkScale !== 1
-                ? `translate(${cx} ${cy}) scale(${ambient.sparkScale.toFixed(4)}) translate(${-cx} ${-cy})`
-                : undefined
-            }
-          >
-            <g transform="translate(952.51 442.44) rotate(-58)">
-              <rect x="-2.20" y="-7.00" width="4.40" height="14.00" rx="2.20" fill="var(--color-bubble-spark)" data-name="spark 0" />
-            </g>
-            <g transform="translate(977.22 422.50) rotate(-24)">
-              <rect x="-2.20" y="-7.00" width="4.40" height="14.00" rx="2.20" fill="var(--color-bubble-spark)" data-name="spark 1" />
-            </g>
-            <g transform="translate(1022.78 422.50) rotate(24)">
-              <rect x="-2.20" y="-7.00" width="4.40" height="14.00" rx="2.20" fill="var(--color-bubble-spark)" data-name="spark 2" />
-            </g>
-            <g transform="translate(1047.49 442.44) rotate(58)">
-              <rect x="-2.20" y="-7.00" width="4.40" height="14.00" rx="2.20" fill="var(--color-bubble-spark)" data-name="spark 3" />
-            </g>
-          </g>
-        </>
+      {/* Persistent morphed brow / lid / outer-bar / think-dot contours */}
+      {pose.leftBrow.visible && (
+        <path
+          d={contourToPath(pose.leftBrow.verts)}
+          fill={pose.leftBrow.fill}
+          opacity={pose.leftBrow.opacity < 0.999 ? pose.leftBrow.opacity.toFixed(3) : undefined}
+          data-name="left brow morph"
+        />
+      )}
+      {pose.rightBrow.visible && (
+        <path
+          d={contourToPath(pose.rightBrow.verts)}
+          fill={pose.rightBrow.fill}
+          opacity={pose.rightBrow.opacity < 0.999 ? pose.rightBrow.opacity.toFixed(3) : undefined}
+          data-name="right brow morph"
+        />
+      )}
+      {pose.centerDot.visible && (
+        <path
+          d={contourToPath(pose.centerDot.verts)}
+          fill={pose.centerDot.fill}
+          opacity={pose.centerDot.opacity < 0.999 ? pose.centerDot.opacity.toFixed(3) : undefined}
+          data-name="center dot morph"
+        />
       )}
 
-      {state === 'low-energy' && (
-        <>
-          <line x1="979.50" y1="455.0" x2="992.50" y2="459.5" stroke="var(--color-bubble-face)" strokeWidth="2.30" strokeLinecap="round" data-name="brow" />
-          <path d="M981.00 470.60 Q986.50 474.60 992.00 470.60" fill="none" stroke="var(--color-bubble-face)" strokeWidth="2.20" strokeLinecap="round" data-name="eye low" />
-          <line x1="1006.50" y1="455.0" x2="1019.50" y2="459.5" stroke="var(--color-bubble-face)" strokeWidth="2.30" strokeLinecap="round" data-name="brow" />
-          <path d="M1008.00 470.60 Q1013.50 474.60 1019.00 470.60" fill="none" stroke="var(--color-bubble-face)" strokeWidth="2.20" strokeLinecap="round" data-name="eye low" />
-          <line x1="994.00" y1="483.00" x2="1006.00" y2="483.00" stroke="var(--color-bubble-face)" strokeWidth="2.40" strokeLinecap="round" data-name="flat mouth" />
-        </>
+      {/* Persistent morphed left & right eyes (arcs <-> open circles <-> voice bars <-> clay eyes) */}
+      {pose.leftEye.visible && (
+        <path
+          d={contourToPath(pose.leftEye.verts)}
+          fill={pose.leftEye.fill}
+          opacity={pose.leftEye.opacity < 0.999 ? pose.leftEye.opacity.toFixed(3) : undefined}
+          data-name="left eye morph"
+        />
+      )}
+      {pose.rightEye.visible && (
+        <path
+          d={contourToPath(pose.rightEye.verts)}
+          fill={pose.rightEye.fill}
+          opacity={pose.rightEye.opacity < 0.999 ? pose.rightEye.opacity.toFixed(3) : undefined}
+          data-name="right eye morph"
+        />
       )}
 
-      {state === 'error' && (
+      {/* Pupils growing/shrinking geometrically inside the open listening eye circles */}
+      {pose.pupilRadius > 0.05 && (
         <>
-          <line x1="993.00" y1="458.60" x2="981.00" y2="463.40" stroke="var(--color-bubble-error)" strokeWidth="2.30" strokeLinecap="round" data-name="brow" />
-          <circle cx="986.5" cy="468.60" r="4.40" fill="var(--color-bubble-error)" data-name="clay eye" />
-          <line x1="1007.00" y1="458.60" x2="1019.00" y2="463.40" stroke="var(--color-bubble-error)" strokeWidth="2.30" strokeLinecap="round" data-name="brow" />
-          <circle cx="1013.5" cy="468.60" r="4.40" fill="var(--color-bubble-error)" data-name="clay eye" />
-          <path d="M990.3 486.0 Q1000.0 475.0 1009.7 486.0" fill="none" stroke="var(--color-bubble-error)" strokeWidth="2.80" strokeLinecap="round" data-name="frown" />
-        </>
-      )}
-
-      {state === 'timer' && (
-        <>
-          <path d="M981.5 467.8 Q986.8 462.1 992.1 467.8" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.60" strokeLinecap="round" data-name="eye arc" />
-          <path d="M1007.9 467.8 Q1013.2 462.1 1018.5 467.8" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.60" strokeLinecap="round" data-name="eye arc" />
-          <path d="M988.00 480.60 Q1000.00 492.60 1012.00 480.60" fill="none" stroke="var(--color-bubble-face)" strokeWidth="4.30" strokeLinecap="round" data-name="mouth" />
           <circle
-            cx="1000.00"
-            cy="470.00"
-            r="53.00"
-            fill="none"
-            stroke="var(--color-bubble-spark)"
-            strokeWidth="4.00"
-            strokeDasharray={`${dashFilled.toFixed(1)} ${dashGap.toFixed(1)}`}
-            opacity={ambient.ringOpacity.toFixed(3)}
-            data-name="timer ring"
+            cx="986.5"
+            cy={pose.pupilY.toFixed(2)}
+            r={pose.pupilRadius.toFixed(2)}
+            fill="var(--color-bubble-pupil)"
+            data-name="pupil left"
           />
-          <text
-            x="1000.00"
-            y="496.00"
-            fontFamily="var(--font-sans)"
-            fontSize="14"
-            fontWeight="600"
-            fill="var(--color-bubble-face)"
-            textAnchor="middle"
-            data-name="timer minutes"
-          >
-            {formattedTimer}
-          </text>
+          <circle
+            cx="1013.5"
+            cy={pose.pupilY.toFixed(2)}
+            r={pose.pupilRadius.toFixed(2)}
+            fill="var(--color-bubble-pupil)"
+            data-name="pupil right"
+          />
         </>
+      )}
+
+      {/* Persistent morphed mouth (smile <-> oval <-> voice bar <-> work bar <-> flat <-> frown) */}
+      {pose.mouth.visible && (
+        <path
+          d={contourToPath(pose.mouth.verts)}
+          fill={pose.mouth.fill}
+          opacity={pose.mouth.opacity < 0.999 ? pose.mouth.opacity.toFixed(3) : undefined}
+          data-name="mouth morph"
+        />
+      )}
+
+      {/* Lower working progress bar */}
+      {pose.workBarLower.visible && (
+        <path
+          d={contourToPath(pose.workBarLower.verts)}
+          fill={pose.workBarLower.fill}
+          opacity={pose.workBarLower.opacity < 0.999 ? pose.workBarLower.opacity.toFixed(3) : undefined}
+          data-name="work bar lower morph"
+        />
+      )}
+
+      {/* Timer minutes readout */}
+      {pose.timerTextOpacity > 0.02 && (
+        <text
+          x={cx.toFixed(2)}
+          y={(496.0 + (1 - pose.timerTextScale) * 4.0).toFixed(2)}
+          fontFamily="var(--font-sans)"
+          fontSize={(14 * (0.72 + 0.28 * pose.timerTextScale)).toFixed(2)}
+          fontWeight="600"
+          fill="var(--color-bubble-face)"
+          opacity={pose.timerTextOpacity.toFixed(3)}
+          textAnchor="middle"
+          data-name="timer minutes"
+        >
+          {formattedTimer}
+        </text>
       )}
     </g>
   );
 }
 
 /**
- * Unified 9-state DopaPal Bubble component (Flow 8 Phase 2, §2A #2/#4 & §3).
+ * Unified 9-state DopaPal Bubble component (Flow 8 Phase 2, §2A #2/#4, §2B #1/#3, §2C #1 & §3).
  *
  * Built directly from 2-bubble/12-bubble-states-b.svg:
  * - Single component taking `state`: idle | listening | thinking | speaking |
  *   working | done | low-energy | error | timer.
  * - Continuously morphs the 64-vertex organic body path, inner shadow, inner glow,
- *   specular highlights, rim light, contact shadow, and face between states (never cuts).
+ *   specular highlights, rim light, contact shadow, AND every facial feature contour
+ *   geometrically between states (zero face cross-fade, never cuts).
  * - Animates smoothly while idle and in active states using centralized Option B timings.
  * - Holds completely still when reduced motion is active via OS media query OR
  *   app setting (`html[data-reduced-motion="1"]`) OR `reducedMotion` prop.
@@ -312,9 +309,12 @@ export default function DopaPalBubble({
   const uid = useId().replace(/:/g, '');
   const palette = useMemo(() => getPaletteTokens(paletteId), [paletteId]);
 
-  // Mutable animation state persisted across state changes so morphs ALWAYS start
-  // from the live in-flight silhouette & layer coordinates (zero discontinuity).
   const initialSil = BUBBLE_STATE_SILHOUETTES[targetState];
+  const initialAmbient = sampleAmbientFrame(targetState, 0, true);
+  const initialFacePose = buildFaceTargetPose(targetState, initialAmbient);
+
+  // Mutable animation state persisted across state changes so both body AND face morphs
+  // ALWAYS start from the exact live in-flight vertices (zero discontinuity, zero cross-fade).
   const animRef = useRef({
     currentState: targetState,
     prevState: null,
@@ -325,6 +325,8 @@ export default function DopaPalBubble({
     fromVerts: computeSilhouetteVertices(initialSil.scaleX, initialSil.scaleY, 0, initialSil.offsetY),
     liveVerts: computeSilhouetteVertices(initialSil.scaleX, initialSil.scaleY, 0, initialSil.offsetY),
     liveSil: { ...initialSil, offsetX: 0 },
+    fromFacePose: initialFacePose,
+    liveFacePose: initialFacePose,
   });
 
   const [frame, setFrame] = useState(() => ({
@@ -336,26 +338,23 @@ export default function DopaPalBubble({
     tiltDeg: 0,
     shadowScaleX: initialSil.shadowScaleX,
     shadowOpacity: initialSil.shadowOpacity,
-    prevState: null,
-    prevOpacity: 0,
-    prevCarryDy: 0,
-    prevCarryScale: 1,
-    nextState: targetState,
-    nextOpacity: 1,
-    nextCarryDy: 0,
-    nextCarryScale: 1,
-    ambient: sampleAmbientFrame(targetState, 0, true),
+    facePose: interpolateFacePose(initialFacePose, initialFacePose, 1, resolveFaceTokenRgb()),
     morphProgress: 1,
   }));
 
-  // Trigger continuous morph whenever targetState changes
+  // Trigger continuous body + face geometric morph whenever targetState changes
   useEffect(() => {
     const a = animRef.current;
     if (a.currentState === targetState) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const tokenRgb = resolveFaceTokenRgb();
+
     if (isReduced) {
       const sil = BUBBLE_STATE_SILHOUETTES[targetState];
       const verts = computeSilhouetteVertices(sil.scaleX, sil.scaleY, 0, sil.offsetY);
+      const ambient = sampleAmbientFrame(targetState, 0, true);
+      const targetPose = buildFaceTargetPose(targetState, ambient);
+      const resolvedPose = interpolateFacePose(targetPose, targetPose, 1, tokenRgb);
       a.currentState = targetState;
       a.prevState = null;
       a.morphing = false;
@@ -363,6 +362,8 @@ export default function DopaPalBubble({
       a.liveSil = { ...sil, offsetX: 0 };
       a.fromVerts = verts;
       a.liveVerts = verts;
+      a.fromFacePose = resolvedPose;
+      a.liveFacePose = resolvedPose;
       a.stateEnteredTs = now;
       setFrame({
         bodyPath: verticesToPath(verts),
@@ -373,15 +374,7 @@ export default function DopaPalBubble({
         tiltDeg: 0,
         shadowScaleX: sil.shadowScaleX,
         shadowOpacity: sil.shadowOpacity,
-        prevState: null,
-        prevOpacity: 0,
-        prevCarryDy: 0,
-        prevCarryScale: 1,
-        nextState: targetState,
-        nextOpacity: 1,
-        nextCarryDy: 0,
-        nextCarryScale: 1,
-        ambient: sampleAmbientFrame(targetState, 0, true),
+        facePose: resolvedPose,
         morphProgress: 1,
       });
       return;
@@ -391,21 +384,29 @@ export default function DopaPalBubble({
     a.currentState = targetState;
     a.fromSil = { ...a.liveSil };
     a.fromVerts = a.liveVerts;
+    a.fromFacePose = a.liveFacePose;
     a.morphStartTs = now;
     a.stateEnteredTs = now;
     a.morphing = true;
   }, [targetState, isReduced]);
 
-  // Master rAF loop: drives continuous state morph + Option B ambient motion; completely stopped under reduced motion
+  // Master rAF loop: drives continuous body + face geometric morph and Option B ambient motion;
+  // completely stopped under reduced motion.
   useEffect(() => {
     const a = animRef.current;
+    const tokenRgb = resolveFaceTokenRgb();
+
     if (isReduced) {
       const sil = BUBBLE_STATE_SILHOUETTES[targetState];
       const verts = computeSilhouetteVertices(sil.scaleX, sil.scaleY, 0, sil.offsetY);
+      const ambient = sampleAmbientFrame(targetState, 0, true);
+      const targetPose = buildFaceTargetPose(targetState, ambient);
+      const resolvedPose = interpolateFacePose(targetPose, targetPose, 1, tokenRgb);
       a.prevState = null;
       a.morphing = false;
       a.liveSil = { ...sil, offsetX: 0 };
       a.liveVerts = verts;
+      a.liveFacePose = resolvedPose;
       setFrame({
         bodyPath: verticesToPath(verts),
         scaleX: sil.scaleX,
@@ -415,15 +416,7 @@ export default function DopaPalBubble({
         tiltDeg: 0,
         shadowScaleX: sil.shadowScaleX,
         shadowOpacity: sil.shadowOpacity,
-        prevState: null,
-        prevOpacity: 0,
-        prevCarryDy: 0,
-        prevCarryScale: 1,
-        nextState: targetState,
-        nextOpacity: 1,
-        nextCarryDy: 0,
-        nextCarryScale: 1,
-        ambient: sampleAmbientFrame(targetState, 0, true),
+        facePose: resolvedPose,
         morphProgress: 1,
       });
       return undefined;
@@ -446,6 +439,8 @@ export default function DopaPalBubble({
       const targetShadowScaleX = toBase.shadowScaleX + ambient.shadowRxDelta / 21.0;
       const targetShadowOpacity = toBase.shadowOpacity;
 
+      const targetFacePose = buildFaceTargetPose(a.currentState, ambient);
+
       let scaleX = targetScaleX;
       let scaleY = targetScaleY;
       let offsetX = targetOffsetX;
@@ -453,19 +448,13 @@ export default function DopaPalBubble({
       let shadowScaleX = targetShadowScaleX;
       let shadowOpacity = targetShadowOpacity;
       let verts = computeSilhouetteVertices(targetScaleX, targetScaleY, targetOffsetX, targetOffsetY);
-      let prevOpacity = 0;
-      let prevCarryDy = 0;
-      let prevCarryScale = 1;
-      let nextOpacity = 1;
-      let nextCarryDy = 0;
-      let nextCarryScale = 1;
+      let facePose = interpolateFacePose(targetFacePose, targetFacePose, 1, tokenRgb);
       let morphProgress = 1;
 
       if (a.morphing && a.prevState) {
         const rawP = Math.min(1, Math.max(0, (now - a.morphStartTs) / tr.morphDurationMs));
         morphProgress = rawP;
         const eased = easeOutQuinticSoft(rawP);
-        // Subtle elastic jelly settle across the morph curve
         const jelly = Math.sin(rawP * Math.PI) * tr.jellyBounceAmp * (1 - rawP * 0.5);
 
         scaleX = a.fromSil.scaleX + (targetScaleX - a.fromSil.scaleX) * eased - jelly * 0.6;
@@ -475,17 +464,14 @@ export default function DopaPalBubble({
         shadowScaleX = a.fromSil.shadowScaleX + (targetShadowScaleX - a.fromSil.shadowScaleX) * eased;
         shadowOpacity = a.fromSil.shadowOpacity + (targetShadowOpacity - a.fromSil.shadowOpacity) * eased;
 
-        const targetVerts = computeSilhouetteVertices(targetScaleX - jelly * 0.6, targetScaleY + jelly, targetOffsetX, targetOffsetY);
+        const targetVerts = computeSilhouetteVertices(
+          targetScaleX - jelly * 0.6,
+          targetScaleY + jelly,
+          targetOffsetX,
+          targetOffsetY
+        );
         verts = interpolateVertices(a.fromVerts, targetVerts, eased);
-
-        const outP = Math.min(1, rawP / tr.faceOutEnd);
-        const inP = Math.min(1, Math.max(0, (rawP - tr.faceInStart) / (1 - tr.faceInStart)));
-        prevOpacity = 1 - easeOutQuinticSoft(outP);
-        prevCarryDy = -easeOutQuinticSoft(outP) * tr.faceCarryDy;
-        prevCarryScale = 1 - easeOutQuinticSoft(outP) * tr.faceScaleDip;
-        nextOpacity = easeOutQuinticSoft(inP);
-        nextCarryDy = (1 - easeOutQuinticSoft(inP)) * tr.faceCarryDy;
-        nextCarryScale = 1 - (1 - easeOutQuinticSoft(inP)) * tr.faceScaleDip;
+        facePose = interpolateFacePose(a.fromFacePose, targetFacePose, eased, tokenRgb);
 
         if (rawP >= 1) {
           a.morphing = false;
@@ -495,6 +481,7 @@ export default function DopaPalBubble({
 
       a.liveVerts = verts;
       a.liveSil = { scaleX, scaleY, offsetX, offsetY, shadowScaleX, shadowOpacity };
+      a.liveFacePose = facePose;
 
       setFrame({
         bodyPath: verticesToPath(verts),
@@ -505,15 +492,7 @@ export default function DopaPalBubble({
         tiltDeg: ambient.tiltDeg,
         shadowScaleX,
         shadowOpacity,
-        prevState: a.morphing ? a.prevState : null,
-        prevOpacity,
-        prevCarryDy,
-        prevCarryScale,
-        nextState: a.currentState,
-        nextOpacity,
-        nextCarryDy,
-        nextCarryScale,
-        ambient,
+        facePose,
         morphProgress,
       });
 
@@ -534,8 +513,6 @@ export default function DopaPalBubble({
   const specularOpacity = isPutty ? 0.22 : isGummy ? 0.62 : 0.55;
   const glowOpacity = isPutty ? 0.18 : 1;
 
-  // Tight viewBox around the 90.64-unit organic body so `size={107}` renders at 107px body width
-  // and `size={14}` scales every body-unit stroke proportionally without clipping halo/sparks/timer ring.
   const vbLeft = cx - BUBBLE_BODY_WIDTH / 2;
   const vbTop = cy - BUBBLE_BODY_WIDTH / 2;
 
@@ -548,6 +525,7 @@ export default function DopaPalBubble({
       data-bubble-size={px}
       data-reduced-motion={isReduced ? '1' : '0'}
       data-morph-progress={frame.morphProgress.toFixed(3)}
+      data-face-transition="geometric-morph"
       role={ariaLabel ? 'img' : undefined}
       aria-label={ariaLabel || undefined}
     >
@@ -595,7 +573,7 @@ export default function DopaPalBubble({
           </linearGradient>
         </defs>
 
-        {/* 1. Grounded contact shadows anchored cleanly to the morphed silhouette (2-bubble/12-bubble-states-b.svg) */}
+        {/* 1. Grounded contact shadows anchored cleanly to the morphed silhouette */}
         <ellipse
           cx={(cx + frame.offsetX).toFixed(2)}
           cy={(cy + (511.0 - cy) * frame.scaleY + frame.offsetY).toFixed(2)}
@@ -648,7 +626,7 @@ export default function DopaPalBubble({
           <path d={frame.bodyPath} fill={`url(#${uid}-gi)`} data-name="inner shadow" />
         </g>
 
-        {/* 3. Specular, rim light, depth overlays, rim, and cross-morphed face carried on the body */}
+        {/* 3. Specular, rim light, depth overlays, rim, and true geometrically-morphed single face */}
         <g transform={layerTransform}>
           <ellipse
             cx="984.00"
@@ -734,27 +712,8 @@ export default function DopaPalBubble({
             data-name="rim"
           />
 
-          {/* Outgoing face during continuous morph */}
-          {frame.prevState && (
-            <BubbleFaceLayer
-              state={frame.prevState}
-              ambient={sampleAmbientFrame(frame.prevState, 0, true)}
-              opacity={frame.prevOpacity}
-              carryDy={frame.prevCarryDy}
-              carryScale={frame.prevCarryScale}
-              timerMinutes={timerMinutes}
-              timerProgress={timerProgress}
-              timerLabel={timerLabel}
-            />
-          )}
-
-          {/* Active / incoming face */}
-          <BubbleFaceLayer
-            state={frame.nextState}
-            ambient={frame.ambient}
-            opacity={frame.nextOpacity}
-            carryDy={frame.nextCarryDy}
-            carryScale={frame.nextCarryScale}
+          <MorphedBubbleFace
+            pose={frame.facePose}
             timerMinutes={timerMinutes}
             timerProgress={timerProgress}
             timerLabel={timerLabel}

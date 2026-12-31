@@ -33,6 +33,7 @@
 
   /* ── 2. Content Surfaces & Ink ────────────────────────────────────────── */
   --color-kicker: #6234A0;
+  --color-kicker-detail: #9E3A21;    /* 74..80 task-detail reference kicker (clay) */
   --color-ink: #221D19;
   --color-ink-muted: #5A4A38;
   --color-card-bg: #FFFDF8;          /* v1.0 card fill ONLY where v1.0 drew it */
@@ -185,9 +186,11 @@
   /* ── 12. Radii (Exact Section 2) ──────────────────────────────────────── */
   --radius-hairline: 1.5px;
   --radius-bar: 5px;
+  --radius-checkbox: 6px;
   --radius-nav: 8px;
   --radius-field: 8px;
   --radius-chip-tasks: 9px;
+  --radius-banner: 10px;
   --radius-chip-today: 11px;
   --radius-soft: 12px;
   --radius-card: 14px;
@@ -210,9 +213,9 @@
     6px 6px 0 rgba(185, 161, 122, 0.12),
     2px 2px 0 rgba(185, 161, 122, 0.18);
   --shadow-auth-card:
-    6px 6px 0 rgba(185, 161, 122, 0.06),
-    3px 3px 0 rgba(185, 161, 122, 0.09),
-    1px 1px 0 rgba(185, 161, 122, 0.12);
+    10px 10px 0 rgba(185, 161, 122, 0.12),
+    6px 6px 0 rgba(185, 161, 122, 0.18),
+    2px 2px 0 rgba(185, 161, 122, 0.22);
 
   /* ── 14. Orb Appearance Palettes (2-axis Material x Palette) ──────────── */
   --orb-pal-plum-base: #7B3FE4;
@@ -590,6 +593,14 @@
   --overlay: rgba(0, 0, 0, 0.50);
   --overlay-rgb: 255, 255, 255;
   --glass-rgb: 255, 255, 255;
+}
+
+/* ── RTL Typography Normalization (Flow 8 §2C #3) ──────────────────────────
+   Applies globally across all RTL locales (ar, fa, ur, he — zero special-casing).
+   Prevents synthetic oblique italic slant on RTL text while preserving genuine
+   italic on explicitly dir="ltr" embedded spans/subtitles. */
+[dir="rtl"] :not([dir="ltr"]) {
+  font-style: normal;
 }
 
 /* ── Reduced Motion Binding (Section 3 & Section 5 #9) ───────────────────── */

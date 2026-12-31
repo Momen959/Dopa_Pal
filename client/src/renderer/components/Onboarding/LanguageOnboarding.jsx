@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import DopaPalOrb from '../Orb/DopaPalOrb';
+import DopaPalBubble from '../Bubble/DopaPalBubble';
 import { useLanguage, detectSystemLanguage } from '../../contexts/LanguageContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import {
@@ -11,12 +11,12 @@ import {
 import './LanguageOnboarding.css';
 
 /**
- * FR-ONB-16..18 / FR-LOC-10..11 / AC-ACC-08, AC-ACC-10, AC-ACC-11 (Flow 7c Part 3):
+ * Flow 7c / Flow 8 Phase 3 (07-language-picker-b)
+ * FR-ONB-16..18 / FR-LOC-10..11 / AC-ACC-08, AC-ACC-10, AC-ACC-11:
  * - First frame renders in the detected system locale (no flash/flip).
  * - All 11 supported languages in exact order: detected system locale -> Arabic -> English -> alphabetical.
- * - Each language shown in its own script with English name underneath; two columns, no search field,
- *   nothing marked as default.
- * - Coverage (4/4 surfaces) and human review (`reviewed` vs `awaiting_owner_review`) are reported SEPARATELY.
+ * - Two columns, no search field, nothing marked as default.
+ * - Coverage (4/4 surfaces) and human review (`reviewed` vs `awaiting_owner_review`) reported separately.
  * - Zero language special-casing: RTL direction comes from `textDirectionForLocale` across ar, fa, ur, he.
  * - Operable by tap AND by voice (saying the language's name in that language).
  */
@@ -33,7 +33,14 @@ export default function LanguageOnboarding({ onComplete, detectedLocaleOverride 
     [detectedLocale]
   );
 
-  const detectedPrompt = LOCALE_META[detectedLocale]?.questionPrompt || LOCALE_META.en.questionPrompt;
+  // Ask in Arabic + English simultaneously when detected is English (FR-ONB-16/17 & 07-language-picker-b.svg),
+  // or detected locale + English otherwise.
+  const primaryPrompt =
+    detectedLocale === 'en'
+      ? LOCALE_META.ar.questionPrompt
+      : (LOCALE_META[detectedLocale]?.questionPrompt || LOCALE_META.ar.questionPrompt);
+  const primaryDir = detectedLocale === 'en' ? 'rtl' : detectedDir;
+  const secondaryPrompt = LOCALE_META.en.questionPrompt;
 
   const pickLanguage = async (code) => {
     await changeLanguage(code);
@@ -76,10 +83,19 @@ export default function LanguageOnboarding({ onComplete, detectedLocaleOverride 
   };
 
   return (
-    <div className="onb-backdrop" role="dialog" aria-modal="true" aria-label={t('dashboard.language')} dir={detectedDir}>
+    <div
+      className="onb-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('dashboard.language')}
+      dir={detectedDir}
+      data-screen="07-language-picker"
+    >
+      <div className="onb-wordmark">DopaPal</div>
+
       <div className="onb-sheet">
         <div className="onb-orb-wrap">
-          <DopaPalOrb
+          <DopaPalBubble
             state={listening ? 'listening' : 'idle'}
             material={orbMaterial}
             paletteId={orbPalette}
@@ -89,17 +105,11 @@ export default function LanguageOnboarding({ onComplete, detectedLocaleOverride 
         </div>
 
         <div className="onb-prompt">
-          <h2 className="onb-title" dir={detectedDir}>
-            {detectedPrompt}
-          </h2>
-          {detectedLocale !== 'en' && (
-            <p className="onb-title" dir="ltr" style={{ fontSize: '1.05rem', marginTop: 4 }}>
-              {LOCALE_META.en.questionPrompt}
-            </p>
-          )}
+          <h1 className="onb-title" dir={primaryDir}>{primaryPrompt}</h1>
+          <p className="onb-subtitle" dir="ltr">{secondaryPrompt}</p>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'center', margin: '10px 0 12px' }}>
+        <div className="onb-voice-wrap">
           <button
             type="button"
             className="onb-voice-btn"
@@ -109,39 +119,49 @@ export default function LanguageOnboarding({ onComplete, detectedLocaleOverride 
             {listening ? t('onboarding.listening') : t('onboarding.speakLanguageName')}
           </button>
         </div>
-        {voiceNote && <p className="onb-coverage-note" style={{ marginBottom: 10 }}>{voiceNote}</p>}
+        {voiceNote && <p className="onb-voice-note">{voiceNote}</p>}
 
         {/* Two-column grid, no search field, nothing marked as default (FR-ONB-16, FR-ONB-18) */}
         <div className="onb-choices">
-          {orderedLanguages.map(option => (
-            <button
-              key={option.code}
-              type="button"
-              className="onb-choice"
-              dir={option.dir}
-              onClick={() => pickLanguage(option.code)}
-            >
-              <span className="onb-choice-label">{option.native}</span>
-              <span className="onb-choice-meta" dir="ltr">{option.label}</span>
-              <span className="onb-choice-coverage">
-                {option.isComplete
-                  ? t('locale.completeBadge')
-                  : option.allSurfacesCovered
-                    ? t('locale.coveredAwaitingBadge', {
-                      covered: option.coveredCount,
-                      total: option.totalSurfaces,
-                    })
-                    : t('locale.fallbackNotice', {
-                      surfaces: option.uncoveredSurfaces.map(s => t(`surface.${s}`)).join(', '),
-                    })}
-              </span>
-            </button>
-          ))}
+          {orderedLanguages.map((option) => {
+            const fullDesc = option.isComplete
+              ? t('locale.completeBadge')
+              : option.allSurfacesCovered
+                ? t('locale.coveredAwaitingBadge', {
+                    covered: option.coveredCount,
+                    total: option.totalSurfaces,
+                  })
+                : t('locale.fallbackNotice', {
+                    surfaces: option.uncoveredSurfaces.map((s) => t(`surface.${s}`)).join(', '),
+                  });
+            const badgeText = option.isComplete
+              ? t('locale.chipComplete')
+              : option.allSurfacesCovered
+                ? t('locale.chipAwaiting', {
+                    covered: option.coveredCount,
+                    total: option.totalSurfaces,
+                  })
+                : t('locale.chipFallback');
+            return (
+              <button
+                key={option.code}
+                type="button"
+                className="onb-choice"
+                title={fullDesc}
+                aria-label={`${option.native} (${option.label}) — ${fullDesc}`}
+                onClick={() => pickLanguage(option.code)}
+              >
+                <span className="onb-choice-label" dir={option.dir}>{option.native}</span>
+                <span className="onb-choice-meta" dir="ltr">{option.label}</span>
+                <span className={`onb-choice-badge${option.allSurfacesCovered && !option.isComplete ? ' is-reviewed' : ''}`}>
+                  {badgeText}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        <p className="onb-coverage-note">
-          {t('locale.ttsUnifiedNote')}
-        </p>
+        <p className="onb-coverage-note">{t('locale.ttsUnifiedNote')}</p>
       </div>
     </div>
   );

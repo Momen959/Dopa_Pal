@@ -3,7 +3,7 @@ import '../Auth/Auth.css';
 import api from '../../services/api';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
-import DopaPalOrb from '../Orb/DopaPalOrb';
+import DopaPalBubble from '../Bubble/DopaPalBubble';
 
 const CONSEQUENCE_KEYS = [
   'storage.consequence1',
@@ -14,15 +14,16 @@ const CONSEQUENCE_KEYS = [
 ];
 
 /**
- * Flow 7b — Storage Choice Screen (SRS v1.4 FR-ACC-05, FR-ACC-06, AC-ACC-03).
+ * Flow 7b / Flow 8 Phase 3 (06-storage-choice-b) — Storage Choice Screen
+ * (SRS v1.4 FR-ACC-05, FR-ACC-06, AC-ACC-03).
  *
  * Shown after account creation before any work data is written. States every consequence
  * of local storage up front and requires explicit acknowledgement before accepting local mode.
  */
-export default function StorageChoiceScreen({ account, onChosen }) {
+export default function StorageChoiceScreen({ account, onChosen, initialSelected = 'server' }) {
   const { orbMaterial, orbPalette, reducedMotion } = useTheme();
   const { t, dir } = useLanguage();
-  const [selected, setSelected] = useState('server'); // 'server' | 'device'
+  const [selected, setSelected] = useState(initialSelected); // 'server' | 'device'
   const [acknowledged, setAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -55,100 +56,97 @@ export default function StorageChoiceScreen({ account, onChosen }) {
     }
   };
 
+  const isDisabled = busy || (selected === 'device' && !acknowledged);
+
   return (
-    <div className="dp-auth-shell" dir={dir}>
-      <div className="dp-auth-card" style={{ maxWidth: 620 }}>
-        <div className="dp-auth-hero">
-          <DopaPalOrb
-            state="idle"
-            material={orbMaterial}
-            paletteId={orbPalette}
-            size={68}
-            reducedMotion={reducedMotion}
-          />
+    <div className="dp-auth-shell" dir={dir} data-screen="06-storage-choice">
+      <div className="dp-fr-wordmark">DopaPal</div>
+
+      <div className="dp-st-wrap">
+        <div className="dp-st-hero">
+          <div className="dp-auth-bubble-slot">
+            <DopaPalBubble
+              state="idle"
+              material={orbMaterial}
+              paletteId={orbPalette}
+              size={74}
+              reducedMotion={reducedMotion}
+            />
+          </div>
           <h1 className="dp-auth-title">{t('storage.choiceTitle')}</h1>
-          <p className="dp-auth-sub">
-            {t('storage.choiceSub')}
-          </p>
+          <p className="dp-st-sub">{t('storage.choiceSub')}</p>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
+        <div className="dp-st-grid" role="radiogroup" aria-label={t('storage.choiceTitle')}>
           <button
             type="button"
+            role="radio"
+            aria-checked={selected === 'server'}
+            title={t('storage.serverDesc')}
+            className={`dp-st-choice${selected === 'server' ? ' is-selected' : ''}`}
             onClick={() => { setSelected('server'); setError(''); }}
-            style={{
-              textAlign: 'start',
-              padding: 14,
-              borderRadius: 14,
-              cursor: 'pointer',
-              border: selected === 'server' ? '2px solid var(--color-action)' : '1px solid var(--color-card-edge)',
-              background: selected === 'server' ? 'var(--color-soft-bg)' : 'var(--color-card-bg)',
-            }}
           >
-            <strong style={{ display: 'block', marginBottom: 6 }}>{t('storage.serverTitle')}</strong>
-            <span style={{ fontSize: '0.83rem', color: 'var(--color-ink-muted)', lineHeight: 1.45, display: 'block', overflowWrap: 'anywhere' }}>
-              {t('storage.serverDesc')}
+            <span className="dp-st-radio" aria-hidden="true">
+              {selected === 'server' && <span className="dp-st-radio-dot" />}
+            </span>
+            <span className="dp-st-choice-body">
+              <span className="dp-st-choice-title">{t('storage.serverShortTitle')}</span>
+              <span className="dp-st-choice-sub">{t('storage.serverTag')}</span>
             </span>
           </button>
 
           <button
             type="button"
+            role="radio"
+            aria-checked={selected === 'device'}
+            title={t('storage.deviceDesc')}
+            className={`dp-st-choice${selected === 'device' ? ' is-selected' : ''}`}
             onClick={() => { setSelected('device'); setError(''); }}
-            style={{
-              textAlign: 'start',
-              padding: 14,
-              borderRadius: 14,
-              cursor: 'pointer',
-              border: selected === 'device' ? '2px solid var(--color-action)' : '1px solid var(--color-card-edge)',
-              background: selected === 'device' ? 'var(--color-soft-bg)' : 'var(--color-card-bg)',
-            }}
           >
-            <strong style={{ display: 'block', marginBottom: 6 }}>{t('storage.deviceTitle')}</strong>
-            <span style={{ fontSize: '0.83rem', color: 'var(--color-ink-muted)', lineHeight: 1.45, display: 'block', overflowWrap: 'anywhere' }}>
-              {t('storage.deviceDesc')}
+            <span className="dp-st-radio" aria-hidden="true">
+              {selected === 'device' && <span className="dp-st-radio-dot" />}
+            </span>
+            <span className="dp-st-choice-body">
+              <span className="dp-st-choice-title">{t('storage.deviceShortTitle')}</span>
+              <span className="dp-st-choice-sub">{t('storage.deviceTag')}</span>
             </span>
           </button>
         </div>
 
-        <div className="dp-auth-banner" role="region" aria-label={t('storage.beforeYouChoose')}>
-          <strong style={{ display: 'block', marginBottom: 6 }}>
-            {t('storage.beforeYouChoose')}
-          </strong>
-          <ul style={{ margin: 0, paddingInlineStart: 18, display: 'flex', flexDirection: 'column', gap: 5 }}>
+        <section className="dp-st-notice" aria-label={t('storage.beforeYouChoose')}>
+          <h2 className="dp-st-notice-title">{t('storage.beforeYouChoose')}</h2>
+          <ul className="dp-st-notice-list">
             {CONSEQUENCE_KEYS.map((key) => (
               <li key={key}>{t(key)}</li>
             ))}
           </ul>
-        </div>
+        </section>
 
         {selected === 'device' && (
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 10,
-              marginBottom: 14,
-              fontSize: '0.85rem',
-              cursor: 'pointer',
-            }}
-          >
+          <label className="dp-st-ack">
             <input
               type="checkbox"
+              className="dp-st-checkbox-input"
               checked={acknowledged}
               onChange={(e) => setAcknowledged(e.target.checked)}
-              style={{ marginTop: 3 }}
             />
+            <span className={`dp-st-checkbox-box${acknowledged ? ' is-checked' : ''}`} aria-hidden="true">
+              {acknowledged && (
+                <svg width="12" height="10" viewBox="0 0 12 10" fill="none">
+                  <path d="M1.5 5.2L4.6 8.2L10.5 1.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </span>
             <span>{t('storage.ackCheckbox')}</span>
           </label>
         )}
 
-        {error && <div className="dp-auth-error" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
+        {error && <div className="dp-auth-error" role="alert" style={{ marginBottom: 10 }}>{error}</div>}
 
         <button
           type="button"
-          className="dp-auth-submit"
-          style={{ width: '100%' }}
-          disabled={busy || (selected === 'device' && !acknowledged)}
+          className="dp-st-confirm-btn"
+          disabled={isDisabled}
           onClick={handleConfirm}
         >
           {busy
@@ -157,6 +155,10 @@ export default function StorageChoiceScreen({ account, onChosen }) {
               ? t('storage.saveServerContinue')
               : t('storage.saveDeviceContinue')}
         </button>
+
+        {selected === 'device' && !acknowledged && (
+          <p className="dp-st-hint">{t('storage.tickBoxHint')}</p>
+        )}
       </div>
     </div>
   );

@@ -737,6 +737,10 @@
   max-width: 864px;
 }
 
+.dp-td-root .dp-tsk-kicker {
+  color: var(--color-kicker-detail);
+}
+
 .dp-td-meta-row {
   display: flex;
   flex-wrap: wrap;
