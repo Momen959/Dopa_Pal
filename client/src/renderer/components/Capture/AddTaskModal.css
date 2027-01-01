@@ -1,0 +1,651 @@
+/* ==========================================================================
+   DopaPal Interface System v1.1 — 3-capture Add Task Modal (36 series)
+   Source of truth:
+     - 3-capture/36-add-task-modal-options-b.svg
+     - 3-capture/36-add-task-modal-ai-b.svg
+     - 3-capture/36-add-task-modal-voice-b.svg
+     - 3-capture/36-add-task-modal-manual-b.svg
+     - 3-capture/36-add-task-modal-draft-b.svg
+     - 3-capture/36-add-task-modal-saving-b.svg
+   Zero hex literals. Zero hardcoded font families. Zero raw border-radius px.
+   ========================================================================== */
+
+.dp-atm-page {
+  position: relative;
+  width: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+.dp-atm-page--overlay {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: var(--rail-width);
+  inset-inline-end: 0;
+  z-index: 60;
+  background: transparent;
+}
+
+.dp-atm-header {
+  padding: var(--content-pad-top) var(--space-8) 0 var(--content-pad-inline-start);
+}
+
+.dp-atm-kicker {
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  color: var(--color-kicker);
+  line-height: 1.1;
+  margin-bottom: var(--space-2);
+}
+
+.dp-atm-page-title {
+  margin: 0 0 6px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-title);
+  font-weight: var(--weight-serif-italic);
+  font-variation-settings: var(--font-serif-settings-title);
+  line-height: var(--lh-title);
+  color: var(--color-ink);
+}
+
+.dp-atm-page-sub {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-style: italic;
+  font-weight: var(--weight-sans-regular);
+  color: var(--color-ink-muted);
+}
+
+/* Warm-linen dim scrim covering content area (x=232..1100, modal at x=300 => 68px inset) */
+.dp-atm-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--color-capture-scrim);
+  padding: 132px var(--space-6) var(--space-5) 68px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  overflow-y: auto;
+}
+
+[dir="rtl"] .dp-atm-scrim {
+  padding: 132px 68px var(--space-5) var(--space-6);
+}
+
+/* 500px cream lift dialog (rx 20, card-bg, 1px card-edge, 10/6/2 lift) */
+.dp-atm-dialog {
+  width: 100%;
+  max-width: 500px;
+  padding: 20px var(--space-6) 20px;
+  box-sizing: border-box;
+  border-radius: var(--radius-dialog);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-card-bg);
+  box-shadow: var(--shadow-auth-card);
+  display: flex;
+  flex-direction: column;
+}
+
+.dp-atm-dialog--options {
+  min-height: 360px;
+}
+
+.dp-atm-dialog--voice {
+  min-height: 350px;
+}
+
+.dp-atm-dialog--ai {
+  min-height: 320px;
+}
+
+.dp-atm-dialog--manual {
+  min-height: 430px;
+}
+
+.dp-atm-dialog--draft {
+  min-height: 490px;
+}
+
+.dp-atm-dialog--saving {
+  min-height: 500px;
+}
+
+.dp-atm-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.dp-atm-dialog-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: normal;
+  font-size: 24px;
+  font-weight: var(--weight-serif-display);
+  line-height: 1.15;
+  color: var(--color-ink);
+}
+
+.dp-atm-close-btn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--radius-nav);
+  background: transparent;
+  color: var(--color-ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.dp-atm-close-btn:hover:not(:disabled) {
+  background: var(--color-hover-soft);
+  color: var(--color-ink);
+}
+
+.dp-atm-close-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.dp-atm-close-btn:disabled {
+  cursor: not-allowed;
+}
+
+/* 36-options & 36-voice door rows (452x78, rx 14, panel-lift) */
+.dp-atm-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dp-atm-door-row {
+  width: 100%;
+  min-height: 76px;
+  padding: 14px var(--space-4);
+  box-sizing: border-box;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-card-bg);
+  box-shadow: var(--shadow-panel-lift);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: start;
+  cursor: pointer;
+}
+
+.dp-atm-door-row:hover:not(:disabled):not(.is-recording) {
+  border-color: var(--color-action);
+}
+
+.dp-atm-door-row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.dp-atm-door-row[aria-disabled="true"] {
+  cursor: default;
+}
+
+.dp-atm-door-row.is-recording {
+  background: var(--color-error-banner-bg);
+  border-color: var(--color-error-fg);
+  box-shadow: none;
+}
+
+.dp-atm-icon-well {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-banner);
+  background: var(--color-soft-bg);
+  color: var(--color-action);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dp-atm-icon-well.is-recording {
+  background: var(--color-card-bg);
+  color: var(--color-error-fg);
+}
+
+.dp-atm-rec-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--color-error-fg);
+}
+
+.dp-atm-door-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dp-atm-door-title {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-card);
+  font-weight: var(--weight-serif-italic);
+  font-variation-settings: var(--font-serif-settings-card);
+  color: var(--color-ink);
+  line-height: 1.25;
+}
+
+.dp-atm-door-desc {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-style: italic;
+  font-weight: var(--weight-sans-regular);
+  color: var(--color-ink-muted);
+  line-height: 1.3;
+}
+
+.dp-atm-rec-time {
+  display: inline-block;
+  unicode-bidi: isolate;
+}
+
+/* 7 symmetric clay level bars (36-add-task-modal-voice-b.svg) */
+.dp-atm-level-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4.5px;
+  flex-shrink: 0;
+  margin-inline-end: var(--space-2);
+}
+
+.dp-atm-level-bar {
+  width: 3.5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-error-fg);
+}
+
+/* 36-ai smart input */
+.dp-atm-ai-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.dp-atm-textarea {
+  width: 100%;
+  height: 120px;
+  padding: 16px var(--space-5);
+  box-sizing: border-box;
+  border-radius: var(--radius-soft);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-soft-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-regular);
+  line-height: 1.45;
+  resize: none;
+  outline: none;
+  margin-bottom: 24px;
+}
+
+.dp-atm-textarea::placeholder {
+  color: var(--color-ink-muted);
+  opacity: 1;
+}
+
+.dp-atm-textarea:focus-visible {
+  border-color: var(--color-action);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* 36-manual 4-field structured form */
+.dp-atm-manual-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dp-atm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dp-atm-field-label {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  color: var(--color-action);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-kicker);
+  line-height: 1.1;
+}
+
+.dp-atm-field-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 var(--space-5);
+  box-sizing: border-box;
+  border-radius: var(--radius-banner);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-soft-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-regular);
+  outline: none;
+}
+
+.dp-atm-field-input--notes {
+  height: 44px;
+  padding: 12px var(--space-5);
+  resize: none;
+  line-height: 1.3;
+}
+
+.dp-atm-field-input::placeholder {
+  color: var(--color-ink-muted);
+  opacity: 1;
+}
+
+.dp-atm-field-input:focus-visible {
+  border-color: var(--color-action);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Full-width 42px plum CTA pill (36-ai & 36-manual) */
+.dp-atm-full-btn {
+  width: 100%;
+  height: 42px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-action);
+  color: var(--color-card-bg);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dp-atm-full-btn--manual {
+  margin-top: 6px;
+}
+
+.dp-atm-full-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.dp-atm-full-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.dp-atm-full-btn:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.dp-atm-note {
+  margin: 12px 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-style: italic;
+  font-weight: var(--weight-sans-regular);
+  color: var(--color-ink-muted);
+  line-height: 1.35;
+}
+
+.dp-atm-note--saving {
+  margin-top: 10px;
+}
+
+/* 36-draft & 36-saving nested lifted draft card (452x320, rx 14, panel-lift) */
+.dp-atm-draft-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.dp-atm-nested-draft {
+  width: 100%;
+  padding: 16px var(--space-5) 16px;
+  box-sizing: border-box;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-card-bg);
+  box-shadow: var(--shadow-panel-lift);
+  display: flex;
+  flex-direction: column;
+}
+
+.dp-atm-nested-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.dp-atm-kind-pill {
+  height: 20px;
+  padding: 0 10px;
+  border-radius: var(--radius-banner);
+  background: var(--color-chip-tasks-bg);
+  color: var(--color-chip-tasks-fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.dp-atm-status-pill {
+  height: 20px;
+  padding: 0 10px;
+  border-radius: var(--radius-banner);
+  background: var(--color-status-ready);
+  color: var(--color-card-bg);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.dp-atm-status-pill--warn {
+  background: var(--color-status-warn);
+}
+
+.dp-atm-nested-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dp-atm-nested-label {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  color: var(--color-action);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-kicker);
+  line-height: 1.15;
+}
+
+.dp-atm-nested-title {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-card);
+  font-weight: var(--weight-serif-italic);
+  font-variation-settings: var(--font-serif-settings-card);
+  color: var(--color-ink);
+  line-height: 1.25;
+}
+
+.dp-atm-nested-val {
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-regular);
+  color: var(--color-ink);
+  line-height: 1.3;
+}
+
+.dp-atm-nested-sub {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink-muted);
+  line-height: 1.3;
+}
+
+.dp-atm-nested-rule {
+  width: 100%;
+  height: 1px;
+  background: var(--color-card-edge);
+  margin: 10px 0;
+}
+
+.dp-atm-nested-effort-row {
+  display: grid;
+  grid-template-columns: minmax(0, 230px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dp-atm-energy-pill {
+  justify-self: start;
+  height: 20px;
+  padding: 0 10px;
+  border-radius: var(--radius-banner);
+  background: var(--color-chip-tasks-bg);
+  color: var(--color-chip-tasks-fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.dp-atm-nested-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.dp-atm-nested-step-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.dp-atm-nested-step-title {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+  line-height: 1.35;
+}
+
+.dp-atm-nested-step-mins {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink-muted);
+  white-space: nowrap;
+}
+
+/* Modal footer actions beneath nested draft card */
+.dp-atm-draft-actions {
+  margin-top: 14px;
+  padding-inline-start: var(--space-5);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.dp-atm-confirm-btn {
+  min-width: 180px;
+  height: 38px;
+  padding: 0 var(--space-5);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-action);
+  color: var(--color-card-bg);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dp-atm-confirm-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.dp-atm-confirm-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.dp-atm-confirm-btn.is-saving,
+.dp-atm-confirm-btn:disabled {
+  background: var(--color-saving-btn-bg);
+  color: var(--color-nav-active-text);
+  cursor: not-allowed;
+}
+
+.dp-atm-discard-btn {
+  border: none;
+  background: transparent;
+  padding: var(--space-1);
+  color: var(--color-ink-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  cursor: pointer;
+}
+
+.dp-atm-discard-btn:hover:not(:disabled) {
+  color: var(--color-error-fg);
+}
+
+.dp-atm-discard-btn:disabled {
+  cursor: not-allowed;
+}
+
+[dir="rtl"] .dp-atm-nested-title,
+[dir="rtl"] .dp-atm-nested-val,
+[dir="rtl"] .dp-atm-nested-sub,
+[dir="rtl"] .dp-atm-field-input,
+[dir="rtl"] .dp-atm-textarea {
+  text-align: right;
+}

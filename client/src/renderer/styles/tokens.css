@@ -88,6 +88,8 @@
   /* 32..35 draft-card status pills (Ready, Needs deadline/effort, Cannot create) */
   --color-status-ready: #A8B896;
   --color-status-warn: #E9C46A;
+  /* 36-add-task-modal-saving-b.svg disabled saving pill fill */
+  --color-saving-btn-bg: #D5C7E6;
   /* 108-settings-account-saved-b.svg neutral status pill (Revoked / Expired) */
   --color-neutral-pill-bg: #E4DAC6;
 
@@ -205,6 +207,7 @@
   --radius-card: 14px;
   --radius-deck-backdrop: 16px;
   --radius-skip-card: 18px;
+  --radius-dialog: 20px;
   --radius-modal: 22px;
   --radius-deck: 28px;
   --radius-pill: 999px;

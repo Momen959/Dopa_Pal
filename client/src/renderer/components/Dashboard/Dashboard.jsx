@@ -11,6 +11,7 @@ import FocusOrbPanel from '../FocusOrb/FocusOrbPanel';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 import LanguageOnboarding from '../Onboarding/LanguageOnboarding';
 import DraftCard from '../DraftCard/DraftCard';
+import AddTaskModal from '../Capture/AddTaskModal';
 import TodayView from '../Day/TodayView';
 import SyncQueueView from '../SyncQueue/SyncQueueView';
 import ProposalCard from '../Assistant/ProposalCard';
@@ -3470,149 +3471,31 @@ export default function Dashboard() {
         )
       }
 
-      {/* ══ ADD TASK MODAL ══ */}
-      {
-        showAddTaskModal && (
-          <div className="d-modal-overlay fade-in" onClick={() => { setShowAddTaskModal(false); setIsVoiceTask(false); }}>
-            <div className="d-modal-content" onClick={e => e.stopPropagation()}>
-              <div className="d-modal-header">
-                <h2 className="d-h1">
-                  {addTaskView === 'options'
-                    ? t('bubble.newTask')
-                    : addTaskView === 'manual'
-                      ? t('bubble.manualEntry')
-                      : addTaskView === 'draft'
-                        ? t('modal.reviewTaskDraft')
-                        : t('bubble.aiSmartInput')}
-                </h2>
-                <button className="d-modal-close" onClick={() => { setShowAddTaskModal(false); setIsVoiceTask(false); setModalDraft(null); setAddTaskView('options'); }}>
-                  <IconClose />
-                </button>
-              </div>
-
-              {addTaskView === 'options' && (
-                <div className="d-modal-options">
-                  <button className="d-modal-btn" onClick={() => setAddTaskView('ai')}>
-                    <div className="d-modal-icon" style={{ background: 'var(--accent-dim)', color: 'var(--accent)' }}><IconSparkle /></div>
-                    <div className="d-modal-text">
-                      <strong>{t('bubble.aiSmartInput')}</strong>
-                      <span>{t('bubble.aiSmartInputDesc')}</span>
-                    </div>
-                  </button>
-                  <button className="d-modal-btn" onClick={isRecording ? stopRecording : startRecording}>
-                    <div className="d-modal-icon" style={{ background: isRecording ? 'var(--color-error-pill-bg)' : 'var(--color-soft-bg)', color: isRecording ? 'var(--color-error-fg)' : 'var(--color-action)' }}>
-                      {isRecording ? <div className="b-dot" style={{ background: 'var(--color-error-fg)', width: 12, height: 12, borderRadius: '50%' }} /> : <IconMic />}
-                    </div>
-                    <div className="d-modal-text">
-                      <strong>{isRecording ? t('modal.recordingStop') : t('bubble.voiceMemo')}</strong>
-                      <span>{t('bubble.voiceMemoDesc')}</span>
-                    </div>
-                  </button>
-                  <button className="d-modal-btn" onClick={() => setAddTaskView('manual')}>
-                    <div className="d-modal-icon" style={{ background: 'var(--color-soft-bg)', color: 'var(--color-action)' }}><IconKeyboard /></div>
-                    <div className="d-modal-text">
-                      <strong>{t('bubble.manualEntry')}</strong>
-                      <span>{t('bubble.manualEntryDesc')}</span>
-                    </div>
-                  </button>
-                </div>
-              )}
-
-              {addTaskView === 'ai' && (
-                <div className="d-modal-form">
-                  <textarea className="d-input" style={{ minHeight: '120px', resize: 'vertical' }} placeholder={t('modal.pasteTaskPlaceholder')} value={aiText} onChange={e => setAiText(e.target.value)} autoFocus />
-                  <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
-                    <button className="d-btn d-btn--secondary" onClick={() => setAddTaskView('options')} style={{ flex: 1 }}>{t('common.back')}</button>
-                    <button className="d-btn d-btn--primary" onClick={() => submitNewTask('ai')} disabled={isSubmittingTask || !aiText.trim()} style={{ flex: 2 }}>
-                      {isSubmittingTask ? t('bubble.drafting') : t('bubble.reviewDraft')}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {addTaskView === 'manual' && (
-                <div className="d-modal-form">
-                  <input className="d-input" placeholder={t('bubble.taskPlaceholder')} value={taskData.title} onChange={e => setTaskData({ ...taskData, title: e.target.value })} autoFocus />
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <input
-                      className="d-input"
-                      placeholder={t('bubble.durationPlaceholder')}
-                      value={taskData.duration}
-                      onChange={e => setTaskData({ ...taskData, duration: e.target.value })}
-                      style={{ flex: 1 }}
-                    />
-                    <button
-                      onClick={() => setTaskData({ ...taskData, duration: '30m' })}
-                      style={{
-                        padding: '8px 16px',
-                        background: 'var(--accent)',
-                        color: 'var(--text-white)',
-                        border: 'none',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                        fontSize: '14px',
-                        alignSelf: 'stretch'
-                      }}
-                    >
-                      30m
-                    </button>
-                    <button
-                      onClick={() => setTaskData({ ...taskData, duration: '1h' })}
-                      style={{
-                        padding: '8px 16px',
-                        background: 'var(--accent)',
-                        color: 'var(--text-white)',
-                        border: 'none',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                        fontSize: '14px',
-                        alignSelf: 'stretch'
-                      }}
-                    >
-                      1h
-                    </button>
-                    <button
-                      onClick={() => setTaskData({ ...taskData, duration: '2h' })}
-                      style={{
-                        padding: '8px 16px',
-                        background: 'var(--accent)',
-                        color: 'var(--text-white)',
-                        border: 'none',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                        fontSize: '14px',
-                        alignSelf: 'stretch'
-                      }}
-                    >
-                      2h
-                    </button>
-                  </div>
-                  <input className="d-input" placeholder={t('bubble.dueDatePlaceholder')} value={taskData.due} onChange={e => setTaskData({ ...taskData, due: e.target.value })} />
-                  <textarea className="d-input" placeholder={t('bubble.notesPlaceholder')} value={taskData.notes} onChange={e => setTaskData({ ...taskData, notes: e.target.value })} />
-                  <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
-                    <button className="d-btn d-btn--secondary" onClick={() => setAddTaskView('options')} style={{ flex: 1 }}>{t('common.back')}</button>
-                    <button className="d-btn d-btn--primary" onClick={() => submitNewTask('manual')} disabled={isSubmittingTask || !taskData.title.trim()} style={{ flex: 2 }}>
-                      {isSubmittingTask ? t('bubble.drafting') : t('bubble.reviewDraft')}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {addTaskView === 'draft' && modalDraft && (
-                <div className="d-modal-form">
-                  <DraftCard
-                    draft={modalDraft}
-                    disabled={isSubmittingTask}
-                    onSyncDraft={handleModalSyncDraft}
-                    onConfirm={handleModalConfirmDraft}
-                    onDiscard={handleModalDiscardDraft}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-        )
-      }
+      {/* ══ ADD TASK MODAL (Flow 8 Phase 3 — 3-capture 36 series) ══ */}
+      {showAddTaskModal && (
+        <AddTaskModal
+          view={addTaskView}
+          isRecording={isRecording}
+          isSubmitting={isSubmittingTask}
+          aiText={aiText}
+          setAiText={setAiText}
+          taskData={taskData}
+          setTaskData={setTaskData}
+          draft={modalDraft}
+          onSelectView={setAddTaskView}
+          onToggleRecording={isRecording ? stopRecording : startRecording}
+          onSubmitAi={() => submitNewTask('ai')}
+          onSubmitManual={() => submitNewTask('manual')}
+          onConfirmDraft={handleModalConfirmDraft}
+          onDiscardDraft={handleModalDiscardDraft}
+          onClose={() => {
+            setShowAddTaskModal(false);
+            setIsVoiceTask(false);
+            setModalDraft(null);
+            setAddTaskView('options');
+          }}
+        />
+      )}
 
       {/* ── Sync settings modal ── */}
       {
