@@ -923,21 +923,306 @@
   color: var(--color-ink);
 }
 
-/* ── Legacy Safety & Pairing Wrapper (upgraded in Run 7b) ─────────────────── */
-.dp-orb-safety-wrap {
-  padding: var(--content-pad-top) var(--content-pad-inline-end) var(--content-pad-bottom) var(--content-pad-inline-start);
+/* ── 75: Safety & Pairing (75-orb-safety-pairing & 75-states) ─────────────── */
+.dp-orb-card-head-plain {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.dp-orb-saving-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-tasks-bg);
+  color: var(--color-chip-tasks-fg);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+}
+
+.dp-orb-slider-wrap {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dp-orb-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.dp-orb-slider-label,
+.dp-orb-slider-val {
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+}
+
+.dp-orb-slider-track-shell {
+  position: relative;
+  height: 22px;
+  display: flex;
+  align-items: center;
+}
+
+.dp-orb-slider-track-bg {
+  position: absolute;
+  inset-inline: 0;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-soft-bg);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.dp-orb-slider-track-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-action);
+}
+
+.dp-orb-slider-input {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dp-orb-slider-input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--color-ground);
+  border: 2px solid var(--color-action);
+  cursor: pointer;
+}
+
+.dp-orb-toggle-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dp-orb-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.dp-orb-toggle-native {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dp-orb-toggle-box {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-checkbox);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-soft-bg);
+  color: var(--color-wordmark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dp-orb-toggle-box.is-checked {
+  background: var(--color-action);
+  border-color: var(--color-action);
+}
+
+.dp-orb-toggle-title {
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+}
+
+.dp-orb-preview-row {
+  display: flex;
+  align-items: center;
   gap: var(--space-4);
 }
 
-.dp-orb-token-box {
-  padding: var(--space-3) var(--space-4);
+.dp-orb-preview-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.dp-orb-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.dp-orb-select {
+  appearance: none;
+  width: 100%;
+  min-height: 38px;
+  padding-block: var(--space-1);
+  padding-inline-start: var(--space-3);
+  padding-inline-end: var(--space-8);
+  border-radius: var(--radius-soft);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-soft-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  cursor: pointer;
+}
+
+.dp-orb-select-chevron {
+  position: absolute;
+  inset-inline-end: var(--space-3);
+  color: var(--color-ink-muted);
+  pointer-events: none;
+}
+
+.dp-orb-token-card {
+  margin-top: var(--space-2);
+  padding: var(--space-4);
   border-radius: var(--radius-soft);
   background: var(--color-soft-bg);
   border: 1px solid var(--color-card-edge);
-  font-size: var(--text-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dp-orb-token-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dp-orb-token-value {
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
   word-break: break-all;
+}
+
+/* ── 76: Local Mode Banner ────────────────────────────────────────────────── */
+.dp-orb-banner-blush--local {
+  margin-top: var(--space-4);
+  align-items: flex-start;
+  padding: var(--space-4) var(--space-5);
+}
+
+.dp-orb-banner-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1;
+}
+
+/* ── 77: 240x240 Device Screen Display (Rail-Free 2x Stage) ───────────────── */
+.dp-orb-display-stage {
+  background: var(--color-ground);
+  min-height: 100%;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  box-sizing: border-box;
+  font-family: var(--font-sans);
+}
+
+.dp-orb-display-bezel {
+  position: relative;
+  width: 480px;
+  height: 480px;
+  border-radius: var(--radius-deck);
+  background: var(--color-ink);
+  box-shadow: 6px 8px 0 var(--color-soft-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.dp-orb-display-hairline {
+  position: absolute;
+  inset: 10px;
+  border-radius: var(--radius-modal);
+  border: 1px solid var(--color-action);
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.dp-orb-display-mic {
+  position: absolute;
+  top: 26px;
+  inset-inline-end: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.dp-orb-display-mic-label {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  letter-spacing: var(--tracking-caps);
+  color: var(--color-bubble-rim);
+}
+
+.dp-orb-display-mic.is-muted .dp-orb-display-mic-label {
+  color: var(--color-ink-muted);
+}
+
+.dp-orb-display-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dp-orb-display-play-wrap {
+  position: relative;
+  width: 264px;
+  height: 264px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dp-orb-display-ring-svg {
+  display: block;
+}
+
+.dp-orb-display-play-bubble {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dp-orb-display-timer {
+  position: absolute;
+  bottom: 34px;
+  font-family: var(--font-serif);
+  font-style: normal;
+  font-size: 24px;
+  font-weight: var(--weight-serif-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-wordmark);
 }
 
 /* ── RTL Normalization (Flow 8 §2C #3 — zero synthetic oblique) ───────────── */

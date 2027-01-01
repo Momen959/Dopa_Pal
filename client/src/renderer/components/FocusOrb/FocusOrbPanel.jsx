@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import './FocusOrb.css';
 import api from '../../services/api';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useTheme } from '../../contexts/ThemeContext';
 import { connectDopaPalSocket, getWsBaseUrl, playOrbTtsPayload } from '../../services/wsClient';
 import {
   OrbLeaveHomeEmptySurface,
@@ -10,6 +11,11 @@ import {
   OrbRoundViewSurface,
   OrbStatesSurface,
 } from './OrbSurfaces7a';
+import {
+  OrbDisplaySurface,
+  OrbLocalModeSurface,
+  OrbSafetyPairingSurface,
+} from './OrbSurfaces7b';
 
 function formatTimer(seconds) {
   if (seconds === null || seconds === undefined || Number.isNaN(Number(seconds))) return '--:--';
@@ -43,6 +49,7 @@ function downsampleTo16kPcm16(floatSamples, inputSampleRate) {
 
 export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
   const { t, dir, direction } = useLanguage();
+  const { orbMaterial, orbPalette, reducedMotion } = useTheme();
   const effectiveDir = dir || direction || 'ltr';
   const [snapshot, setSnapshot] = useState(null);
   const [devices, setDevices] = useState([]);
@@ -346,6 +353,8 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
           { id: 'states', label: t('orb.tabStates') },
           { id: 'leave-home', label: t('orb.tabLeaveHome') },
           { id: 'safety', label: t('orb.tabSafety') },
+          { id: 'local', label: t('orb.tabLocalMode') },
+          { id: 'display', label: t('orb.tabDisplay') },
         ].map((item) => (
           <button
             key={item.id}
@@ -487,67 +496,74 @@ export default function FocusOrbPanel({ onSyncDashboard, pushToast }) {
       )}
 
       {subView === 'safety' && (
-        <div className="dp-orb-safety-wrap">
-          <section className="dp-orb-panel-card">
-            <div className="dp-orb-card-head-rule">
-              <h2 className="dp-orb-card-h2">{t('orb.safetyTitle')}</h2>
-            </div>
-            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-              <span>{t('orb.maxBrightness', { pct: device?.brightness_limit ?? 80 })}</span>
-              <input
-                type="range"
-                min="10"
-                max="100"
-                value={device?.brightness_limit ?? 80}
-                onChange={e => updateSafety({ brightness_limit: Number(e.target.value) })}
-              />
-            </label>
-            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-              <span>{t('orb.quietHours', { start: device?.quiet_start || '22:00', end: device?.quiet_end || '07:00' })}</span>
-              <input
-                type="checkbox"
-                checked={!!device?.quiet_hours_enabled}
-                onChange={e => updateSafety({ quiet_hours_enabled: e.target.checked })}
-              />
-            </label>
-            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-              <span>{t('orb.silenceAllAlerts')}</span>
-              <input
-                type="checkbox"
-                checked={!!device?.alerts_muted}
-                onChange={e => updateSafety({ alerts_muted: e.target.checked })}
-              />
-            </label>
-          </section>
+        <OrbSafetyPairingSurface
+          brightness={device?.brightness_limit ?? 80}
+          quietEnabled={Boolean(device?.quiet_hours_enabled)}
+          quietStart={device?.quiet_start || '22:00'}
+          quietEnd={device?.quiet_end || '07:00'}
+          alertsMuted={Boolean(device?.alerts_muted)}
+          onChangeBrightness={(v) => updateSafety({ brightness_limit: v })}
+          onChangeQuietEnabled={(v) => updateSafety({ quiet_hours_enabled: v })}
+          onChangeAlertsMuted={(v) => updateSafety({ alerts_muted: v })}
+          pairName={pairName}
+          pairType={pairType}
+          onChangePairName={setPairName}
+          onChangePairType={setPairType}
+          onGenerateToken={handlePairDevice}
+          tokenValue={pairedSecret?.device_token || ''}
+          wsUrl={pairedSecret ? `${getWsBaseUrl()}/ws/orb?token=${pairedSecret.device_token}` : ''}
+          pairedSummary={
+            devices.length > 0
+              ? `${t('orb.pairedDevices')} ${devices.map(d => `${d.name} (${d.device_type}, ${d.token_hint})`).join(' · ')}`
+              : `${t('orb.pairedDevices')} ${t('common.none')}`
+          }
+          t={t}
+          dir={effectiveDir}
+        />
+      )}
 
-          <section className="dp-orb-panel-card">
-            <div className="dp-orb-card-head-rule">
-              <h2 className="dp-orb-card-h2">{t('orb.pairTitle')}</h2>
-            </div>
-            <form onSubmit={handlePairDevice} className="dp-orb-lh-form">
-              <input
-                className="dp-orb-input"
-                value={pairName}
-                onChange={e => setPairName(e.target.value)}
-                placeholder={t('orb.deviceNamePlaceholder')}
-              />
-              <select className="dp-orb-input" value={pairType} onChange={e => setPairType(e.target.value)}>
-                <option value="focus_orb">{t('orb.typeFocusOrb')}</option>
-                <option value="door_node">{t('orb.typeDoorNode')}</option>
-              </select>
-              <button className="dp-orb-btn-primary" type="submit">{t('orb.generateToken')}</button>
-            </form>
-            {pairedSecret && (
-              <div className="dp-orb-token-box">
-                <div><strong>{t('orb.deviceTokenOnce')}</strong> <code>{pairedSecret.device_token}</code></div>
-                <div><strong>{t('orb.wsUrlLabel')}</strong> <code>{`${getWsBaseUrl()}/ws/orb?token=${pairedSecret.device_token}`}</code></div>
-              </div>
-            )}
-            <p className="dp-orb-door-status">
-              {t('orb.pairedDevices')} {devices.map(d => `${d.name} (${d.device_type}, ${d.token_hint})`).join(' · ') || t('common.none')}
-            </p>
-          </section>
-        </div>
+      {subView === 'local' && (
+        <OrbLocalModeSurface
+          noticeHeadline={snapshot?.orb_local_mode_notice || ''}
+          timer={formatTimer(displaySeconds)}
+          stepTitle={
+            block
+              ? t('orb.stepOfTotal', { index: block.step_index, total: block.total_steps, title: block.block_title || block.task_title })
+              : t('orb.queueEmptyHold')
+          }
+          lastSeenLabel={t('orb.lastSeenAt', { time: device?.last_seen_at ? String(device.last_seen_at).slice(11, 16) : '--:--' })}
+          progress={oledProgressPct / 100}
+          onPressButton={async (btnId) => {
+            try {
+              applyOrbActionResponse(await api.sendOrbButton(btnId));
+            } catch (err) {
+              pushToast?.(err?.response?.data?.detail || btnId, 'error');
+            }
+          }}
+          onRunVoiceCommand={async (cmdId) => {
+            try {
+              applyOrbActionResponse(await api.sendOrbVoiceCommand({ command: cmdId }));
+            } catch (err) {
+              pushToast?.(err?.response?.data?.detail || cmdId, 'error');
+            }
+          }}
+          t={t}
+          dir={effectiveDir}
+        />
+      )}
+
+      {subView === 'display' && (
+        <OrbDisplaySurface
+          playMode={orbState === 'surplus_focus' || orbState === 'overtime_alarm'}
+          micMuted={Boolean(led.alerts_muted)}
+          progress={oledProgressPct / 100}
+          timerText={formatTimer(displaySeconds)}
+          orbMaterial={orbMaterial}
+          orbPalette={orbPalette}
+          reducedMotion={reducedMotion}
+          t={t}
+          dir={effectiveDir}
+        />
       )}
     </div>
   );
