@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import api from '../../services/api';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { LOCALE_META } from '../../i18n/localeCatalog';
+import InlineErrorLine from '../Common/InlineErrorLine';
 import './Proposals.css';
 
-function formatTimestamp(iso, lang) {
+export function formatProposalTimestamp(iso, lang) {
   if (!iso) return '';
+  if (!/^\d{4}-\d{2}-\d{2}/.test(String(iso))) return String(iso);
   const d = new Date(iso.endsWith('Z') ? iso : `${iso}Z`);
   if (Number.isNaN(d.getTime())) return iso;
   const bcp47 = LOCALE_META[lang]?.bcp47 || undefined;
@@ -18,7 +20,7 @@ function formatTimestamp(iso, lang) {
   });
 }
 
-function formatKindLabel(toolName, t) {
+export function formatProposalKindLabel(toolName, t) {
   const map = {
     split: 'assistant.kind.split',
     segment_task: 'assistant.kind.split',
@@ -42,30 +44,431 @@ function formatKindLabel(toolName, t) {
   return map[toolName] ? t(map[toolName]) : (toolName || t('assistant.kind.change_set'));
 }
 
+function formatStateLabel(state, t) {
+  if (state === 'pending') return t('assistant.waitingConfirm');
+  if (state === 'expired') return t('assistant.stateExpired');
+  if (state === 'accepted') return t('assistant.stateAccepted');
+  if (state === 'cancelled') return t('assistant.stateCancelled');
+  return state;
+}
+
+function formatLandingDate(value, lang) {
+  if (!value) return '';
+  const str = String(value);
+  if (!/^\d{4}-\d{2}-\d{2}/.test(str)) return str;
+  const d = new Date(`${str.slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return str;
+  const bcp47 = LOCALE_META[lang]?.bcp47 || undefined;
+  return d.toLocaleDateString(bcp47, { month: 'short', day: 'numeric' });
+}
+
+function formatDurationBadge(minutes, t) {
+  const raw = String(minutes ?? '').trim();
+  if (!raw) return '';
+  if (/^\d+$/.test(raw)) {
+    return t('assistant.minCompact', { n: raw });
+  }
+  return raw;
+}
+
 /**
- * Reusable warm-paper Assistant Proposal card (SRS v1.4 FR-AST-01..09, AC-AST-01..05).
+ * Pure presentation surface for 69-proposal-card-b, 70-proposal-card-expired-b,
+ * and 71-proposal-card-editor-b (plus compact inline card inside conversation).
  *
- * - Displays affected items, exact change set, 1-sentence split rationale (FR-AST-07),
- *   edit diff notes (FR-AST-08 / UC-AST-03), and expiry status (FR-AST-06 / AC-AST-04).
- * - Editing NEVER applies immediately: it calls `POST /assistant/proposals/{id}/edit` and
- *   surfaces the brand-new pending proposal via `onProposalReplaced`.
+ * Satisfies SRS v1.4 FR-AST-01..09, AC-AST-01..05, NFR-DLV-01..02.
+ */
+export function ProposalCardSurface({
+  proposal,
+  mode = 'page', // 'page' | 'inline'
+  editing = false,
+  busy = false,
+  disabled = false,
+  errorMsg = '',
+  draftBlocks = [],
+  draftTitle = '',
+  draftDate = '',
+  onChangeBlocks,
+  onChangeTitle,
+  onChangeDate,
+  onStartEdit,
+  onCancelEdit,
+  onSubmitEdit,
+  onAccept,
+  onCancel,
+  onBack,
+  t,
+  lang,
+  dir,
+}) {
+  const state = proposal.is_expired
+    ? 'expired'
+    : (proposal.state || (proposal.status === 'executed' ? 'accepted' : proposal.status) || 'pending');
+  const changes = Array.isArray(proposal.changes) ? proposal.changes : [];
+  const affectedItems = Array.isArray(proposal.affected_items) ? proposal.affected_items : [];
+  const editDiff = Array.isArray(proposal.edit_diff) ? proposal.edit_diff : [];
+  const firstItem = changes[0] || null;
+  const isSplit = firstItem?.kind === 'split' || (Array.isArray(firstItem?.proposed_blocks) && firstItem.proposed_blocks.length > 0);
+  const canEdit =
+    state === 'pending' &&
+    firstItem &&
+    ['split', 'edit_task', 'merge', 'move', 'reschedule'].includes(firstItem.kind);
+
+  const screenId = editing
+    ? '71-proposal-card-editor'
+    : state === 'expired'
+      ? '70-proposal-card-expired'
+      : '69-proposal-card';
+
+  const expiryText = editing
+    ? t('assistant.notApplied')
+    : (proposal.expiry_label ||
+      (proposal.expires_at
+        ? formatProposalTimestamp(
+            state === 'pending' || state === 'expired'
+              ? proposal.expires_at
+              : (proposal.resolved_at || proposal.expires_at),
+            lang
+          )
+        : ''));
+
+  const totalBlocks = changes.reduce(
+    (sum, chg) => sum + (Array.isArray(chg.proposed_blocks) ? chg.proposed_blocks.length : 0),
+    0
+  );
+
+  const atomicityLine = proposal.atomicity_note
+    ? proposal.atomicity_note
+    : (typeof proposal.other_tasks_count === 'number' && totalBlocks > 0
+        ? t('assistant.atomicityCountNote', {
+            otherCount: proposal.other_tasks_count,
+            blockCount: totalBlocks,
+          })
+        : t('assistant.atomicityNote'));
+
+  const cardBody = (
+    <article
+      className={`dp-prop-detail-card dp-prop-detail-card--${state}${mode === 'inline' ? ' dp-prop-detail-card--inline' : ''}`}
+      dir={dir}
+      data-screen={mode === 'inline' ? screenId : undefined}
+    >
+      <div className="dp-prop-detail-head">
+        <div className="dp-prop-badges">
+          <span className="dp-prop-kind">{formatProposalKindLabel(proposal.tool_name, t)}</span>
+          {editing ? (
+            <span className="dp-prop-state dp-prop-state--edited">{t('assistant.editedVersion')}</span>
+          ) : (
+            <>
+              <span className={`dp-prop-state dp-prop-state--${state}`}>
+                {formatStateLabel(state, t)}
+              </span>
+              {proposal.parent_proposal_id && (
+                <span className="dp-prop-state dp-prop-state--edited">{t('assistant.editedVersion')}</span>
+              )}
+            </>
+          )}
+        </div>
+        {expiryText && <span className="dp-prop-expiry">{expiryText}</span>}
+      </div>
+
+      <h2 className="dp-prop-detail-title" dir="auto">{proposal.summary}</h2>
+
+      {proposal.reason && (
+        <p className="dp-prop-detail-reason" dir="auto">{proposal.reason}</p>
+      )}
+
+      {!editing && editDiff.length > 0 && (
+        <div className="dp-prop-diff">
+          <div className="dp-prop-diff-title">{t('assistant.whatChanged')}</div>
+          <ul>
+            {editDiff.map((line, idx) => <li key={idx} dir="auto">{line}</li>)}
+          </ul>
+        </div>
+      )}
+
+      {!editing && affectedItems.length > 0 && (
+        <div className="dp-prop-affected">
+          <span className="dp-ast-eyebrow">{t('assistant.affectsLabel')}</span>
+          {affectedItems.map((it, idx) => (
+            <span key={idx} className="dp-prop-affected-chip" dir="auto">
+              {it.display_label ||
+                (it.type === 'task'
+                  ? (it.title || `#${it.id}`)
+                  : it.type === 'block'
+                    ? (it.title || `#${it.id}`)
+                    : `${it.provider}: ${it.title || it.external_id || ''}`)}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Read-only Change List (69 & 70) */}
+      {!editing && changes.length > 0 && (
+        <>
+          {totalBlocks > 0 && (
+            <div className="dp-prop-table-head" aria-hidden="true">
+              <span>{t('assistant.colChangeList')}</span>
+              <span>{t('assistant.colLands')}</span>
+              <span className="dp-prop-col-end">{t('assistant.colTime')}</span>
+            </div>
+          )}
+          <div className="dp-prop-table-rows">
+            {changes.map((chg, idx) => {
+              const hasBlocks = Array.isArray(chg.proposed_blocks) && chg.proposed_blocks.length > 0;
+              if (!hasBlocks) {
+                return (
+                  <div key={idx} className="dp-prop-change-desc-row" dir="auto">
+                    {changes.length > 1 ? `${idx + 1}. ` : ''}{chg.description}
+                  </div>
+                );
+              }
+              return chg.proposed_blocks.map((blk, bIdx) => (
+                <div key={`${idx}-${bIdx}`} className="dp-prop-table-row">
+                  <span className="dp-prop-row-title" dir="auto">{blk.title}</span>
+                  <span className="dp-prop-row-lands" dir="auto">
+                    {blk.landing_label || formatLandingDate(blk.scheduled_date, lang)}
+                  </span>
+                  <span className="dp-prop-time-pill">
+                    {blk.duration_label || formatDurationBadge(blk.duration_minutes, t)}
+                  </span>
+                </div>
+              ));
+            })}
+          </div>
+        </>
+      )}
+
+      {/* Editable Block / Field Rows (71-proposal-card-editor-b, FR-AST-08) */}
+      {editing && state === 'pending' && (
+        <>
+          {isSplit ? (
+            <>
+              <div className="dp-prop-editor-rows">
+                {draftBlocks.map((blk, idx) => (
+                  <div key={idx} className="dp-prop-editor-row">
+                    <input
+                      className="dp-prop-editor-title-input"
+                      value={blk.title}
+                      aria-label={`${t('draft.title')} ${idx + 1}`}
+                      onChange={e => {
+                        if (!onChangeBlocks) return;
+                        const next = draftBlocks.slice();
+                        next[idx] = { ...next[idx], title: e.target.value };
+                        onChangeBlocks(next);
+                      }}
+                    />
+                    <input
+                      className="dp-prop-pill-input"
+                      type={/^\d{4}-\d{2}-\d{2}$/.test(String(blk.scheduled_date || '')) ? 'date' : 'text'}
+                      aria-label={`${t('assistant.targetDate')} ${idx + 1}`}
+                      value={blk.landing_label || blk.scheduled_date || ''}
+                      onChange={e => {
+                        if (!onChangeBlocks) return;
+                        const next = draftBlocks.slice();
+                        next[idx] = {
+                          ...next[idx],
+                          scheduled_date: e.target.value,
+                          landing_label: '',
+                        };
+                        onChangeBlocks(next);
+                      }}
+                    />
+                    <input
+                      className="dp-prop-pill-input"
+                      type={blk.duration_label ? 'text' : 'number'}
+                      min="5"
+                      max="120"
+                      aria-label={`${t('common.minShort')} ${idx + 1}`}
+                      value={blk.duration_label || blk.duration_minutes}
+                      onChange={e => {
+                        if (!onChangeBlocks) return;
+                        const next = draftBlocks.slice();
+                        const numeric = String(e.target.value).replace(/[^\d]/g, '');
+                        next[idx] = {
+                          ...next[idx],
+                          duration_minutes: numeric ? Number(numeric) : 0,
+                          duration_label: '',
+                        };
+                        onChangeBlocks(next);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="dp-prop-editor-remove"
+                      disabled={draftBlocks.length <= 1}
+                      onClick={() => onChangeBlocks && onChangeBlocks(draftBlocks.filter((_, i) => i !== idx))}
+                    >
+                      {t('assistant.remove')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="dp-prop-add-block-btn"
+                onClick={() =>
+                  onChangeBlocks &&
+                  onChangeBlocks([
+                    ...draftBlocks,
+                    {
+                      title: `#${draftBlocks.length + 1}`,
+                      duration_minutes: 30,
+                      scheduled_date: draftBlocks[draftBlocks.length - 1]?.scheduled_date || '',
+                    },
+                  ])
+                }
+              >
+                {t('assistant.addBlock')}
+              </button>
+              <p className="dp-prop-edit-hint">{t('assistant.editFooterHint')}</p>
+            </>
+          ) : (
+            <div className="dp-prop-editor-simple">
+              {(firstItem?.kind === 'merge' || firstItem?.kind === 'edit_task') && (
+                <label className="dp-prop-editor-field">
+                  <span>{t('draft.title')}</span>
+                  <input
+                    className="dp-prop-pill-input"
+                    value={draftTitle}
+                    onChange={e => onChangeTitle && onChangeTitle(e.target.value)}
+                  />
+                </label>
+              )}
+              {(firstItem?.kind === 'move' || firstItem?.kind === 'reschedule' || firstItem?.kind === 'edit_task') && (
+                <label className="dp-prop-editor-field">
+                  <span>{t('assistant.targetDate')}</span>
+                  <input
+                    className="dp-prop-pill-input"
+                    type="date"
+                    value={draftDate}
+                    onChange={e => onChangeDate && onChangeDate(e.target.value)}
+                  />
+                </label>
+              )}
+            </div>
+          )}
+
+          <InlineErrorLine message={errorMsg} />
+
+          <div className="dp-prop-actions">
+            <button
+              type="button"
+              className="dp-prop-btn-accept"
+              disabled={busy || disabled}
+              onClick={onSubmitEdit}
+            >
+              {busy ? t('assistant.preparing') : t('assistant.reviewEdited')}
+            </button>
+            <button
+              type="button"
+              className="dp-prop-btn-cancel"
+              disabled={busy}
+              onClick={onCancelEdit}
+            >
+              {t('assistant.discardEdit')}
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* Non-editing error line (124-inline-error-b) */}
+      {!editing && <InlineErrorLine message={errorMsg} />}
+
+      {/* Atomicity reassurance + Primary actions — ONLY for live pending proposals (AC-AST-04) */}
+      {!editing && state === 'pending' && (
+        <>
+          <p className="dp-prop-atomicity-note">{atomicityLine}</p>
+          <div className="dp-prop-actions">
+            <button
+              type="button"
+              className="dp-prop-btn-accept"
+              disabled={busy || disabled}
+              onClick={onAccept}
+            >
+              {busy ? t('assistant.applying') : t('assistant.acceptProposal')}
+            </button>
+            {canEdit && (
+              <button
+                type="button"
+                className="dp-prop-btn-paper"
+                disabled={busy || disabled}
+                onClick={onStartEdit}
+              >
+                {t('common.edit')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="dp-prop-btn-cancel"
+              disabled={busy || disabled}
+              onClick={onCancel}
+            >
+              {t('common.cancel')}
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* Expired notice — ZERO Accept/Edit/Cancel actions (AC-AST-04) */}
+      {!editing && state === 'expired' && (
+        <div className="dp-prop-expired-block">
+          <p className="dp-prop-expired-headline">{t('assistant.expiredHeadline')}</p>
+          <p className="dp-prop-expired-followup">{t('assistant.expiredFollowup')}</p>
+        </div>
+      )}
+    </article>
+  );
+
+  if (mode === 'inline') {
+    return cardBody;
+  }
+
+  const pageTitle = editing
+    ? t('assistant.editTitle')
+    : t('assistant.oneChangeSetTitle');
+  const pageSub = editing
+    ? t('assistant.editSub')
+    : state === 'expired'
+      ? t('assistant.expiredSub')
+      : t('assistant.oneChangeSetSub');
+
+  return (
+    <div className="dp-ast-page" dir={dir} data-screen={screenId}>
+      <header className="dp-ast-header">
+        <span className="dp-ast-kicker">{t('assistant.kicker')}</span>
+        <div className="dp-ast-header-row">
+          <h1 className="dp-ast-title">{pageTitle}</h1>
+          {onBack && (
+            <button type="button" className="dp-ast-top-action" onClick={onBack}>
+              {t('assistant.backToInbox')}
+            </button>
+          )}
+        </div>
+        <p className="dp-ast-sub">{pageSub}</p>
+      </header>
+      {cardBody}
+    </div>
+  );
+}
+
+/**
+ * Live Assistant Proposal card (SRS v1.4 FR-AST-01..09, AC-AST-01..05).
  */
 export default function ProposalCard({
   proposal,
+  mode = 'inline',
   disabled = false,
   onAccepted,
   onCancelled,
   onProposalReplaced,
+  onBack,
 }) {
-  const { t, lang, dir } = useLanguage();
+  const { t, lang, dir, direction } = useLanguage();
+  const effectiveDir = dir || direction || 'ltr';
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const state = proposal.is_expired ? 'expired' : (proposal.state || (proposal.status === 'executed' ? 'accepted' : proposal.status) || 'pending');
   const changes = Array.isArray(proposal.changes) ? proposal.changes : [];
-  const affectedItems = Array.isArray(proposal.affected_items) ? proposal.affected_items : [];
-  const editDiff = Array.isArray(proposal.edit_diff) ? proposal.edit_diff : [];
   const firstItem = changes[0] || null;
   const isSplit = firstItem?.kind === 'split';
 
@@ -89,10 +492,9 @@ export default function ProposalCard({
   );
 
   const proposalId = proposal.proposal_id || proposal.id;
-  const canEdit =
-    state === 'pending' &&
-    firstItem &&
-    ['split', 'edit_task', 'merge', 'move', 'reschedule'].includes(firstItem.kind);
+  const state = proposal.is_expired
+    ? 'expired'
+    : (proposal.state || (proposal.status === 'executed' ? 'accepted' : proposal.status) || 'pending');
 
   const handleAccept = async () => {
     setBusy(true);
@@ -105,7 +507,7 @@ export default function ProposalCard({
       const msg =
         (typeof detail === 'object' ? detail?.error : detail) ||
         err?.message ||
-        'Proposal could not be applied.';
+        t('assistant.errApplyFailed');
       setErrorMsg(msg);
       if (typeof detail === 'object' && detail?.proposal && onAccepted) {
         onAccepted(detail.proposal, detail);
@@ -123,7 +525,7 @@ export default function ProposalCard({
       if (onCancelled) onCancelled(res.proposal, res);
     } catch (err) {
       const detail = err?.response?.data?.detail;
-      setErrorMsg(typeof detail === 'string' ? detail : 'Could not cancel proposal.');
+      setErrorMsg(typeof detail === 'string' ? detail : t('assistant.errCancelFailed'));
     } finally {
       setBusy(false);
     }
@@ -154,7 +556,7 @@ export default function ProposalCard({
       if (onProposalReplaced) onProposalReplaced(proposalId, res.proposal, res);
     } catch (err) {
       const detail = err?.response?.data?.detail;
-      setErrorMsg(typeof detail === 'string' ? detail : 'Edit is invalid and was not applied.');
+      setErrorMsg(typeof detail === 'string' ? detail : t('assistant.errEditInvalid'));
     } finally {
       setBusy(false);
     }
@@ -166,252 +568,28 @@ export default function ProposalCard({
       : '';
 
   return (
-    <article className={`dp-prop-card dp-prop-card--${state}`} dir={dir}>
-      <div className="dp-prop-card-head">
-        <div className="dp-prop-badges">
-          <span className="dp-prop-kind">{formatKindLabel(proposal.tool_name, t)}</span>
-          <span className={`dp-prop-state dp-prop-state--${state}`}>
-            {state === 'pending' ? t('assistant.waitingConfirm') : state}
-          </span>
-          {proposal.parent_proposal_id && (
-            <span className="dp-prop-state dp-prop-state--pending">{t('assistant.editedVersion')}</span>
-          )}
-        </div>
-        {proposal.expires_at && (
-          <span className="dp-prop-expiry">
-            {formatTimestamp(state === 'pending' || state === 'expired' ? proposal.expires_at : (proposal.resolved_at || proposal.expires_at), lang)}
-          </span>
-        )}
-      </div>
-
-      <h3 className="dp-prop-summary" dir="auto">{proposal.summary}</h3>
-
-      {/* FR-AST-07: one-sentence split rationale grounded in stored data */}
-      {proposal.reason && (
-        <p className="dp-prop-reason">{proposal.reason}</p>
-      )}
-
-      {/* FR-AST-08 / UC-AST-03: show what changed on an edited proposal */}
-      {editDiff.length > 0 && (
-        <div className="dp-prop-diff">
-          <div className="dp-prop-diff-title">{t('assistant.whatChanged')}</div>
-          <ul>
-            {editDiff.map((line, idx) => <li key={idx}>{line}</li>)}
-          </ul>
-        </div>
-      )}
-
-      {/* FR-AST-02: explicitly name every affected item */}
-      {affectedItems.length > 0 && (
-        <div className="dp-prop-affected">
-          <span>{t('assistant.affects')}</span>
-          {affectedItems.map((it, idx) => (
-            <span key={idx} className="dp-prop-affected-chip" dir="auto">
-              {it.type === 'task'
-                ? `#${it.id} ${it.title}`
-                : it.type === 'block'
-                  ? `#${it.id} (${it.title})`
-                  : `${it.provider}: ${it.title || it.external_id || ''}`}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* Exact ChangeSet breakdown */}
-      {changes.length > 0 && (
-        <div className="dp-prop-changes-list">
-          {changes.map((chg, idx) => (
-            <div key={idx} className="dp-prop-change-item">
-              <div className="dp-prop-change-desc" dir="auto">
-                {changes.length > 1 ? `${idx + 1}. ` : ''}{chg.description}
-              </div>
-              {chg.kind === 'split' && chg.reason && changes.length > 1 && (
-                <div className="dp-prop-reason">{chg.reason}</div>
-              )}
-              {Array.isArray(chg.proposed_blocks) && chg.proposed_blocks.length > 0 && (
-                <div className="dp-prop-blocks">
-                  {chg.proposed_blocks.map((blk, bIdx) => (
-                    <div key={bIdx} className="dp-prop-block-row">
-                      <span dir="auto">{blk.sequence || bIdx + 1}. {blk.title}</span>
-                      <span className="dp-prop-block-meta">
-                        {blk.duration_minutes} {t('common.minShort')}{blk.scheduled_date ? ` · ${blk.scheduled_date}` : ''}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Inline Editor (FR-AST-08 / UC-AST-03) */}
-      {editing && state === 'pending' && (
-        <div className="dp-prop-editor">
-          {isSplit ? (
-            <>
-              <div style={{ fontSize: 12.5, fontWeight: 700 }}>
-                {t('assistant.editBlocksHint')}
-              </div>
-              {draftBlocks.map((blk, idx) => (
-                <div key={idx} className="dp-prop-editor-row">
-                  <input
-                    className="dp-prop-input"
-                    value={blk.title}
-                    aria-label={`${t('draft.title')} ${idx + 1}`}
-                    onChange={e => {
-                      const next = draftBlocks.slice();
-                      next[idx] = { ...next[idx], title: e.target.value };
-                      setDraftBlocks(next);
-                    }}
-                  />
-                  <input
-                    className="dp-prop-input"
-                    type="number"
-                    min="5"
-                    max="120"
-                    aria-label={`${t('common.minShort')} ${idx + 1}`}
-                    value={blk.duration_minutes}
-                    onChange={e => {
-                      const next = draftBlocks.slice();
-                      next[idx] = { ...next[idx], duration_minutes: e.target.value };
-                      setDraftBlocks(next);
-                    }}
-                  />
-                  <input
-                    className="dp-prop-input"
-                    type="date"
-                    aria-label={`${t('assistant.targetDate')} ${idx + 1}`}
-                    value={blk.scheduled_date}
-                    onChange={e => {
-                      const next = draftBlocks.slice();
-                      next[idx] = { ...next[idx], scheduled_date: e.target.value };
-                      setDraftBlocks(next);
-                    }}
-                  />
-                  {draftBlocks.length > 1 && (
-                    <button
-                      type="button"
-                      className="dp-prop-btn-cancel"
-                      style={{ minHeight: 32, padding: '2px 8px' }}
-                      onClick={() => setDraftBlocks(draftBlocks.filter((_, i) => i !== idx))}
-                    >
-                      {t('assistant.remove')}
-                    </button>
-                  )}
-                </div>
-              ))}
-              <div>
-                <button
-                  type="button"
-                  className="dp-prop-btn-paper"
-                  style={{ minHeight: 32, padding: '4px 10px', fontSize: 12 }}
-                  onClick={() =>
-                    setDraftBlocks([
-                      ...draftBlocks,
-                      {
-                        title: `#${draftBlocks.length + 1}`,
-                        duration_minutes: 30,
-                        scheduled_date: draftBlocks[draftBlocks.length - 1]?.scheduled_date || '',
-                      },
-                    ])
-                  }
-                >
-                  {t('assistant.addBlock')}
-                </button>
-              </div>
-            </>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {(firstItem?.kind === 'merge' || firstItem?.kind === 'edit_task') && (
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
-                  <span>{t('draft.title')}</span>
-                  <input
-                    className="dp-prop-input"
-                    value={draftTitle}
-                    onChange={e => setDraftTitle(e.target.value)}
-                  />
-                </label>
-              )}
-              {(firstItem?.kind === 'move' || firstItem?.kind === 'reschedule' || firstItem?.kind === 'edit_task') && (
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
-                  <span>{t('assistant.targetDate')}</span>
-                  <input
-                    className="dp-prop-input"
-                    type="date"
-                    value={draftDate}
-                    onChange={e => setDraftDate(e.target.value)}
-                  />
-                </label>
-              )}
-            </div>
-          )}
-
-          <div className="dp-prop-actions">
-            <button
-              type="button"
-              className="dp-prop-btn-accept"
-              disabled={busy || disabled}
-              onClick={handleSubmitEdit}
-            >
-              {busy ? t('assistant.preparing') : t('assistant.reviewEdited')}
-            </button>
-            <button
-              type="button"
-              className="dp-prop-btn-cancel"
-              disabled={busy}
-              onClick={() => { setEditing(false); setErrorMsg(''); }}
-            >
-              {t('assistant.discardEdit')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Validation / staleness / expiry messages */}
-      {(errorMsg || resultError) && (
-        <div className="dp-prop-error" role="alert">
-          {errorMsg || resultError}
-        </div>
-      )}
-
-      {state === 'expired' && (
-        <div className="dp-prop-expired-note">
-          {t('assistant.expiredNote')}
-        </div>
-      )}
-
-      {/* Primary actions — ONLY for live pending proposals (AC-AST-04) */}
-      {state === 'pending' && !editing && (
-        <div className="dp-prop-actions">
-          <button
-            type="button"
-            className="dp-prop-btn-accept"
-            disabled={busy || disabled}
-            onClick={handleAccept}
-          >
-            {busy ? t('assistant.applying') : t('assistant.acceptProposal')}
-          </button>
-          {canEdit && (
-            <button
-              type="button"
-              className="dp-prop-btn-paper"
-              disabled={busy || disabled}
-              onClick={() => { setEditing(true); setErrorMsg(''); }}
-            >
-              {t('common.edit')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="dp-prop-btn-cancel"
-            disabled={busy || disabled}
-            onClick={handleCancel}
-          >
-            {t('common.cancel')}
-          </button>
-        </div>
-      )}
-    </article>
+    <ProposalCardSurface
+      proposal={proposal}
+      mode={mode}
+      editing={editing}
+      busy={busy}
+      disabled={disabled}
+      errorMsg={errorMsg || resultError}
+      draftBlocks={draftBlocks}
+      draftTitle={draftTitle}
+      draftDate={draftDate}
+      onChangeBlocks={setDraftBlocks}
+      onChangeTitle={setDraftTitle}
+      onChangeDate={setDraftDate}
+      onStartEdit={() => { setEditing(true); setErrorMsg(''); }}
+      onCancelEdit={() => { setEditing(false); setErrorMsg(''); }}
+      onSubmitEdit={handleSubmitEdit}
+      onAccept={handleAccept}
+      onCancel={handleCancel}
+      onBack={onBack}
+      t={t}
+      lang={lang}
+      dir={effectiveDir}
+    />
   );
 }

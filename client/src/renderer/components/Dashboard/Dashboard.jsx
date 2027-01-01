@@ -17,6 +17,7 @@ import SyncQueueView from '../SyncQueue/SyncQueueView';
 import SyncSettingsSheet from '../SyncQueue/SyncSettingsSheet';
 import ProposalCard from '../Assistant/ProposalCard';
 import PendingProposalsView from '../Assistant/PendingProposalsView';
+import AssistantConversationView from '../Assistant/AssistantConversationView';
 import SettingsView from '../Settings/SettingsView';
 import TasksView from '../Tasks/TasksView';
 import AppRail from '../Shell/AppRail';
@@ -2549,221 +2550,45 @@ export default function Dashboard() {
           )}
 
           {tab === 'proposals' && (
-            <PendingProposalsView onTasksChanged={fetchTasksAndBubble} />
+            <PendingProposalsView
+              onTasksChanged={fetchTasksAndBubble}
+              onCountChanged={setPendingProposalCount}
+              onOpenConversation={() => {
+                setAssistantView('chat');
+                setTab('assistant');
+              }}
+            />
           )}
 
           {tab === 'assistant' && (
-            <div className="ai-chat-root fade-in">
-              {/* ── Header (UI/UX v1.4 warm paper + DopaPalOrb, zero neon/pulse) ── */}
-              <div className="ai-chat-header">
-                <div className="ai-chat-header-inner" style={{ justifyContent: 'space-between', width: '100%' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                    <div className="ai-avatar-orb" aria-hidden="true">
-                      <DopaPalOrb
-                        state={isTyping ? 'thinking' : 'idle'}
-                        material={orbMaterial}
-                        paletteId={orbPalette}
-                        size={44}
-                        reducedMotion={reducedMotion}
-                      />
-                    </div>
-                    <div>
-                      <h1 className="ai-title">{t('assistant.title')}</h1>
-                      <p className="ai-subtitle">{t('assistant.subtitle')}</p>
-                    </div>
-                  </div>
-                  <div className="dp-ast-subnav" role="tablist" aria-label={t('assistant.title')}>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={assistantView === 'chat'}
-                      className={`dp-ast-subnav-btn${assistantView === 'chat' ? ' active' : ''}`}
-                      onClick={() => setAssistantView('chat')}
-                    >
-                      {t('assistant.tabConversation')}
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={assistantView === 'proposals'}
-                      className={`dp-ast-subnav-btn${assistantView === 'proposals' ? ' active' : ''}`}
-                      onClick={() => {
-                        setAssistantView('proposals');
-                        api.getAssistantProposals(false).then(r => setPendingProposalCount(Number(r?.count || 0))).catch(() => {});
-                      }}
-                    >
-                      {t('assistant.tabPending')}{pendingProposalCount > 0 ? ` (${pendingProposalCount})` : ''}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {assistantView === 'proposals' ? (
-                <div style={{ flex: 1, overflowY: 'auto' }}>
-                  <PendingProposalsView embedded onTasksChanged={fetchTasksAndBubble} />
-                </div>
-              ) : (
-                <>
-              {/* ── Messages ── */}
-              <div className="ai-messages-area">
-                {(() => {
-                  const shownDraftIds = new Set(
-                    chatMessages.flatMap(m => (m.pendingDrafts || []).map(d => d.id))
-                  );
-                  const recoveredDrafts = openDrafts.filter(d => !shownDraftIds.has(d.id));
-                  if (recoveredDrafts.length === 0) return null;
-                  return (
-                    <div className="ai-recovered-drafts">
-                      <div className="ai-recovered-label">{t('assistant.openDraftsEarlier')}</div>
-                      {recoveredDrafts.map(draft => (
-                        <DraftCard
-                          key={draft.id}
-                          draft={draft}
-                          disabled={isTyping}
-                          onSyncDraft={(id, patch) => handleSyncChatDraft(null, id, patch)}
-                          onConfirm={(d, patch, noDl) => handleConfirmDraft(null, d, patch, noDl)}
-                          onDiscard={(id) => handleDiscardDraft(null, id)}
-                        />
-                      ))}
-                    </div>
-                  );
-                })()}
-
-                {chatMessages.length === 0 && (
-                  <div className="ai-empty-state">
-                    <DopaPalOrb
-                      state="idle"
-                      material={orbMaterial}
-                      paletteId={orbPalette}
-                      size={88}
-                      reducedMotion={reducedMotion}
-                    />
-                    <p className="ai-empty-title">{t('assistant.emptyTitle')}</p>
-                    <p className="ai-empty-sub">{t('assistant.emptySub')}</p>
-                    <div className="ai-suggestions">
-                      {[t('assistant.chip1'), t('assistant.chip2'), t('assistant.chip3')].map(s => (
-                        <button key={s} className="ai-suggestion-chip" onClick={() => { setChatInput(s); }}>
-                          {s}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {chatMessages.map((m, i) => (
-                  <div key={i} className={`ai-message ai-message--${m.sender}`}>
-                    {m.sender === 'ai' && (
-                      <div className="ai-msg-avatar ai-msg-avatar--orb" aria-hidden="true">
-                        <DopaPalOrb
-                          state="idle"
-                          material={orbMaterial}
-                          paletteId={orbPalette}
-                          size={28}
-                          reducedMotion={reducedMotion}
-                        />
-                      </div>
-                    )}
-                    <div className="ai-msg-bubble">
-                      {m.sender === 'ai' ? <MarkdownRenderer content={m.text} /> : (
-                        <div className="ai-user-msg-wrap">
-                          <span>{m.text}</span>
-                          <button
-                            type="button"
-                            className="ai-make-task-btn"
-                            disabled={isTyping}
-                            title="Turn this message into a task draft (FR-CAP-02)"
-                            onClick={() => handleMakeDraftFromMessage(i, m.text)}
-                          >
-                            {t('assistant.makeTask')}
-                          </button>
-                        </div>
-                      )}
-                      {Array.isArray(m.toolsExecuted) && m.toolsExecuted.length > 0 && (
-                        <div className="ai-tools-row">
-                          {m.toolsExecuted.map((toolName, tidx) => (
-                            <span key={`${toolName}-${tidx}`} className="ai-tool-pill">{toolName}</span>
-                          ))}
-                        </div>
-                      )}
-                      {Array.isArray(m.pendingDrafts) && m.pendingDrafts.length > 0 && (
-                        <div className="ai-confirm-stack">
-                          {m.pendingDrafts.map((draft) => (
-                            <DraftCard
-                              key={draft.id}
-                              draft={draft}
-                              disabled={isTyping}
-                              onSyncDraft={(id, patch) => handleSyncChatDraft(i, id, patch)}
-                              onConfirm={(d, patch, noDl) => handleConfirmDraft(i, d, patch, noDl)}
-                              onDiscard={(id) => handleDiscardDraft(i, id)}
-                            />
-                          ))}
-                        </div>
-                      )}
-                      {Array.isArray(m.pendingActions) && m.pendingActions.length > 0 && (
-                        <div className="ai-confirm-stack">
-                          {m.pendingActions.map((act) => (
-                            <ProposalCard
-                              key={act.proposal_id || act.id}
-                              proposal={act}
-                              disabled={isTyping}
-                              onAccepted={(updated, res) =>
-                                handleProposalUpdatedInChat(i, updated, res, 'Proposal applied.')
-                              }
-                              onCancelled={(updated, res) =>
-                                handleProposalUpdatedInChat(i, updated, res, 'Cancelled. Nothing was changed.')
-                              }
-                              onProposalReplaced={(oldId, newProp, res) =>
-                                handleProposalReplacedInChat(i, oldId, newProp, res)
-                              }
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
-                {isTyping && (
-                  <div className="ai-message ai-message--ai">
-                    <div className="ai-msg-avatar ai-msg-avatar--orb" aria-hidden="true">
-                      <DopaPalOrb
-                        state="thinking"
-                        material={orbMaterial}
-                        paletteId={orbPalette}
-                        size={28}
-                        reducedMotion={reducedMotion}
-                      />
-                    </div>
-                    <div className="ai-msg-bubble ai-typing-bubble">
-                      <span className="ai-typing-label">{t('assistant.thinking')}</span>
-                    </div>
-                  </div>
-                )}
-                <div ref={chatEndRef} />
-              </div>
-
-              {/* ── Input bar ── */}
-              <div className="ai-input-bar">
-                <div className="ai-input-wrap">
-                  <input
-                    type="text"
-                    value={chatInput}
-                    onChange={e => setChatInput(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && handleSendChat()}
-                    placeholder={t('assistant.inputPlaceholder')}
-                    className="ai-input"
-                  />
-                  <button
-                    onClick={handleSendChat}
-                    disabled={!chatInput.trim() || isTyping}
-                    className={`ai-send-btn${chatInput.trim() && !isTyping ? ' active' : ''}`}
-                    title={t('common.send')}
-                  >
-                    <IconSend />
-                  </button>
-                </div>
-              </div>
-                </>
-              )}
-            </div>
+            <AssistantConversationView
+              assistantView={assistantView}
+              onChangeAssistantView={(next) => {
+                setAssistantView(next);
+                if (next === 'proposals') {
+                  api.getAssistantProposals(false)
+                    .then(r => setPendingProposalCount(Number(r?.count || 0)))
+                    .catch(() => {});
+                }
+              }}
+              pendingProposalCount={pendingProposalCount}
+              onCountChanged={setPendingProposalCount}
+              onTasksChanged={fetchTasksAndBubble}
+              chatMessages={chatMessages}
+              isTyping={isTyping}
+              chatInput={chatInput}
+              onChangeInput={setChatInput}
+              onSendChat={handleSendChat}
+              openDrafts={openDrafts}
+              onMakeDraftFromMessage={handleMakeDraftFromMessage}
+              onSyncChatDraft={handleSyncChatDraft}
+              onConfirmDraft={handleConfirmDraft}
+              onDiscardDraft={handleDiscardDraft}
+              onProposalUpdatedInChat={handleProposalUpdatedInChat}
+              onProposalReplacedInChat={handleProposalReplacedInChat}
+              renderAiContent={(text) => <MarkdownRenderer content={text} />}
+              chatEndRef={chatEndRef}
+            />
           )}
 
           {tab === 'focus-orb' && (
