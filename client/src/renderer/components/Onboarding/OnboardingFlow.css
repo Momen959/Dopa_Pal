@@ -104,6 +104,8 @@
   font-size: var(--text-2xs);
   font-weight: var(--weight-sans-semibold);
   font-variation-settings: var(--font-sans-settings-semibold);
+  direction: ltr;
+  unicode-bidi: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;

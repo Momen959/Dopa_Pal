@@ -28,11 +28,17 @@ export function textDirectionForLocale(rawLocale) {
 // Unified paid cloud TTS + disk cache supports all 11 shipped languages identically.
 export const ORB_SPOKEN_LANGUAGES = LANGUAGE_OPTIONS.map(o => o.code);
 
+// Reference order matching 07-language-picker-b.svg and 08-onboarding-language-b.svg (§2E #1).
+export const REFERENCE_PICKER_ORDER = [
+  'en', 'ar', 'de', 'es', 'fr', 'hi', 'ja', 'fa', 'tr', 'ur', 'zh',
+];
+
 export const LOCALE_META = {
   ar: {
     bcp47: 'ar-EG',
     firstDayOfWeek: 6,
     coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewedSurfacesCount: 3,
     reviewStatus: 'awaiting_owner_review',
     authorship: 'egyptian_colloquial_authored',
     questionPrompt: 'تحب أكلمك بأي لغة؟',
@@ -42,6 +48,7 @@ export const LOCALE_META = {
     bcp47: 'en-US',
     firstDayOfWeek: 0,
     coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewedSurfacesCount: 4,
     reviewStatus: 'reviewed',
     authorship: 'source_authored',
     questionPrompt: 'Which language should I speak?',
@@ -51,6 +58,7 @@ export const LOCALE_META = {
     bcp47: 'fr-FR',
     firstDayOfWeek: 1,
     coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewedSurfacesCount: 0,
     reviewStatus: 'awaiting_owner_review',
     authorship: 'translated_awaiting_review',
     questionPrompt: 'Dans quelle langue dois-je vous parler ?',
@@ -60,6 +68,7 @@ export const LOCALE_META = {
     bcp47: 'es-ES',
     firstDayOfWeek: 1,
     coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewedSurfacesCount: 0,
     reviewStatus: 'awaiting_owner_review',
     authorship: 'translated_awaiting_review',
     questionPrompt: '¿En qué idioma debo hablarte?',
@@ -69,6 +78,7 @@ export const LOCALE_META = {
     bcp47: 'de-DE',
     firstDayOfWeek: 1,
     coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewedSurfacesCount: 0,
     reviewStatus: 'awaiting_owner_review',
     authorship: 'translated_awaiting_review',
     questionPrompt: 'Welche Sprache soll ich sprechen?',
@@ -78,6 +88,7 @@ export const LOCALE_META = {
     bcp47: 'tr-TR',
     firstDayOfWeek: 1,
     coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewedSurfacesCount: 0,
     reviewStatus: 'awaiting_owner_review',
     authorship: 'translated_awaiting_review',
     questionPrompt: 'Hangi dilde konuşmalıyım?',
@@ -87,6 +98,7 @@ export const LOCALE_META = {
     bcp47: 'fa-IR',
     firstDayOfWeek: 6,
     coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewedSurfacesCount: 0,
     reviewStatus: 'awaiting_owner_review',
     authorship: 'translated_awaiting_review',
     questionPrompt: 'به چه زبانی با شما صحبت کنم؟',
@@ -96,6 +108,7 @@ export const LOCALE_META = {
     bcp47: 'ur-PK',
     firstDayOfWeek: 1,
     coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewedSurfacesCount: 0,
     reviewStatus: 'awaiting_owner_review',
     authorship: 'translated_awaiting_review',
     questionPrompt: 'مجھے کس زبان میں بات کرنی چاہیے؟',
@@ -105,6 +118,7 @@ export const LOCALE_META = {
     bcp47: 'hi-IN',
     firstDayOfWeek: 0,
     coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewedSurfacesCount: 0,
     reviewStatus: 'awaiting_owner_review',
     authorship: 'translated_awaiting_review',
     questionPrompt: 'मुझे किस भाषा में बात करनी चाहिए?',
@@ -114,6 +128,7 @@ export const LOCALE_META = {
     bcp47: 'ja-JP',
     firstDayOfWeek: 0,
     coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewedSurfacesCount: 0,
     reviewStatus: 'awaiting_owner_review',
     authorship: 'translated_awaiting_review',
     questionPrompt: 'どの言語でお話ししましょうか？',
@@ -123,6 +138,7 @@ export const LOCALE_META = {
     bcp47: 'zh-CN',
     firstDayOfWeek: 1,
     coveredSurfaces: [...SHIPPED_SURFACES],
+    reviewedSurfacesCount: 0,
     reviewStatus: 'awaiting_owner_review',
     authorship: 'translated_awaiting_review',
     questionPrompt: '我应该用哪种语言和你交流？',
@@ -198,8 +214,9 @@ export function formatPluralForLang(lang, baseKey, count, params = {}, onMissing
 }
 
 /**
- * FR-ONB-16 / AC-ACC-08 / FR-LOC-11:
- * Returns all 11 languages ordered: detected system locale -> Arabic -> English -> rest alphabetically.
+ * FR-ONB-16 / AC-ACC-08 / FR-LOC-11 / Flow 8 §2E #1:
+ * Returns all 11 languages ordered: detected system locale -> Arabic -> English -> reference order
+ * (English, Arabic, German, Spanish, French, Hindi, Japanese, Persian, Turkish, Urdu, Chinese).
  * Marks NOTHING as default, and reports surface coverage SEPARATELY from human review status.
  */
 export function orderLanguagesForPicker(detectedLocale) {
@@ -212,13 +229,19 @@ export function orderLanguagesForPicker(detectedLocale) {
   const first = priority.map(c => byCode.get(c)).filter(Boolean);
   const rest = supported
     .filter(o => !priority.includes(o.code))
-    .sort((a, b) => a.label.localeCompare(b.label));
+    .sort((a, b) => {
+      const ia = REFERENCE_PICKER_ORDER.indexOf(a.code);
+      const ib = REFERENCE_PICKER_ORDER.indexOf(b.code);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      return a.label.localeCompare(b.label);
+    });
 
   return [...first, ...rest].map(opt => {
     const meta = LOCALE_META[opt.code] || {
       bcp47: 'en-US',
       firstDayOfWeek: 0,
       coveredSurfaces: [],
+      reviewedSurfacesCount: 0,
       reviewStatus: 'awaiting_owner_review',
       authorship: 'translated_awaiting_review',
       aliases: [],
@@ -228,8 +251,18 @@ export function orderLanguagesForPicker(detectedLocale) {
     const uncoveredSurfaces = SHIPPED_SURFACES.filter(s => !meta.coveredSurfaces.includes(s));
     const allSurfacesCovered = uncoveredSurfaces.length === 0 && keysPresent >= enBaseKeys.length;
     const isReviewed = meta.reviewStatus === 'reviewed';
+    const reviewedSurfacesCount = Number.isFinite(meta.reviewedSurfacesCount)
+      ? meta.reviewedSurfacesCount
+      : (isReviewed ? meta.coveredSurfaces.length : 0);
     // Review gate: 4/4 covered + awaiting_owner_review => NOT complete until human review sign-off.
     const isComplete = allSurfacesCovered && isReviewed;
+    // Three chip states matching 07-language-picker-b.svg and 08-onboarding-language-b.svg (§2E #1):
+    //   complete -> COMPLETE; reviewed_partial -> 3/4 REVIEWED; fallback -> FALLBACK (unreviewed/fallback).
+    const chipState = isComplete
+      ? 'complete'
+      : reviewedSurfacesCount > 0
+        ? 'reviewed_partial'
+        : 'fallback';
     return {
       ...opt,
       bcp47: meta.bcp47,
@@ -239,6 +272,7 @@ export function orderLanguagesForPicker(detectedLocale) {
       keysTotal: enBaseKeys.length,
       coveredSurfaces: meta.coveredSurfaces,
       coveredCount: meta.coveredSurfaces.length,
+      reviewedSurfacesCount,
       totalSurfaces: SHIPPED_SURFACES.length,
       uncoveredSurfaces,
       allSurfacesCovered,
@@ -246,6 +280,7 @@ export function orderLanguagesForPicker(detectedLocale) {
       authorship: meta.authorship,
       isReviewed,
       isComplete,
+      chipState,
       isDefault: false, // FR-ONB-16: no language is marked as the default
     };
   });

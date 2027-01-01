@@ -1,13 +1,41 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { LOCALE_META } from '../../i18n/localeCatalog';
 
+function parseDateSafely(iso) {
+  if (!iso) return null;
+  const raw = String(iso).trim();
+  const ymd = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymd) {
+    return new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]), 12, 0, 0);
+  }
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function formatDetailDate(iso, lang, fallback) {
   if (!iso) return fallback;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return String(iso);
-  const bcp47 = LOCALE_META[lang]?.bcp47 || undefined;
-  return d.toLocaleDateString(bcp47, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const d = parseDateSafely(iso);
+  if (!d) return String(iso);
+  const bcp47 = LOCALE_META[lang]?.bcp47 || 'en-US';
+  if (!lang || lang === 'en') {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      calendar: 'gregory',
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).formatToParts(d);
+    const get = (type) => parts.find((p) => p.type === type)?.value || '';
+    return `${get('weekday')} ${get('day')} ${get('month')} ${get('year')}`.trim();
+  }
+  return d.toLocaleDateString(bcp47, {
+    calendar: 'gregory',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 function formatBlockDateTime(iso, lang) {
@@ -75,6 +103,8 @@ export default function TaskDetailView({
   onRetryPropagation,
 }) {
   const { t, lang, dir } = useLanguage();
+  const deadlineInputRef = useRef(null);
+  const [editingDateInline, setEditingDateInline] = useState(false);
 
   if (loading || !detail) {
     return (
@@ -258,13 +288,51 @@ export default function TaskDetailView({
             </div>
           ) : (
             <div className="dp-td-deadline-controls">
-              <input
-                id="dp-td-deadline-input"
-                type="date"
-                className="dp-td-date-input"
-                value={newDeadline}
-                onChange={(e) => setNewDeadline?.(e.target.value)}
-              />
+              <div className="dp-td-date-field-wrap">
+                {editingDateInline ? (
+                  <input
+                    ref={deadlineInputRef}
+                    id="dp-td-deadline-input"
+                    type="date"
+                    className="dp-td-date-input"
+                    value={newDeadline}
+                    autoFocus
+                    onBlur={() => setEditingDateInline(false)}
+                    onChange={(e) => setNewDeadline?.(e.target.value)}
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="dp-td-date-display"
+                      aria-label={t('tasks.changeDeadlineLabel')}
+                      disabled={busy}
+                      onClick={() => {
+                        const el = deadlineInputRef.current;
+                        if (el && typeof el.showPicker === 'function') {
+                          try {
+                            el.showPicker();
+                            return;
+                          } catch {}
+                        }
+                        setEditingDateInline(true);
+                      }}
+                    >
+                      {formatDetailDate(newDeadline || detail.deadline, lang, t('tasks.noDeadline'))}
+                    </button>
+                    <input
+                      ref={deadlineInputRef}
+                      id="dp-td-deadline-input"
+                      type="date"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      className="dp-td-date-native-hidden"
+                      value={newDeadline}
+                      onChange={(e) => setNewDeadline?.(e.target.value)}
+                    />
+                  </>
+                )}
+              </div>
               <button
                 type="button"
                 className="dp-tsk-pill-btn dp-tsk-pill-btn--ghost dp-tsk-pill-btn--sm"

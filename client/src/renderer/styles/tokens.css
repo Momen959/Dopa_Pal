@@ -45,6 +45,7 @@
   --color-due: #A63A1C;              /* due-today meta text & 3x46 left row bar */
   --color-shadow-warm: #B9A17A;      /* ONLY for zero-blur 3-layer shadows below */
   --color-scrim: rgba(0, 0, 0, 0.18);
+  --color-capture-scrim: rgba(201, 185, 155, 0.45); /* 31-capture-sheet-b dim page (#C9B99B @ 0.45) */
 
   /* ── 3. Today Balance Card (#472072) ──────────────────────────────────── */
   --color-balance-bg: #472072;
@@ -84,6 +85,9 @@
   --color-warning-banner-bg: #F9E9C8;
   --color-warning-banner-edge: #E0C287;
   --color-warning-banner-fg: #8A5A16;
+  /* 32..35 draft-card status pills (Ready, Needs deadline/effort, Cannot create) */
+  --color-status-ready: #A8B896;
+  --color-status-warn: #E9C46A;
   /* 108-settings-account-saved-b.svg neutral status pill (Revoked / Expired) */
   --color-neutral-pill-bg: #E4DAC6;
 
@@ -189,6 +193,7 @@
 
   /* ── 12. Radii (Exact Section 2) ──────────────────────────────────────── */
   --radius-hairline: 1.5px;
+  --radius-checkbox-sm: 3px;
   --radius-bar: 5px;
   --radius-checkbox: 6px;
   --radius-nav: 8px;

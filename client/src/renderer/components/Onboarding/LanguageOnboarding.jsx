@@ -134,14 +134,22 @@ export default function LanguageOnboarding({ onComplete, detectedLocaleOverride 
                 : t('locale.fallbackNotice', {
                     surfaces: option.uncoveredSurfaces.map((s) => t(`surface.${s}`)).join(', '),
                   });
-            const badgeText = option.isComplete
+            const chipState = option.chipState
+              || (option.isComplete ? 'complete' : option.allSurfacesCovered ? 'awaiting' : 'fallback');
+            const reviewedNum = option.reviewedSurfacesCount ?? option.coveredCount;
+            const badgeText = chipState === 'complete'
               ? t('locale.chipComplete')
-              : option.allSurfacesCovered
-                ? t('locale.chipAwaiting', {
-                    covered: option.coveredCount,
-                    total: option.totalSurfaces,
+              : chipState === 'reviewed_partial'
+                ? t('locale.chipReviewed', {
+                    covered: `\u2066${reviewedNum}`,
+                    total: `${option.totalSurfaces}\u2069`,
                   })
-                : t('locale.chipFallback');
+                : chipState === 'awaiting'
+                  ? t('locale.chipAwaiting', {
+                      covered: `\u2066${option.coveredCount}`,
+                      total: `${option.totalSurfaces}\u2069`,
+                    })
+                  : t('locale.chipFallback');
             return (
               <button
                 key={option.code}
@@ -153,7 +161,7 @@ export default function LanguageOnboarding({ onComplete, detectedLocaleOverride 
               >
                 <span className="onb-choice-label" dir={option.dir}>{option.native}</span>
                 <span className="onb-choice-meta" dir="ltr">{option.label}</span>
-                <span className={`onb-choice-badge${option.allSurfacesCovered && !option.isComplete ? ' is-reviewed' : ''}`}>
+                <span className={`onb-choice-badge${chipState === 'reviewed_partial' ? ' is-reviewed' : ''}`}>
                   {badgeText}
                 </span>
               </button>

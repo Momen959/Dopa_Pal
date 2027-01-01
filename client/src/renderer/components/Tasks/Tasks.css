@@ -857,6 +857,52 @@
   flex-wrap: wrap;
 }
 
+.dp-td-date-field-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.dp-td-date-display {
+  height: 32px;
+  min-width: 150px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-field);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-soft-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  text-align: start;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.dp-td-date-display:hover:not(:disabled) {
+  background: var(--color-chip-tasks-bg);
+}
+
+.dp-td-date-display:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.dp-td-date-native-hidden {
+  position: absolute;
+  inset: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
 .dp-td-date-input {
   height: 32px;
   min-width: 150px;

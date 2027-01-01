@@ -89,7 +89,7 @@ export function OnboardingCardSurface({
                   reducedMotion={reducedMotion}
                 />
               </div>
-              <span className="dp-onb-counter-pill dp-onb-counter-pill--sm">
+              <span className="dp-onb-counter-pill dp-onb-counter-pill--sm" dir="ltr">
                 {stepNumber} / {totalQuestions}
               </span>
             </div>
@@ -120,14 +120,22 @@ export function OnboardingCardSurface({
 
             <div className="dp-onb-lang-grid">
               {orderedLanguages.map((option) => {
-                const badgeText = option.isComplete
+                const chipState = option.chipState
+                  || (option.isComplete ? 'complete' : option.allSurfacesCovered ? 'awaiting' : 'fallback');
+                const reviewedNum = option.reviewedSurfacesCount ?? option.coveredCount;
+                const badgeText = chipState === 'complete'
                   ? t('locale.chipComplete')
-                  : option.allSurfacesCovered
-                    ? t('locale.chipAwaiting', {
-                        covered: option.coveredCount,
-                        total: option.totalSurfaces,
+                  : chipState === 'reviewed_partial'
+                    ? t('locale.chipReviewed', {
+                        covered: `\u2066${reviewedNum}`,
+                        total: `${option.totalSurfaces}\u2069`,
                       })
-                    : t('locale.chipFallback');
+                    : chipState === 'awaiting'
+                      ? t('locale.chipAwaiting', {
+                          covered: `\u2066${option.coveredCount}`,
+                          total: `${option.totalSurfaces}\u2069`,
+                        })
+                      : t('locale.chipFallback');
                 const fullDesc = option.isComplete
                   ? t('locale.completeBadge')
                   : option.allSurfacesCovered
@@ -168,7 +176,7 @@ export function OnboardingCardSurface({
           <>
             {/* 09 / 10 / 11 top bar: 1 / 6 left, centered 96px bubble, VOICE: ON/OFF right */}
             <div className="dp-onb-top">
-              <span className="dp-onb-counter-pill">
+              <span className="dp-onb-counter-pill" dir="ltr">
                 {stepNumber} / {totalQuestions}
               </span>
               <div className="dp-onb-bubble-center">
