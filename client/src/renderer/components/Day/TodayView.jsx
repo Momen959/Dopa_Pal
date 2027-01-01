@@ -4,6 +4,7 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { LOCALE_META } from '../../i18n/localeCatalog';
 import DopaPalBubble from '../Bubble/DopaPalBubble';
+import InlineErrorLine from '../Common/InlineErrorLine';
 import CheckUpView from './CheckUpView';
 import CloseOutView from './CloseOutView';
 import HardDeadlineBanner from './HardDeadlineBanner';
@@ -105,6 +106,7 @@ export function TodayViewSurface({
   onOpenCloseout,
   onConfirmProposal,
   onCancelProposal,
+  actionError = '',
 }) {
   const balanceSet = dayData?.balance_set ?? 70;
   const balanceRemaining = dayData?.balance_remaining ?? balanceSet;
@@ -118,6 +120,8 @@ export function TodayViewSurface({
   const isLoading = Boolean(loading);
   const hasProposal = !isLoading && Boolean(pendingProposal && pendingProposal.proposed_moves?.length > 0);
   const isEmpty = !isLoading && !hasProposal && visibleTasks.length === 0;
+  const isWeightsOpen = !isLoading && !isEmpty && !hasProposal && Boolean(weightsOpen);
+  const isActualCostOpen = !isLoading && !isEmpty && !hasProposal && completingTaskId != null;
 
   const screenId = isLoading
     ? '38-today-loading'
@@ -125,7 +129,11 @@ export function TodayViewSurface({
       ? '41-today-smaller-day'
       : isEmpty
         ? '39-today-empty'
-        : (direction === 'rtl' ? '37-today-rtl' : '37-today');
+        : isActualCostOpen
+          ? '43-today-actual-cost'
+          : isWeightsOpen
+            ? '42-today-weights'
+            : (direction === 'rtl' ? '37-today-rtl' : '37-today');
 
   const prices = visibleTasks.map(item => Number(item.energy_price || 0)).filter(n => n > 0);
   const plannedTotal = prices.reduce((acc, n) => acc + n, 0);
@@ -146,6 +154,8 @@ export function TodayViewSurface({
     isLoading ? 'dp-day-root--loading' : '',
     isEmpty ? 'dp-day-root--empty' : '',
     hasProposal ? 'dp-day-root--proposal' : '',
+    isWeightsOpen ? 'dp-day-root--weights' : '',
+    isActualCostOpen ? 'dp-day-root--actual-cost' : '',
   ].filter(Boolean).join(' ');
 
   return (
@@ -191,6 +201,9 @@ export function TodayViewSurface({
           </div>
         </div>
       </header>
+
+      {/* ── Shared Inline Error Line (124-inline-error-b, never a dialog) ── */}
+      <InlineErrorLine message={actionError} className="dp-day-inline-error" />
 
       {/* ── Delivered Hard-Deadline Interrupt (40-hard-deadline-banner-b; FR-INT-03..07) ── */}
       {hardInterrupt && !focusOn && !isLoading && (
@@ -331,18 +344,19 @@ export function TodayViewSurface({
           )}
 
           {!isLoading && !isEmpty && !hasProposal && (
-            <section className="dp-weights-card" aria-label={t('day.rankingWeights')}>
+            <section className={`dp-weights-card${weightsOpen ? ' is-open' : ''}`} aria-label={t('day.rankingWeights')}>
               <div className="dp-weights-head">
                 <h2 className="dp-weights-title">{t('day.rankingWeights')}</h2>
                 <button
                   type="button"
                   className="dp-weights-tune-btn"
+                  aria-expanded={Boolean(weightsOpen)}
                   onClick={() => setWeightsOpen?.(v => !v)}
                 >
                   {weightsOpen ? t('day.hide') : t('day.tune')}
                 </button>
               </div>
-              <p className="dp-weights-sub">{t('day.weightsSummary')}</p>
+              {!weightsOpen && <p className="dp-weights-sub">{t('day.weightsSummary')}</p>}
               {weightsOpen && (
                 <div className="dp-weights-body">
                   {[
@@ -350,28 +364,33 @@ export function TodayViewSurface({
                     { key: 'feasibility', label: t('day.weightFeasibility') },
                     { key: 'effort', label: t('day.weightEffort') },
                     { key: 'interest', label: t('day.weightInterest') },
-                  ].map(({ key, label }) => (
-                    <label key={key} className="dp-weight-row">
-                      <div className="dp-weight-head">
-                        <span>{label}</span>
-                        <span>{Math.round((localWeights[key] ?? 0) * 100)}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min="0"
-                        max="1"
-                        step="0.05"
-                        value={localWeights[key] ?? 0}
-                        onChange={e => {
-                          const next = { ...localWeights, [key]: parseFloat(e.target.value) };
-                          setLocalWeights?.(next);
-                        }}
-                        onMouseUp={() => onCommitWeights?.(localWeights)}
-                        onTouchEnd={() => onCommitWeights?.(localWeights)}
-                        onKeyUp={() => onCommitWeights?.(localWeights)}
-                      />
-                    </label>
-                  ))}
+                  ].map(({ key, label }) => {
+                    const pct = Math.round((localWeights[key] ?? 0) * 100);
+                    return (
+                      <label key={key} className="dp-weight-row">
+                        <div className="dp-weight-head">
+                          <span className="dp-weight-label">{label}</span>
+                          <span className="dp-weight-pct">{pct}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          className="dp-weight-slider"
+                          min="0"
+                          max="1"
+                          step="0.05"
+                          value={localWeights[key] ?? 0}
+                          style={{ '--weight-pct': `${pct}%` }}
+                          onChange={e => {
+                            const next = { ...localWeights, [key]: parseFloat(e.target.value) };
+                            setLocalWeights?.(next);
+                          }}
+                          onMouseUp={() => onCommitWeights?.(localWeights)}
+                          onTouchEnd={() => onCommitWeights?.(localWeights)}
+                          onKeyUp={() => onCommitWeights?.(localWeights)}
+                        />
+                      </label>
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -482,8 +501,10 @@ export function TodayViewSurface({
                         </div>
 
                         {isCompleting && (
-                          <div className="dp-cost-bar">
-                            <span>{t('day.actualCostPrompt', { price: item.energy_price })}</span>
+                          <div className="dp-cost-panel">
+                            <p className="dp-cost-question" dir="auto">
+                              {t('day.actualCostPrompt', { price: item.energy_price })}
+                            </p>
                             <div className="dp-cost-controls">
                               <input
                                 type="number"
@@ -496,8 +517,7 @@ export function TodayViewSurface({
                               />
                               <button
                                 type="button"
-                                className="dp-btn-plum"
-                                style={{ minHeight: 30, padding: '4px 12px', fontSize: 11 }}
+                                className="dp-cost-confirm-btn"
                                 disabled={busy}
                                 onClick={() => onCompleteTask?.(item)}
                               >
@@ -505,12 +525,15 @@ export function TodayViewSurface({
                               </button>
                               <button
                                 type="button"
-                                className="dp-quiet-word-btn dp-quiet-word-btn--muted"
+                                className="dp-cost-cancel-btn"
                                 onClick={() => setCompletingTaskId?.(null)}
                               >
                                 {t('common.cancel')}
                               </button>
                             </div>
+                            <p className="dp-cost-hint" dir="auto">
+                              {t('day.actualCostHint', { price: item.energy_price })}
+                            </p>
                           </div>
                         )}
                       </article>
@@ -523,6 +546,10 @@ export function TodayViewSurface({
                 <div className="dp-day-order-reason dp-day-order-reason--proposal" dir="auto">
                   {t('day.proposalFoot')}
                 </div>
+              ) : isActualCostOpen ? (
+                <div className="dp-day-order-reason dp-day-order-reason--actual-cost" dir="auto">
+                  {t('day.actualCostFoot')}
+                </div>
               ) : dayData?.top_reason ? (
                 <div className="dp-day-order-reason" dir="auto">
                   {t('day.whyThisOrder', { reason: dayData.top_reason })}
@@ -533,9 +560,9 @@ export function TodayViewSurface({
         </div>
       </div>
 
-      {/* ── Bottom-end Companion Bubble + Italic Line (37, 38, 39, 41) ── */}
-      <div className={`dp-today-companion${hasProposal ? ' dp-today-companion--proposal' : ''}`}>
-        {!isLoading && !hasProposal && (
+      {/* ── Bottom-end Companion Bubble + Italic Line (37, 38, 39, 41, 42, 43) ── */}
+      <div className={`dp-today-companion${hasProposal ? ' dp-today-companion--proposal' : ''}${isActualCostOpen ? ' dp-today-companion--actual-cost' : ''}`}>
+        {!isLoading && !hasProposal && !isWeightsOpen && !isActualCostOpen && (
           <p className="dp-today-companion-line" dir="auto">
             {isEmpty
               ? t('day.companionLineEmpty')
@@ -593,6 +620,7 @@ export default function TodayView({
   const [focusOn, setFocusOn] = useState(false);
   const [hardInterrupt, setHardInterrupt] = useState(null);
   const [syncSummary, setSyncSummary] = useState(null);
+  const [actionError, setActionError] = useState('');
 
   const loadToday = useCallback(async ({ autoTriggerRituals = false } = {}) => {
     try {
@@ -602,6 +630,7 @@ export default function TodayView({
         api.getSyncQueueSummary().catch(() => null),
       ]);
       setDayData(res);
+      setActionError('');
       if (res?.ranking_weights) setLocalWeights(res.ranking_weights);
       if (intState) {
         setFocusOn(Boolean(intState.focus_mode?.on));
@@ -613,14 +642,15 @@ export default function TodayView({
         setMode('closeout');
       }
     } catch {
-      // Leave previous state if offline
+      setActionError(t('day.todayActionError'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const handleToggleFocusMode = async () => {
     setBusy(true);
+    setActionError('');
     try {
       const next = !focusOn;
       const res = await api.setFocusMode(next, next ? 45 : null);
@@ -628,6 +658,8 @@ export default function TodayView({
       const hd = (res?.delivered_interrupts || []).find(ev => ev.cls === 'hard_deadline');
       if (hd) setHardInterrupt(hd);
       else if (next) setHardInterrupt(null);
+    } catch {
+      setActionError(t('day.todayActionError'));
     } finally {
       setBusy(false);
     }
@@ -639,14 +671,18 @@ export default function TodayView({
 
   const handleWeightCommit = async (nextWeights) => {
     setLocalWeights(nextWeights);
+    setActionError('');
     try {
       const res = await api.updateRankingWeights(nextWeights);
       if (res?.today) setDayData(res.today);
-    } catch { }
+    } catch {
+      setActionError(t('day.todayActionError'));
+    }
   };
 
   const handleCompleteTask = async (task) => {
     setBusy(true);
+    setActionError('');
     try {
       const parsed = parseInt(actualCostInput, 10);
       const cost = Number.isFinite(parsed) && parsed >= 1 ? parsed : task.energy_price;
@@ -658,6 +694,8 @@ export default function TodayView({
       if (res?.calibration?.closeout_should_open) {
         setMode('closeout');
       }
+    } catch {
+      setActionError(t('day.todayActionError'));
     } finally {
       setBusy(false);
     }
@@ -665,10 +703,13 @@ export default function TodayView({
 
   const handleConfirmProposal = async (proposalId) => {
     setBusy(true);
+    setActionError('');
     try {
       await api.confirmDayResizeProposal(proposalId);
       await loadToday();
       if (onTasksChanged) onTasksChanged();
+    } catch {
+      setActionError(t('day.todayActionError'));
     } finally {
       setBusy(false);
     }
@@ -676,9 +717,12 @@ export default function TodayView({
 
   const handleCancelProposal = async (proposalId) => {
     setBusy(true);
+    setActionError('');
     try {
       await api.cancelDayResizeProposal(proposalId);
       await loadToday();
+    } catch {
+      setActionError(t('day.todayActionError'));
     } finally {
       setBusy(false);
     }
@@ -760,6 +804,7 @@ export default function TodayView({
       onOpenCloseout={() => setMode('closeout')}
       onConfirmProposal={handleConfirmProposal}
       onCancelProposal={handleCancelProposal}
+      actionError={actionError}
     />
   );
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
 import DopaPalBubble from '../Bubble/DopaPalBubble';
+import InlineErrorLine from '../Common/InlineErrorLine';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import './Day.css';
@@ -11,15 +12,22 @@ const LEVEL_ENERGY_DEFAULTS = {
   high: 100,
 };
 
+function inferSelectedLevel(promptData) {
+  if (!promptData?.already_answered_today) return null;
+  if (promptData.current_level) return promptData.current_level;
+  const bal = Number(promptData.day_record?.balance_set);
+  if (!Number.isFinite(bal)) return null;
+  if (bal <= 45) return 'low';
+  if (bal <= 85) return 'medium';
+  return 'high';
+}
+
 /**
- * Pure presentational Morning Check-up surface (4-today/122-today-arabic-b.svg;
- * SRS v1.4 FR-DAY-10..14, FR-LOC-02, FR-LOC-03).
+ * Pure presentational Morning Check-up surface covering:
+ *   - 122-today-arabic-b      (first-open RTL check-up + mixed-direction task preview)
+ *   - 44-check-up-answered-b  (re-runnable same-day adjustment showing active balance & selection ring)
  *
- * - Logical CSS mirrors automatically across LTR and RTL (ar, fa, ur).
- * - Uses the Phase 2C geometric-morph <DopaPalBubble /> (replaces legacy DopaPalOrb).
- * - Three lifted cream choice cards carrying energy-budget pills (35 / 70 / 100).
- * - Mixed-direction top-task row preserves user task script & direction (FR-LOC-03).
- * - Always keeps free-text answer available (FR-ONB-14 / FR-DAY-11).
+ * Satisfies SRS v1.4 FR-DAY-10..14, FR-ONB-14, FR-LOC-02, FR-LOC-03.
  */
 export function CheckUpSurface({
   t,
@@ -43,68 +51,119 @@ export function CheckUpSurface({
   onCancel,
 }) {
   const effectiveDir = dir || direction || 'ltr';
+  const isAnsweredToday = Boolean(promptData?.already_answered_today);
+  const selectedLevel = inferSelectedLevel(promptData);
+  const currentBalance = promptData?.day_record?.balance_set ?? 70;
+
   const choices = promptData?.choices || [
-    { id: 'low', label: t('bubble.energyLow'), hint: t('bubble.energyLowDesc'), energy: 35 },
-    { id: 'medium', label: t('bubble.energyMedium'), hint: t('bubble.energyMediumDesc'), energy: 70 },
-    { id: 'high', label: t('bubble.energyHigh'), hint: t('bubble.energyHighDesc'), energy: 100 },
+    { id: 'low', label: t('bubble.energyLow'), hint: t('day.checkupChoiceHintLow'), energy: 35 },
+    { id: 'medium', label: t('bubble.energyMedium'), hint: t('day.checkupChoiceHintMedium'), energy: 70 },
+    { id: 'high', label: t('bubble.energyHigh'), hint: t('day.checkupChoiceHintHigh'), energy: 100 },
   ];
 
   const screenId = result
-    ? '44-check-up-answered'
-    : (effectiveDir === 'rtl' ? '122-today-arabic' : '44-check-up');
+    ? '44-check-up-result'
+    : isAnsweredToday
+      ? '44-check-up-answered'
+      : (effectiveDir === 'rtl' ? '122-today-arabic' : '44-check-up');
+
+  const rootClass = [
+    'dp-checkup-root',
+    isAnsweredToday && !result ? 'dp-checkup-root--answered' : '',
+  ].filter(Boolean).join(' ');
 
   return (
-    <div className="dp-checkup-root" dir={effectiveDir} data-screen={screenId}>
-      {/* ── Header: Kicker, Title, Subtitle (122-today-arabic-b.svg y=44..114) ── */}
+    <div className={rootClass} dir={effectiveDir} data-screen={screenId}>
+      {/* ── Header: Kicker, Title (+ top-end Back to Today on 44-answered), Subtitle ── */}
       <header className="dp-checkup-header">
-        <span className="dp-day-kicker">{t('day.today')}</span>
-        <h1 className="dp-day-serif">{t('day.checkupPageTitle')}</h1>
-        <p className="dp-day-sub">{t('day.checkupPageSub')}</p>
+        <span className="dp-day-kicker">
+          {isAnsweredToday ? t('day.checkupKicker') : t('day.today')}
+        </span>
+        <div className="dp-checkup-title-row">
+          <h1 className="dp-day-serif">{t('day.checkupPageTitle')}</h1>
+          {isAnsweredToday && onCancel && (
+            <button
+              type="button"
+              className="dp-checkup-back-top"
+              onClick={onCancel}
+            >
+              {t('day.backToToday')}
+            </button>
+          )}
+        </div>
+        <p className="dp-day-sub">
+          {isAnsweredToday ? t('day.checkupSubLong') : t('day.checkupPageSub')}
+        </p>
       </header>
 
       {!result ? (
         <>
-          {/* ── Prompt + Hint paired with 112px <DopaPalBubble /> on inline-end ── */}
-          <div className="dp-checkup-hero">
+          {/* ── Prompt + Hint (+ current balance pill on 44-answered) paired with 112px <DopaPalBubble /> ── */}
+          <div className={`dp-checkup-hero${isAnsweredToday ? ' dp-checkup-hero--answered' : ''}`}>
+            {isAnsweredToday && (
+              <div className="dp-checkup-bubble-slot">
+                <DopaPalBubble
+                  state={submitting ? 'thinking' : 'idle'}
+                  material={orbMaterial}
+                  paletteId={orbPalette}
+                  size={112}
+                  reducedMotion={reducedMotion}
+                />
+              </div>
+            )}
+
             <div className="dp-checkup-hero-copy">
               <h2 className="dp-checkup-question" dir="auto">
-                {promptData?.question || t('day.headingDone')}
+                {promptData?.question || (isAnsweredToday ? t('day.checkupAnswerTodayOnly') : t('day.headingDone'))}
               </h2>
               <p className="dp-checkup-hint" dir="auto">
-                {promptData?.already_answered_today
-                  ? t('day.checkupAlreadySet', { balance: promptData.day_record?.balance_set })
-                  : t('day.checkupPickHint')}
+                {t('day.checkupPickHint')}
               </p>
+              {isAnsweredToday && (
+                <div className="dp-checkup-answered-banner" role="status" dir="auto">
+                  {t('day.checkupAlreadySet', { balance: currentBalance })}
+                </div>
+              )}
             </div>
-            <div className="dp-checkup-bubble-slot">
-              <DopaPalBubble
-                state={submitting ? 'thinking' : 'idle'}
-                material={orbMaterial}
-                paletteId={orbPalette}
-                size={112}
-                reducedMotion={reducedMotion}
-              />
-            </div>
+
+            {!isAnsweredToday && (
+              <div className="dp-checkup-bubble-slot">
+                <DopaPalBubble
+                  state={submitting ? 'thinking' : 'idle'}
+                  material={orbMaterial}
+                  paletteId={orbPalette}
+                  size={112}
+                  reducedMotion={reducedMotion}
+                />
+              </div>
+            )}
           </div>
 
-          {/* ── Three Lifted Cream Choice Cards (236x110, rx 12, energy pill) ── */}
+          {/* ── Three Lifted Cream Choice Cards (selection ring on current answer in 44) ── */}
           <div className="dp-checkup-choices" role="group" aria-label={promptData?.question || t('day.headingDone')}>
             {choices.map(choice => {
               const energyVal = choice.energy ?? LEVEL_ENERGY_DEFAULTS[choice.id] ?? null;
+              const isSelected = Boolean(selectedLevel && choice.id === selectedLevel);
               return (
                 <button
                   key={choice.id}
                   type="button"
-                  className="dp-checkup-choice-card"
+                  className={`dp-checkup-choice-card${isSelected ? ' is-selected' : ''}`}
+                  aria-pressed={isSelected || undefined}
                   disabled={submitting}
                   onClick={() => onSubmitAnswer?.({ level: choice.id, text: choice.label })}
                 >
-                  <span className="dp-checkup-choice-label" dir="auto">{choice.label}</span>
+                  <div className="dp-checkup-choice-top">
+                    <span className="dp-checkup-choice-label" dir="auto">{choice.label}</span>
+                    {isAnsweredToday && choice.hint && (
+                      <span className="dp-checkup-choice-hint" dir="auto">{choice.hint}</span>
+                    )}
+                  </div>
                   {energyVal != null ? (
                     <span className="dp-checkup-energy-pill">
                       {energyVal} {t('common.energy')}
                     </span>
-                  ) : choice.hint ? (
+                  ) : (!isAnsweredToday && choice.hint) ? (
                     <span className="dp-checkup-choice-hint" dir="auto">{choice.hint}</span>
                   ) : null}
                 </button>
@@ -113,7 +172,7 @@ export function CheckUpSurface({
           </div>
 
           {/* ── Mixed-Direction Task Row Preview (FR-LOC-03 / 122-today-arabic-b.svg) ── */}
-          {topTask?.title && (
+          {!isAnsweredToday && topTask?.title && (
             <div className="dp-checkup-bidi-row">
               <span className="dp-checkup-bidi-title dp-bidi-auto" dir="auto">
                 {topTask.title}
@@ -124,8 +183,11 @@ export function CheckUpSurface({
             </div>
           )}
 
+          {/* ── Shared Inline Error Line (124-inline-error-b, never a dialog) ── */}
+          <InlineErrorLine message={error} className="dp-checkup-error" />
+
           {/* ── Typed Answer Always Available (FR-ONB-14 / FR-DAY-11) ── */}
-          <div className="dp-checkup-footer-bar">
+          <div className={`dp-checkup-footer-bar${isAnsweredToday ? ' dp-checkup-footer-bar--wide' : ''}`}>
             <form
               className="dp-checkup-free-row"
               onSubmit={e => {
@@ -144,14 +206,21 @@ export function CheckUpSurface({
               />
               <button
                 type="submit"
-                className="dp-btn-plum"
-                disabled={submitting || !answerText.trim()}
+                className="dp-checkup-submit-btn"
+                disabled={submitting || (!isAnsweredToday && !answerText.trim())}
+                onClick={(e) => {
+                  if (isAnsweredToday && !answerText.trim() && selectedLevel) {
+                    e.preventDefault();
+                    const picked = choices.find(c => c.id === selectedLevel);
+                    onSubmitAnswer?.({ level: selectedLevel, text: picked?.label || '' });
+                  }
+                }}
               >
                 {submitting ? t('day.setting') : t('day.setToday')}
               </button>
             </form>
 
-            {onCancel && (
+            {!isAnsweredToday && onCancel && (
               <button
                 type="button"
                 className="dp-quiet-word-btn dp-quiet-word-btn--muted"
@@ -181,6 +250,8 @@ export function CheckUpSurface({
               />
             </div>
           </div>
+
+          <InlineErrorLine message={error} className="dp-checkup-error" />
 
           {proposal && proposal.proposed_moves?.length > 0 ? (
             <section className="dp-proposal-card">
@@ -233,14 +304,12 @@ export function CheckUpSurface({
           )}
         </div>
       )}
-
-      {error && <p className="dp-draft-clay">{error}</p>}
     </div>
   );
 }
 
 /**
- * Morning Check-up Screen (SRS v1.4 FR-DAY-10..14, 4-today/122-today-arabic-b.svg).
+ * Morning Check-up Screen (SRS v1.4 FR-DAY-10..14, 4-today/122-today-arabic-b.svg & 44-check-up-answered-b.svg).
  *
  * - Re-runnable on the same day as a correction (never refused).
  * - Low energy proposes a smaller day and shows what would move before moving anything.
@@ -259,10 +328,11 @@ export default function CheckUpView({ topTask = null, onDone, onCancel }) {
     api.getDayCheckup()
       .then(data => {
         setPromptData(data);
+        setError('');
         if (data?.pending_resize_proposal) setProposal(data.pending_resize_proposal);
       })
-      .catch(() => setError('Could not reach the day check-up right now.'));
-  }, []);
+      .catch(() => setError(t('day.checkupLoadError')));
+  }, [t]);
 
   const submitAnswer = async ({ level = null, text = null }) => {
     setSubmitting(true);
@@ -276,7 +346,7 @@ export default function CheckUpView({ topTask = null, onDone, onCancel }) {
       setResult(res);
       setProposal(res?.resize_proposal || null);
     } catch (err) {
-      setError(err?.response?.data?.detail || 'Could not save check-up.');
+      setError(err?.response?.data?.detail || t('day.checkupSaveError'));
     } finally {
       setSubmitting(false);
     }
@@ -285,12 +355,13 @@ export default function CheckUpView({ topTask = null, onDone, onCancel }) {
   const handleConfirmProposal = async () => {
     if (!proposal?.id) return;
     setSubmitting(true);
+    setError('');
     try {
       await api.confirmDayResizeProposal(proposal.id);
       setProposal(null);
       if (onDone) onDone();
     } catch {
-      setError('Could not apply proposed day resize.');
+      setError(t('day.todayActionError'));
     } finally {
       setSubmitting(false);
     }
@@ -299,12 +370,13 @@ export default function CheckUpView({ topTask = null, onDone, onCancel }) {
   const handleCancelProposal = async () => {
     if (!proposal?.id) return;
     setSubmitting(true);
+    setError('');
     try {
       await api.cancelDayResizeProposal(proposal.id);
       setProposal(null);
       if (onDone) onDone();
     } catch {
-      setError('Could not cancel resize proposal.');
+      setError(t('day.todayActionError'));
     } finally {
       setSubmitting(false);
     }
