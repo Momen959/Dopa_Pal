@@ -14,6 +14,7 @@ import DraftCard from '../DraftCard/DraftCard';
 import AddTaskModal from '../Capture/AddTaskModal';
 import TodayView from '../Day/TodayView';
 import SyncQueueView from '../SyncQueue/SyncQueueView';
+import SyncSettingsSheet from '../SyncQueue/SyncSettingsSheet';
 import ProposalCard from '../Assistant/ProposalCard';
 import PendingProposalsView from '../Assistant/PendingProposalsView';
 import SettingsView from '../Settings/SettingsView';
@@ -3497,9 +3498,21 @@ export default function Dashboard() {
         />
       )}
 
-      {/* ── Sync settings modal ── */}
+      {/* ── Notion / Jira Sync settings sheet (6-sync/114-sync-*) ── */}
+      {(syncSettingsModal === 'notion' || syncSettingsModal === 'jira') && (
+        <div className="dp-ss-modal-scrim" onClick={closeSyncSettings}>
+          <div className="dp-ss-modal-host" onClick={e => e.stopPropagation()}>
+            <SyncSettingsSheet
+              onSaved={fetchIntegrations}
+              onClose={closeSyncSettings}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ── Google Sync settings modal ── */}
       {
-        (syncSettingsModal || syncSettingsClosing) && (
+        (syncSettingsModal === 'google' || (syncSettingsClosing && syncSettingsModal === 'google')) && (
           <div className={`d-modal-overlay${syncSettingsClosing ? ' closing' : ''}`} onClick={closeSyncSettings}>
             <div className={`d-modal-content${syncSettingsClosing ? ' closing' : ''}`} onClick={e => e.stopPropagation()} style={{ maxWidth: 540, maxHeight: '80vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}>
               <div className="d-modal-header">
