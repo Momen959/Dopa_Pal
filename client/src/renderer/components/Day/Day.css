@@ -107,7 +107,7 @@
   font-variation-settings: var(--font-sans-settings-semibold);
   line-height: var(--lh-compact);
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--radius-checkbox);
   transition: background 120ms ease, color 120ms ease;
 }
 
@@ -268,6 +268,16 @@
   margin: 0;
 }
 
+.dp-scratch-line--regular {
+  font-weight: var(--weight-sans-regular);
+  font-variation-settings: var(--font-sans-settings-regular);
+}
+
+.dp-bidi-math {
+  display: inline-block;
+  unicode-bidi: isolate;
+}
+
 .dp-scratch-math {
   font-family: var(--font-sans);
   font-size: var(--text-xs);
@@ -407,11 +417,152 @@
   font-weight: var(--weight-sans-semibold);
   font-variation-settings: var(--font-sans-settings-semibold);
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--radius-checkbox);
 }
 
 .dp-capture-link:hover {
   background: var(--color-hover-soft);
+}
+
+.dp-day-list-head--bare {
+  padding: 10px 0 12px;
+}
+
+/* 38-today-loading-b: centered loading line + 3 muted dots on clean white ground */
+.dp-day-loading-pane {
+  flex: 1;
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
+  padding-top: var(--space-8);
+}
+
+.dp-day-loading-line {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-regular);
+  font-variation-settings: var(--font-sans-settings-regular);
+  font-style: italic;
+  color: var(--color-ink-muted);
+  text-align: center;
+}
+
+.dp-loading-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dp-loading-dot {
+  width: 5.2px;
+  height: 5.2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-ink-muted);
+}
+
+/* 39-today-empty-b: 480x104 lifted cream empty card + quiet bottom note */
+.dp-day-empty-card {
+  width: 100%;
+  min-height: 104px;
+  padding: 26px var(--space-6) 24px;
+  box-sizing: border-box;
+  border-radius: var(--radius-soft);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-card-bg);
+  box-shadow: var(--shadow-panel-lift);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.dp-day-empty-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.3;
+  color: var(--color-ink);
+}
+
+.dp-day-empty-sub {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-regular);
+  font-variation-settings: var(--font-sans-settings-regular);
+  font-style: italic;
+  line-height: 1.35;
+  color: var(--color-ink-muted);
+}
+
+.dp-day-empty-foot {
+  margin: auto 0 0;
+  padding-top: var(--space-10);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-regular);
+  font-variation-settings: var(--font-sans-settings-regular);
+  font-style: italic;
+  color: var(--color-ink-muted);
+}
+
+.dp-day-root--empty .dp-day-right {
+  min-height: 446px;
+}
+
+/* 41-today-smaller-day-b: compact vertical rhythm so proposal + 4 rows fit inside 700px */
+.dp-day-root--proposal {
+  padding-top: 28px;
+  padding-bottom: 14px;
+}
+
+.dp-day-root--proposal .dp-day-header {
+  margin-bottom: 14px;
+}
+
+.dp-day-root--proposal .dp-day-left {
+  margin-top: 0;
+  gap: var(--space-3);
+}
+
+.dp-day-root--proposal .dp-list-card {
+  padding: 12px var(--space-4) 10px;
+}
+
+.dp-day-root--proposal .dp-day-list-head {
+  padding-bottom: var(--space-2);
+}
+
+.dp-day-root--proposal .dp-day-row {
+  padding: 10px 0 9px;
+}
+
+.dp-day-root--proposal .dp-day-row--due::before {
+  top: 10px;
+  height: 40px;
+}
+
+.dp-day-order-reason--proposal {
+  margin-top: 10px;
+}
+
+.dp-today-companion--proposal {
+  position: absolute;
+  inset-inline-end: 26px;
+  bottom: 6px;
+  margin: 0;
+  padding: 0;
+}
+
+.dp-today-bubble-btn--compact {
+  width: 62px;
+  height: 62px;
 }
 
 .dp-day-task-list {
@@ -771,23 +922,38 @@
   outline-offset: 2px;
 }
 
-/* Resize Proposal & Hard-Deadline Banner */
-.dp-proposal-banner {
-  background: var(--color-card-bg);
-  border: 1px solid var(--color-due);
+/* 41-today-smaller-day-b: 804x108 lifted cream proposal card */
+.dp-proposal-card {
+  width: 100%;
+  max-width: 804px;
+  min-height: 104px;
+  padding: 16px var(--space-6);
+  box-sizing: border-box;
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-  padding: var(--space-4);
-  margin-bottom: var(--space-4);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-card-bg);
+  box-shadow: var(--shadow-auth-card);
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.dp-proposal-copy {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .dp-proposal-title {
   font-family: var(--font-serif);
   font-style: italic;
   font-size: var(--text-card);
+  font-weight: var(--weight-serif-italic);
+  font-variation-settings: var(--font-serif-settings-card);
+  line-height: var(--lh-card);
   color: var(--color-ink);
   margin: 0;
 }
@@ -798,18 +964,283 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: var(--text-md);
+  gap: 4px;
+}
+
+.dp-proposal-row {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-regular);
+  font-variation-settings: var(--font-sans-settings-regular);
+  font-style: italic;
+  line-height: 1.35;
+  color: var(--color-ink-muted);
+}
+
+.dp-proposal-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.dp-proposal-keep-btn {
+  border: none;
+  background: transparent;
+  padding: var(--space-2) var(--space-2);
+  border-radius: var(--radius-nav);
+  color: var(--color-ink-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dp-proposal-keep-btn:hover:not(:disabled) {
+  background: var(--color-hover-soft);
   color: var(--color-ink);
 }
 
-.dp-proposal-list li {
+.dp-proposal-keep-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.dp-proposal-apply-btn {
+  min-width: 138px;
+  height: 36px;
+  padding: 0 18px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-action);
+  color: var(--color-card-bg);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.dp-proposal-apply-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.dp-proposal-apply-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.dp-proposal-apply-btn:disabled,
+.dp-proposal-keep-btn:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+/* ── 122-today-arabic-b & Morning Check-up Surface ───────────────────────── */
+.dp-checkup-root {
   display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 34px var(--content-pad-inline-end) 26px var(--content-pad-inline-start);
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+.dp-checkup-header {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 36px;
+}
+
+.dp-checkup-hero {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  padding: 6px 10px;
-  border-radius: var(--radius-nav);
-  background: var(--color-soft-bg);
+  gap: var(--space-6);
+  margin-bottom: 34px;
+}
+
+.dp-checkup-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dp-checkup-question {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: var(--weight-serif-display);
+  font-style: normal;
+  line-height: 1.25;
+  color: var(--color-ink);
+}
+
+.dp-checkup-hint {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-ink-muted);
+}
+
+.dp-checkup-bubble-slot {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dp-checkup-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 236px));
+  gap: 14px;
+  margin-bottom: 34px;
+}
+
+@media (max-width: 780px) {
+  .dp-checkup-choices {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dp-checkup-choice-card {
+  min-height: 110px;
+  padding: 20px 18px 18px;
+  box-sizing: border-box;
+  border-radius: var(--radius-soft);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-card-bg);
+  box-shadow: var(--shadow-panel-lift);
+  color: var(--color-ink);
+  text-align: start;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  transition: border-color 120ms ease;
+}
+
+.dp-checkup-choice-card:hover:not(:disabled) {
+  border-color: var(--color-action);
+}
+
+.dp-checkup-choice-card:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.dp-checkup-choice-card:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.dp-checkup-choice-label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  line-height: 1.3;
+  color: var(--color-ink);
+}
+
+.dp-checkup-choice-hint {
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+
+.dp-checkup-energy-pill {
+  height: 20px;
+  padding: 0 10px;
+  border-radius: var(--radius-banner);
+  background: var(--color-chip-tasks-bg);
+  color: var(--color-chip-tasks-fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  font-variation-settings: var(--font-sans-settings-semibold);
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.dp-checkup-bidi-row {
+  width: 100%;
+  max-width: 480px;
+  min-height: 52px;
+  padding: 14px 18px;
+  box-sizing: border-box;
+  border-radius: var(--radius-soft);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-card-bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.dp-checkup-bidi-title {
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.dp-checkup-bidi-note {
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: 500;
+  color: var(--color-ink-muted);
+}
+
+.dp-checkup-footer-bar {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.dp-checkup-free-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  max-width: 520px;
+}
+
+.dp-checkup-answered {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* Legacy fallback class kept for any other callers */
+.dp-proposal-banner {
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 /* ── Check-up & Close-out Ritual Surfaces ────────────────────────────────── */
@@ -1019,17 +1450,39 @@
   width: 100%;
 }
 
-/* RTL typography override (mirrored automatically via logical properties) */
+/* RTL typography override (mirrored automatically via logical properties; Flow 8 §2C #3 — zero synthetic italic in RTL) */
 [dir="rtl"] .dp-day-serif,
-[dir="rtl"] .dp-ritual-question,
-[dir="rtl"] .dp-day-row-title,
+[dir="rtl"] .dp-day-sub,
+[dir="rtl"] .dp-balance-of,
+[dir="rtl"] .dp-balance-caption,
+[dir="rtl"] .dp-balance-spare,
+[dir="rtl"] .dp-scratch-math,
+[dir="rtl"] .dp-weights-title,
+[dir="rtl"] .dp-weights-sub,
 [dir="rtl"] .dp-day-list-title,
-[dir="rtl"] .dp-weights-title {
+[dir="rtl"] .dp-day-row-title,
+[dir="rtl"] .dp-day-row-meta,
+[dir="rtl"] .dp-day-row-reason,
+[dir="rtl"] .dp-day-order-reason,
+[dir="rtl"] .dp-today-companion-line,
+[dir="rtl"] .dp-day-loading-line,
+[dir="rtl"] .dp-day-empty-title,
+[dir="rtl"] .dp-day-empty-sub,
+[dir="rtl"] .dp-day-empty-foot,
+[dir="rtl"] .dp-proposal-title,
+[dir="rtl"] .dp-proposal-row,
+[dir="rtl"] .dp-checkup-question,
+[dir="rtl"] .dp-checkup-hint,
+[dir="rtl"] .dp-ritual-question,
+[dir="rtl"] .dp-ritual-sub {
   font-family: var(--font-rtl);
   font-style: normal;
 }
 
 [dir="rtl"] .dp-day-row-title,
-[dir="rtl"] .dp-day-row-reason {
+[dir="rtl"] .dp-day-row-reason,
+[dir="rtl"] .dp-checkup-question,
+[dir="rtl"] .dp-checkup-hint,
+[dir="rtl"] .dp-checkup-choice-card {
   text-align: right;
 }
