@@ -19,6 +19,7 @@ import ProposalCard from '../Assistant/ProposalCard';
 import PendingProposalsView from '../Assistant/PendingProposalsView';
 import AssistantConversationView from '../Assistant/AssistantConversationView';
 import CounterView from '../Counter/CounterView';
+import VaultView from '../Vault/VaultView';
 import SettingsView from '../Settings/SettingsView';
 import TasksView from '../Tasks/TasksView';
 import AppRail from '../Shell/AppRail';
@@ -2314,32 +2315,11 @@ export default function Dashboard() {
         )}
 
         {tab === 'vault' && (
-          <div className="dp-phase3-placeholder">
-            <span className="dp-phase3-kicker">{t('nav.vault')}</span>
-            <h1 className="dp-phase3-title">{t('nav.vault')}</h1>
-            <div className="dp-phase3-card">
-              {interestVaultEntries.length === 0 ? (
-                <p className="dp-phase3-note">{t('shell.phase3Soon')}</p>
-              ) : (
-                <div className="d-shop-vault">
-                  {interestVaultEntries.map(task => (
-                    <div key={task.id} className="d-shop-vault-item">
-                      <span className="d-shop-vault-dot" style={{ background: getInterestDotColor(task) }} />
-                      <div>
-                        <div className="d-shop-vault-label">{formatVaultCaption(task)}</div>
-                        <div className="d-shop-vault-meta">{task.priority ? `${task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}` : ''}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="dp-phase3-links">
-                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('assistant')}>{t('nav.assistant')}</button>
-                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('proposals')}>{t('nav.proposals')}</button>
-                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('focus-orb')}>{t('nav.focusOrb')}</button>
-              </div>
-            </div>
-          </div>
+          <VaultView
+            entries={interestVaultEntries}
+            formatVaultCaption={formatVaultCaption}
+            getInterestDotColor={getInterestDotColor}
+          />
         )}
 
         {/* ══ SYNC QUEUE TAB (Flow 4: Screen 7 of 13 — SRS v1.4 FR-SYN-01..13) ══ */}

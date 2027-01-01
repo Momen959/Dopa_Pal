@@ -1,0 +1,564 @@
+/* ==========================================================================
+   DopaPal Vault — Interface System v1.1 (Purple & White)
+   Flow 8 Phase 3 Run 9 (10-vault: screens 87, 88-broken, 88-stale, 89-empty,
+   89-search-empty, 90-error).
+   STRICT TOKEN DISCIPLINE: ZERO hex literals, ZERO non-var font families,
+   ZERO raw pixel radii, ZERO SVG turbulence filters.
+   ========================================================================== */
+
+.dp-vlt-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: calc(784px + var(--content-pad-inline-start) + var(--content-pad-inline-end));
+  box-sizing: border-box;
+  padding-block-start: var(--content-pad-top);
+  padding-inline-start: var(--content-pad-inline-start);
+  padding-inline-end: var(--content-pad-inline-end);
+  padding-block-end: var(--content-pad-bottom);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* ── Header ───────────────────────────────────────────────────────────────── */
+.dp-vlt-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.dp-vlt-header-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.dp-vlt-kicker {
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-kicker);
+  letter-spacing: var(--tracking-kicker);
+  line-height: var(--lh-compact);
+}
+
+.dp-vlt-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-title);
+  font-weight: var(--weight-serif-italic);
+  font-variation-settings: var(--font-serif-settings-title);
+  line-height: var(--lh-title);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-ink);
+}
+
+.dp-vlt-sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-md);
+  font-style: italic;
+  font-weight: var(--weight-sans-regular);
+  line-height: var(--lh-body);
+  color: var(--color-ink-muted);
+}
+
+.dp-vlt-top-link {
+  margin-top: var(--space-2);
+  border: none;
+  background: transparent;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-nav);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-action);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dp-vlt-top-link:hover {
+  background: var(--color-hover-soft);
+}
+
+.dp-vlt-top-link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* ── Article 2-Column Layout (87, 88-broken, 88-stale, 90-error) ──────────── */
+.dp-vlt-article-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 232px;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* ── Main Reading Card ────────────────────────────────────────────────────── */
+.dp-vlt-page-card {
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-skip-card);
+  padding: var(--space-5) var(--space-6);
+  box-shadow: var(--shadow-panel-lift);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.dp-vlt-meta-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.dp-vlt-role-pill,
+.dp-vlt-time-pill,
+.dp-vlt-pager-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  width: fit-content;
+  padding: 3px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-tasks-bg);
+  color: var(--color-chip-tasks-fg);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dp-vlt-time-pill {
+  margin-inline-start: auto;
+}
+
+.dp-vlt-pager-pill {
+  width: fit-content;
+  letter-spacing: var(--tracking-normal);
+  text-transform: none;
+}
+
+.dp-vlt-meta-source {
+  font-size: var(--text-sm);
+  font-style: italic;
+  color: var(--color-ink-muted);
+}
+
+.dp-vlt-meta-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin-inline-start: var(--space-3);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-sans-regular);
+  color: var(--color-action);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dp-vlt-meta-link--underlined {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dp-vlt-meta-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dp-vlt-hairline {
+  height: 1px;
+  background: var(--color-row-rule);
+  width: 100%;
+}
+
+/* ── Link Status Banner (88-broken, 88-stale) ─────────────────────────────── */
+.dp-vlt-link-banner {
+  background: var(--color-error-banner-bg);
+  border-radius: var(--radius-soft);
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dp-vlt-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-error-pill-bg);
+  color: var(--color-error-fg);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.dp-vlt-banner-note {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-style: italic;
+  line-height: var(--lh-body);
+  color: var(--color-ink);
+}
+
+/* ── Attribution, Eyebrow & Article Body ──────────────────────────────────── */
+.dp-vlt-attribution {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-style: italic;
+  line-height: var(--lh-compact);
+  color: var(--color-ink-muted);
+}
+
+.dp-vlt-eyebrow {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-kicker);
+  margin-top: var(--space-1);
+}
+
+.dp-vlt-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dp-vlt-paragraph {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: normal;
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-regular);
+  line-height: 1.5;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+/* ── Soft Lavender Callout (WHY THERE IS NO TEXT HERE / ONE THING TO DO) ─── */
+.dp-vlt-callout {
+  background: var(--color-soft-bg);
+  border-radius: var(--radius-soft);
+  padding: var(--space-3) var(--space-4);
+  margin-top: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dp-vlt-callout-kicker {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-kicker);
+}
+
+.dp-vlt-callout-body {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-style: italic;
+  line-height: var(--lh-body);
+  color: var(--color-ink-muted);
+}
+
+/* ── Card Footer (Pager or Inline Error) ──────────────────────────────────── */
+.dp-vlt-pager-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.dp-vlt-pager-hint {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-style: italic;
+  line-height: var(--lh-compact);
+  color: var(--color-ink-muted);
+}
+
+.dp-vlt-error-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.dp-vlt-error-bar {
+  margin: 0;
+}
+
+/* ── Right Source Card ────────────────────────────────────────────────────── */
+.dp-vlt-source-card {
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-skip-card);
+  padding: var(--space-4) var(--space-5);
+  box-shadow: var(--shadow-panel-lift);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dp-vlt-source-eyebrow {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-ink);
+}
+
+.dp-vlt-source-name {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-card);
+  font-weight: var(--weight-serif-italic);
+  line-height: var(--lh-card);
+  color: var(--color-ink);
+}
+
+.dp-vlt-source-bio,
+.dp-vlt-source-why {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-style: italic;
+  line-height: var(--lh-body);
+  color: var(--color-ink-muted);
+}
+
+.dp-vlt-source-divider {
+  height: 1px;
+  background: var(--color-row-rule);
+  margin: var(--space-2) 0;
+}
+
+.dp-vlt-open-btn {
+  margin-top: var(--space-3);
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-action);
+  background: var(--color-action);
+  color: var(--color-wordmark);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dp-vlt-open-btn:hover:not(:disabled) {
+  opacity: 0.94;
+}
+
+.dp-vlt-open-btn:disabled {
+  background: var(--color-soft-bg);
+  border-color: var(--color-soft-bg);
+  color: var(--color-ink-muted);
+  cursor: default;
+}
+
+.dp-vlt-open-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.dp-vlt-open-caption {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  font-style: italic;
+  line-height: var(--lh-compact);
+  color: var(--color-ink-muted);
+}
+
+/* ── Reading Room Search Bar & Empty State (89-empty, 89-search-empty) ────── */
+.dp-vlt-search-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-card);
+  padding: var(--space-2) var(--space-4);
+  min-height: 46px;
+}
+
+.dp-vlt-search-bar:focus-within {
+  border-color: var(--color-action);
+}
+
+.dp-vlt-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+  caret-color: var(--color-action);
+  outline: none;
+}
+
+.dp-vlt-search-input::placeholder {
+  color: var(--color-ink-muted);
+  font-weight: var(--weight-sans-regular);
+  font-style: italic;
+}
+
+.dp-vlt-search-clear {
+  border: none;
+  background: transparent;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-nav);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dp-vlt-search-clear:hover {
+  color: var(--color-ink);
+  background: var(--color-hover-soft);
+}
+
+.dp-vlt-empty-card {
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-skip-card);
+  box-shadow: var(--shadow-panel-lift);
+  min-height: 430px;
+  padding: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.dp-vlt-empty-card--with-search {
+  min-height: 368px;
+}
+
+.dp-vlt-empty-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-card);
+  font-weight: var(--weight-serif-italic);
+  line-height: var(--lh-card);
+  color: var(--color-ink-muted);
+}
+
+.dp-vlt-empty-sub {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-style: italic;
+  line-height: var(--lh-body);
+  color: var(--color-ink-muted);
+}
+
+/* ── Live Saved Shelf List (when vault holds saved entries) ───────────────── */
+.dp-vlt-shelf-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dp-vlt-shelf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  text-align: start;
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-card);
+  padding: var(--space-3) var(--space-4);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+}
+
+.dp-vlt-shelf-row:hover {
+  border-color: var(--color-action);
+}
+
+.dp-vlt-shelf-row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.dp-vlt-shelf-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+  background: var(--color-action);
+}
+
+.dp-vlt-shelf-title {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-card);
+  font-weight: var(--weight-serif-italic);
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.dp-vlt-shelf-meta {
+  font-size: var(--text-xs);
+  font-style: italic;
+  color: var(--color-ink-muted);
+  white-space: nowrap;
+}
+
+/* ── RTL Normalization (Flow 8 §2C #3 — zero synthetic oblique) ───────────── */
+[dir="rtl"] .dp-vlt-title,
+[dir="rtl"] .dp-vlt-sub,
+[dir="rtl"] .dp-vlt-meta-source,
+[dir="rtl"] .dp-vlt-banner-note,
+[dir="rtl"] .dp-vlt-attribution,
+[dir="rtl"] .dp-vlt-paragraph,
+[dir="rtl"] .dp-vlt-callout-body,
+[dir="rtl"] .dp-vlt-pager-hint,
+[dir="rtl"] .dp-vlt-source-name,
+[dir="rtl"] .dp-vlt-source-bio,
+[dir="rtl"] .dp-vlt-source-why,
+[dir="rtl"] .dp-vlt-open-caption,
+[dir="rtl"] .dp-vlt-empty-title,
+[dir="rtl"] .dp-vlt-empty-sub,
+[dir="rtl"] .dp-vlt-shelf-title,
+[dir="rtl"] .dp-vlt-shelf-meta {
+  font-style: normal;
+  font-family: var(--font-rtl);
+}
+
+@media (max-width: 900px) {
+  .dp-vlt-article-grid {
+    grid-template-columns: 1fr;
+  }
+}
