@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import api from '../../services/api';
 import DopaPalBubble from '../Bubble/DopaPalBubble';
 import DraftCard from '../DraftCard/DraftCard';
+import SyncDeckView from './SyncDeckView';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { LOCALE_META } from '../../i18n/localeCatalog';
@@ -354,6 +355,7 @@ export default function SyncQueueView({ onTasksChanged }) {
   const [dismissPromptId, setDismissPromptId] = useState(null);
   const [activeDraftsByItem, setActiveDraftsByItem] = useState({});
   const [expandedDraftId, setExpandedDraftId] = useState(null);
+  const [deckMode, setDeckMode] = useState(false);
   const [feedback, setFeedback] = useState('');
 
   const loadQueue = useCallback(async () => {
@@ -470,6 +472,21 @@ export default function SyncQueueView({ onTasksChanged }) {
       setBusyId(null);
     }
   };
+
+  const flatDeckItems = (queueData?.groups || []).flatMap(g =>
+    (g.items || []).map(it => ({ ...it, source_chip: formatSubSource(it) }))
+  );
+
+  if (deckMode && flatDeckItems.length > 0) {
+    return (
+      <SyncDeckView
+        items={flatDeckItems}
+        busy={busyId != null}
+        onKeepItem={handleKeepItem}
+        onBack={() => setDeckMode(false)}
+      />
+    );
+  }
 
   return (
     <SyncQueueSurface
