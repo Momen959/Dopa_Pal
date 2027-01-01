@@ -18,6 +18,7 @@ import SyncSettingsSheet from '../SyncQueue/SyncSettingsSheet';
 import ProposalCard from '../Assistant/ProposalCard';
 import PendingProposalsView from '../Assistant/PendingProposalsView';
 import AssistantConversationView from '../Assistant/AssistantConversationView';
+import CounterView from '../Counter/CounterView';
 import SettingsView from '../Settings/SettingsView';
 import TasksView from '../Tasks/TasksView';
 import AppRail from '../Shell/AppRail';
@@ -3020,234 +3021,25 @@ export default function Dashboard() {
           )}
 
           {tab === 'shop' && (
-            <div className="d-section fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '10px 0' }}>
-              <div className="d-section-header" style={{ padding: '0 24px 12px 24px', borderBottom: '1px solid var(--border)', marginBottom: '0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
-                  <div>
-                    <h1 className="d-h1" style={{ margin: 0, fontSize: '18px' }}>Shop</h1>
-                    <div style={{ marginTop: '8px', color: 'var(--text3)', fontSize: '13px', maxWidth: '600px' }}>
-                      Spend completion points on themes, cosmetics, and Audio Lab in one consistent shelf.
-                    </div>
-                  </div>
-                  <div className="d-streak" style={{ background: 'rgba(251,191,36,0.1)', color: 'var(--med)', border: '1px solid rgba(251,191,36,0.3)', padding: '8px 14px', borderRadius: '16px' }}>
-                    <IconSparkle /> <span style={{ fontWeight: 600 }}>{userXp} XP</span>
-                  </div>
-                </div>
-              </div>
-
-              {purchaseError && (
-                <div style={{ margin: '16px 24px 0 24px', padding: '12px', background: 'rgba(var(--high-rgb), 0.1)', border: '1px solid rgba(var(--high-rgb), 0.3)', color: 'var(--high)', borderRadius: '8px', textAlign: 'center', fontSize: '14px', fontWeight: 500 }}>
-                  {purchaseError}
-                </div>
-              )}
-
-              <div style={{ margin: '16px 24px', padding: '18px', borderRadius: '18px', background: 'rgba(251,191,36,.08)', border: '1px solid rgba(251,191,36,.18)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ fontSize: '32px', fontWeight: 700, color: 'var(--med)' }}>{streak}</div>
-                  <div>
-                    <div style={{ color: 'var(--text2)', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '.5px', fontWeight: 700 }}>Streak</div>
-                    <div style={{ fontSize: '13px', color: 'var(--text3)' }}>Thursday's gap didn't count against you.</div>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ flex: 1, overflowY: 'auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-                <div className="d-shop-section-title">
-                  <IconSparkle />
-                  <span>Interest Vault</span>
-                </div>
-                <div className="d-shop-vault">
-                  {interestVaultEntries.length === 0 && (
-                    <div className="d-shop-vault-empty">No completed items yet. Finish a task and return to see your recent history.</div>
-                  )}
-                  {interestVaultEntries.map(task => (
-                    <div key={task.id} className="d-shop-vault-item">
-                      <span className="d-shop-vault-dot" style={{ background: getInterestDotColor(task) }} />
-                      <div>
-                        <div className="d-shop-vault-label">{formatVaultCaption(task)}</div>
-                        <div className="d-shop-vault-meta">{task.priority ? `${task.priority.charAt(0).toUpperCase() + task.priority.slice(1)} priority` : ''}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="d-shop-section-title">
-                  <IconSparkle />
-                  <span>Orb Appearance (Material × Palette)</span>
-                </div>
-                <div className="d-orb-picker">
-                  <div className="d-orb-picker-preview">
-                    <DopaPalOrb
-                      state="idle"
-                      material={orbMaterial}
-                      paletteId={orbPalette}
-                      size={150}
-                      reducedMotion={reducedMotion}
-                    />
-                    <div className="d-orb-picker-caption">
-                      {ORB_MATERIALS.find(m => m.id === orbMaterial)?.name} · {ORB_PALETTES.find(p => p.id === orbPalette)?.name}
-                    </div>
-                  </div>
-                  <div className="d-orb-picker-controls">
-                    <div>
-                      <div className="d-orb-axis-label">Material (same shape &amp; physics)</div>
-                      <div className="d-orb-axis-row">
-                        {ORB_MATERIALS.map(mat => (
-                          <button
-                            key={mat.id}
-                            type="button"
-                            className={`d-pill${orbMaterial === mat.id ? ' active' : ''}`}
-                            onClick={() => setOrbMaterial(mat.id)}
-                            title={mat.description}
-                          >
-                            {mat.name}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="d-orb-axis-label">Palette (1 base + 3 derived tokens)</div>
-                      <div className="d-orb-axis-row">
-                        {ORB_PALETTES.map(pal => (
-                          <button
-                            key={pal.id}
-                            type="button"
-                            className={`d-swatch-btn${orbPalette === pal.id ? ' active' : ''}`}
-                            onClick={() => setOrbPalette(pal.id)}
-                          >
-                            <i style={{ background: `linear-gradient(135deg, ${pal.light}, ${pal.base}, ${pal.deep})` }} />
-                            <span>{pal.name}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <label className="ai-draft-nodl">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(reducedMotion)}
-                        onChange={e => setReducedMotion(e.target.checked)}
-                      />
-                      Reduced motion (stops idle breathing &amp; loops)
-                    </label>
-                  </div>
-                </div>
-
-                <div className="d-shop-section-title">
-                  <IconSparkle />
-                  <span>Themes</span>
-                </div>
-                <div className="d-shop-grid">
-                  {SHOP_THEME_SWATCHES.map(t => {
-                    const isUnlocked = unlockedThemes.includes(t.id);
-                    const isActive = activeTheme === t.id;
-                    return (
-                      <div key={t.id} className={`d-shop-item d-theme-card${!isUnlocked ? ' locked' : ''}`} style={{ borderColor: isActive ? t.accent : 'var(--border)', opacity: isUnlocked ? 1 : 0.65 }}>
-                        <div className="d-theme-swatch" style={{ background: `linear-gradient(135deg, ${t.accent}, ${t.dim})` }} />
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div className="d-shop-item-title">{t.name}</div>
-                          <div className="d-shop-item-desc">{isUnlocked ? 'Available theme palette' : getThemeLockNote(t)}</div>
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px' }}>
-                          {isUnlocked ? (
-                            isActive ? (
-                              <button className="d-btn d-btn--secondary" disabled style={{ background: 'transparent', border: `1px solid ${t.accent}`, color: t.accent }}>Equipped</button>
-                            ) : (
-                              <button className="d-btn" onClick={() => equipTheme(t.id)} style={{ background: t.accent }}>Equip</button>
-                            )
-                          ) : (
-                            <button className="d-btn" onClick={() => buyTheme(t.id, t.cost)} style={{ background: 'var(--med)', color: 'var(--bg)' }}>
-                              <IconLock size={14} /> Buy {t.cost}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="d-shop-section-title">
-                  <IconMusic />
-                  <span>Audio Lab</span>
-                </div>
-                <div className="d-shop-grid">
-                  {SHOP_ITEMS.filter(item => item.type === 'Music').map(item => {
-                    const isUnlocked = unlockedShopItems.includes(item.id);
-                    const isActive = activeMusic === item.id;
-                    return (
-                      <div key={item.id} className="d-shop-item" style={{ borderColor: isActive ? item.accent : 'var(--border)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', minWidth: 0 }}>
-                          <div className="d-shop-item-icon" style={{ color: item.accent, background: 'var(--color-soft-bg)' }}>
-                            <IconMusic />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div className="d-shop-item-title">{item.name}</div>
-                            <div className="d-shop-item-desc">{item.description}</div>
-                            {!isUnlocked && (
-                              <div className="d-shop-price">
-                                <IconSparkle size={12} /> {item.cost} XP
-                              </div>
-                            )}
-                            {isUnlocked && <div className="d-shop-owned">Unlocked</div>}
-                          </div>
-                        </div>
-                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                          {isActive ? (
-                            <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: item.accent, padding: '6px', borderRadius: '6px', transition: 'background 0.14s ease-out' }} onClick={() => { setActiveMusic('none'); localStorage.setItem('dopapal_active_music_v1', 'none'); }} onMouseEnter={e => e.target.style.background = 'var(--color-soft-bg)'} onMouseLeave={e => e.target.style.background = 'transparent'} title="Stop audio"><IconStop size={18} /></button>
-                          ) : isUnlocked ? (
-                            <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: item.accent, padding: '6px', borderRadius: '6px', transition: 'background 0.14s ease-out' }} onClick={() => equipShopItem(item)} onMouseEnter={e => e.target.style.background = 'var(--color-soft-bg)'} onMouseLeave={e => e.target.style.background = 'transparent'} title="Play audio"><IconPlay size={18} /></button>
-                          ) : (
-                            <button className="d-btn" onClick={() => buyShopItem(item.id, item.cost)} style={{ background: 'var(--med)', color: 'var(--bg)' }}>
-                              Buy
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="d-shop-section-title">
-                  <IconSparkle />
-                  <span>Visuals</span>
-                </div>
-                <div className="d-shop-grid">
-                  {SHOP_ITEMS.filter(item => item.type === 'Visual').map(item => {
-                    const isUnlocked = unlockedShopItems.includes(item.id);
-                    const isActive = activeVisual === item.id;
-                    return (
-                      <div key={item.id} className="d-shop-item" style={{ borderColor: isActive ? item.accent : 'var(--border)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', minWidth: 0 }}>
-                          <div className="d-shop-item-icon" style={{ color: item.accent, background: 'var(--color-soft-bg)' }}>
-                            <IconSparkle />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div className="d-shop-item-title">{item.name}</div>
-                            <div className="d-shop-item-desc">{item.description}</div>
-                            {!isUnlocked && (
-                              <div className="d-shop-price">
-                                <IconSparkle size={12} /> {item.cost} XP
-                              </div>
-                            )}
-                            {isUnlocked && <div className="d-shop-owned">Unlocked</div>}
-                          </div>
-                        </div>
-                        <div>
-                          {isActive ? (
-                            <button className="d-btn d-btn--secondary" onClick={() => { setActiveVisual('none'); localStorage.setItem('dopapal_active_visual_v1', 'none'); }} style={{ background: 'transparent', border: `1px solid ${item.accent}`, color: item.accent }}>Stop</button>
-                          ) : isUnlocked ? (
-                            <button className="d-btn" onClick={() => equipShopItem(item)} style={{ background: item.accent, color: 'var(--color-wordmark)' }}>Use</button>
-                          ) : (
-                            <button className="d-btn" onClick={() => buyShopItem(item.id, item.cost)} style={{ background: 'var(--med)', color: 'var(--bg)' }}>
-                              Buy
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+            <CounterView
+              balance={userXp}
+              themes={SHOP_THEME_SWATCHES}
+              unlockedThemes={unlockedThemes}
+              activeTheme={activeTheme}
+              shopItems={SHOP_ITEMS}
+              unlockedShopItems={unlockedShopItems}
+              activeMusic={activeMusic}
+              purchaseError={purchaseError}
+              onDismissError={() => setPurchaseError('')}
+              onBuyTheme={buyTheme}
+              onEquipTheme={equipTheme}
+              onBuyShopItem={buyShopItem}
+              onEquipShopItem={equipShopItem}
+              onStopMusic={() => {
+                setActiveMusic('none');
+                localStorage.setItem('dopapal_active_music_v1', 'none');
+              }}
+            />
           )}
 
       </main>
