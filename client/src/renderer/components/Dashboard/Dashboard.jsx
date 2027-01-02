@@ -20,6 +20,7 @@ import PendingProposalsView from '../Assistant/PendingProposalsView';
 import AssistantConversationView from '../Assistant/AssistantConversationView';
 import CounterView from '../Counter/CounterView';
 import VaultView from '../Vault/VaultView';
+import HabitsView from '../Habits/HabitsView';
 import SettingsView from '../Settings/SettingsView';
 import TasksView from '../Tasks/TasksView';
 import AppRail from '../Shell/AppRail';
@@ -2301,17 +2302,7 @@ export default function Dashboard() {
         )}
 
         {tab === 'habits' && (
-          <div className="dp-phase3-placeholder">
-            <span className="dp-phase3-kicker">{t('nav.habits')}</span>
-            <h1 className="dp-phase3-title">{t('nav.habits')}</h1>
-            <div className="dp-phase3-card">
-              <p className="dp-phase3-note">{t('shell.phase3Soon')}</p>
-              <div className="dp-phase3-links">
-                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('home')}>{t('nav.today')}</button>
-                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('focus-orb')}>{t('nav.focusOrb')}</button>
-              </div>
-            </div>
-          </div>
+          <HabitsView />
         )}
 
         {tab === 'vault' && (

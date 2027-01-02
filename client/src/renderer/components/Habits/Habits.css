@@ -1,0 +1,476 @@
+/* ==========================================================================
+   DopaPal Habits — Interface System v1.1 (Purple & White)
+   Flow 8 Phase 3 Run 10a (11-habits: 92-habits-b, 93-new-habit-{empty,cue,
+   invalid,parsed,sticker}-b) & prepared for Run 10b (94-*, 96-*).
+   STRICT TOKEN DISCIPLINE: ZERO hex literals, ZERO non-var font families,
+   ZERO raw pixel radii, ZERO SVG turbulence filters.
+   ========================================================================== */
+
+.dp-hab-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: calc(784px + var(--content-pad-inline-start) + var(--content-pad-inline-end));
+  box-sizing: border-box;
+  padding-block-start: var(--content-pad-top);
+  padding-inline-start: var(--content-pad-inline-start);
+  padding-inline-end: var(--content-pad-inline-end);
+  padding-block-end: var(--content-pad-bottom);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* ── Header ───────────────────────────────────────────────────────────────── */
+.dp-hab-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.dp-hab-header-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.dp-hab-kicker {
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-kicker);
+  letter-spacing: var(--tracking-kicker);
+  line-height: var(--lh-compact);
+}
+
+.dp-hab-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-title);
+  font-weight: var(--weight-serif-italic);
+  font-variation-settings: var(--font-serif-settings-title);
+  line-height: var(--lh-title);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-ink);
+}
+
+.dp-hab-sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-md);
+  font-style: italic;
+  font-weight: var(--weight-sans-regular);
+  line-height: var(--lh-body);
+  color: var(--color-ink-muted);
+}
+
+.dp-hab-top-link {
+  border: none;
+  background: transparent;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-nav);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-action);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dp-hab-top-link:hover {
+  background: var(--color-hover-soft);
+}
+
+.dp-hab-btn-primary {
+  min-height: 36px;
+  min-width: 156px;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-action);
+  background: var(--color-action);
+  color: var(--color-wordmark);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dp-hab-btn-primary:hover {
+  opacity: 0.94;
+}
+
+.dp-hab-btn-primary:focus-visible,
+.dp-hab-top-link:focus-visible,
+.dp-hab-day-chip:focus-visible,
+.dp-hab-sticker-btn:focus-visible,
+.dp-hab-row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* ── 92: All Habits List & Table Header ───────────────────────────────────── */
+.dp-hab-table-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) 186px 124px 132px;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4) 0;
+}
+
+.dp-hab-col-label {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.dp-hab-col-label--dots {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.dp-hab-col-legend {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-regular);
+  letter-spacing: var(--tracking-normal);
+  text-transform: none;
+  color: var(--color-ink-muted);
+}
+
+.dp-hab-col-label--end {
+  text-align: end;
+}
+
+.dp-hab-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dp-hab-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) 186px 124px 132px;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  text-align: start;
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-card);
+  padding: var(--space-3) var(--space-4);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+}
+
+.dp-hab-row:hover {
+  border-color: var(--color-action);
+}
+
+.dp-hab-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dp-hab-row-name {
+  font-size: var(--text-base);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+  line-height: var(--lh-compact);
+}
+
+.dp-hab-row-cadence,
+.dp-hab-row-quote {
+  font-size: var(--text-xs);
+  font-style: italic;
+  color: var(--color-ink-muted);
+  line-height: var(--lh-compact);
+  overflow-wrap: anywhere;
+}
+
+.dp-hab-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dp-hab-dot {
+  width: 6px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-tasks-bg);
+  flex-shrink: 0;
+}
+
+.dp-hab-dot.is-filled {
+  background: var(--color-action);
+}
+
+.dp-hab-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-tasks-bg);
+  color: var(--color-chip-tasks-fg);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  line-height: var(--lh-compact);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.dp-hab-pill--neutral {
+  background: var(--color-soft-bg);
+  color: var(--color-ink-muted);
+}
+
+.dp-hab-state-cell {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.dp-hab-empty-card {
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-skip-card);
+  box-shadow: var(--shadow-panel-lift);
+  min-height: 280px;
+  padding: var(--space-8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.dp-hab-empty-text {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-card);
+  color: var(--color-ink-muted);
+}
+
+/* ── 93: New Habit Form Card ──────────────────────────────────────────────── */
+.dp-hab-form-card {
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-skip-card);
+  padding: var(--space-5) var(--space-6);
+  box-shadow: var(--shadow-panel-lift);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dp-hab-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dp-hab-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-5);
+  align-items: start;
+}
+
+.dp-hab-label {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.dp-hab-input,
+.dp-hab-sentence-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-card);
+  background: var(--color-card-bg);
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+  caret-color: var(--color-action);
+  outline: none;
+}
+
+.dp-hab-sentence-input {
+  min-height: 56px;
+}
+
+.dp-hab-input::placeholder,
+.dp-hab-sentence-input::placeholder {
+  color: var(--color-ink-muted);
+  font-weight: var(--weight-sans-regular);
+}
+
+.dp-hab-input:focus,
+.dp-hab-sentence-input:focus {
+  border-color: var(--color-action);
+}
+
+.dp-hab-input--invalid {
+  border-color: var(--color-error-fg);
+}
+
+.dp-hab-field-error {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-style: italic;
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-error-fg);
+  line-height: var(--lh-compact);
+}
+
+.dp-hab-days-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.dp-hab-day-chip {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--color-soft-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.dp-hab-day-chip.is-selected {
+  background: var(--color-action);
+  color: var(--color-wordmark);
+}
+
+.dp-hab-sticker-btn {
+  width: fit-content;
+  min-width: 140px;
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-card);
+  background: var(--color-card-bg);
+  color: var(--color-ink-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-regular);
+  text-align: start;
+  cursor: pointer;
+}
+
+.dp-hab-sticker-btn:hover {
+  border-color: var(--color-action);
+  color: var(--color-ink);
+}
+
+.dp-hab-sticker-scanned {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: fit-content;
+  min-width: 210px;
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-soft-bg);
+}
+
+.dp-hab-sticker-scanned-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dp-hab-sticker-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-bar);
+  background: var(--color-chip-tasks-bg);
+  flex-shrink: 0;
+}
+
+.dp-hab-sticker-name {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+}
+
+.dp-hab-sticker-status {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-action);
+}
+
+.dp-hab-form-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.dp-hab-foot-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dp-hab-foot-note {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-style: italic;
+  color: var(--color-ink-muted);
+  line-height: var(--lh-compact);
+}
+
+/* ── RTL Normalization (Flow 8 §2C #3 — zero synthetic oblique) ───────────── */
+[dir="rtl"] .dp-hab-title,
+[dir="rtl"] .dp-hab-sub,
+[dir="rtl"] .dp-hab-row-cadence,
+[dir="rtl"] .dp-hab-row-quote,
+[dir="rtl"] .dp-hab-field-error,
+[dir="rtl"] .dp-hab-foot-note,
+[dir="rtl"] .dp-hab-empty-text {
+  font-style: normal;
+  font-family: var(--font-rtl);
+}
+
+@media (max-width: 900px) {
+  .dp-hab-table-head,
+  .dp-hab-row,
+  .dp-hab-field-grid {
+    grid-template-columns: 1fr;
+  }
+  .dp-hab-state-cell {
+    justify-content: flex-start;
+  }
+}
