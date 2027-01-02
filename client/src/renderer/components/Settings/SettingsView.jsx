@@ -14,6 +14,7 @@ import SettingsShell from './SettingsShell';
 import { SettingsLoadingSurface, SettingsAccountSurface } from './SettingsAccountPane';
 import { SettingsLanguageSurface, SettingsProfileSurface } from './SettingsLanguageProfilePane';
 import { SettingsAppearanceOrbSurface, SettingsAppearanceThemeSurface } from './SettingsAppearancePane';
+import { SettingsFocusSurface, SettingsServicesSurface } from './SettingsFocusServicesPane';
 
 const TONE_OPTION_KEYS = [
   { id: 'warm', titleKey: 'settings.tone.warm', descKey: 'settings.tone.warmDesc' },
@@ -635,6 +636,73 @@ export default function SettingsView({
         onSelectTextSize={(sz) => setTextSize(sz)}
         onToggleReducedMotion={(next) => setReducedMotion(next)}
         onSwitchToOrb={() => setAppearanceSubView('orb')}
+        onSelectCategory={setSection}
+        t={t}
+        dir={direction}
+      />
+    );
+  }
+
+  if (section === 'notifications') {
+    return (
+      <SettingsFocusSurface
+        focusOn={Boolean(focusMode.on)}
+        focusDuration={focusDuration}
+        saving={saving}
+        interrupts={notifications}
+        onToggleFocus={(nextOn) => handleToggleFocusMode(nextOn, focusDuration)}
+        onSelectDuration={(mins) => {
+          setFocusDuration(mins);
+          if (focusMode.on) handleToggleFocusMode(true, mins);
+        }}
+        onToggleInterrupt={handleToggleInterrupt}
+        onSelectCategory={setSection}
+        t={t}
+        dir={direction}
+      />
+    );
+  }
+
+  if (section === 'sync') {
+    const liveServices = LIVE_PROVIDERS.map((provider) => {
+      const st = getProviderStatus(provider.id);
+      const rawConnected = Boolean(st.connected);
+      const expired = Boolean(st.is_expired);
+      const notionMissingDb = provider.id === 'notion' && rawConnected && !st.settings?.notion_database_id;
+      const jiraMissingCfg = provider.id === 'jira' && rawConnected && !(st.settings?.jira_cloud_id || (st.settings?.jira_instance_url && st.settings?.jira_email));
+      const status = rawConnected
+        ? (expired ? 'expired' : (notionMissingDb || jiraMissingCfg) ? 'needs_setup' : 'connected')
+        : 'not_connected';
+      return {
+        id: provider.id,
+        name: provider.name,
+        status,
+        line1: provider.apps.join(' · '),
+        line2: status === 'connected' ? t('settings.connected') : status === 'expired' ? t('settings.expired') : t('settings.notConnected'),
+      };
+    });
+
+    return (
+      <SettingsServicesSurface
+        services={liveServices}
+        workingServiceId={typeof integrationSaving === 'string' ? integrationSaving : ''}
+        banner={integrationMessage ? { kind: 'message', title: integrationMessage, body: '' } : null}
+        onConnect={(id) => {
+          if (id === 'google') onConnectGoogle?.();
+          else if (id === 'notion') onConnectNotion?.();
+          else if (id === 'jira') onConnectJira?.();
+        }}
+        onReconnect={(id) => {
+          if (id === 'google') onConnectGoogle?.();
+          else if (id === 'notion') onConnectNotion?.();
+          else if (id === 'jira') onConnectJira?.();
+        }}
+        onDisconnect={(id) => {
+          if (id === 'google') onDisconnectGoogle?.();
+          else if (id === 'notion') onDisconnectNotion?.();
+          else if (id === 'jira') onDisconnectJira?.();
+        }}
+        onConfigure={(id) => onOpenSyncSettings?.(id)}
         onSelectCategory={setSection}
         t={t}
         dir={direction}
