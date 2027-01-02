@@ -40,7 +40,7 @@ export function PlayPauseGlyph({ playing = false }) {
   );
 }
 
-function isolateLtr(value) {
+export function isolateLtr(value) {
   return `\u2066\u200E${String(value)}\u200E\u2069`;
 }
 
@@ -497,6 +497,139 @@ export function AudioLabMixerSurface({
 }
 
 /**
+ * 104-audio-lab-mixes-b & 104-audio-lab-mixes-confirm-b
+ * Saved mixes grid with inline card-level remove confirmation and limit notice.
+ */
+export function AudioLabSavedMixesSurface({
+  screenId,
+  subText,
+  mixes = [],
+  playingMixId = '',
+  confirmDeleteId = null,
+  mixLimitReached = false,
+  onToggleMix,
+  onRequestRemove,
+  onConfirmRemove,
+  onCancelRemove,
+  onBackToMixer,
+  t,
+  dir,
+}) {
+  const resolvedScreenId = screenId || (confirmDeleteId ? '104-audio-lab-mixes-confirm' : '104-audio-lab-mixes');
+  const resolvedSub = subText || (confirmDeleteId ? t('audioLab.savedMixesConfirmSub') : t('audioLab.savedMixesSub'));
+
+  return (
+    <div className="dp-al-page" dir={dir} data-screen={resolvedScreenId}>
+      <header className="dp-al-header">
+        <div className="dp-al-header-copy">
+          <span className="dp-al-kicker">{t('audioLab.kickerMixes')}</span>
+          <h1 className="dp-al-title">{t('audioLab.savedMixesTitle')}</h1>
+          <p className="dp-al-sub">{resolvedSub}</p>
+        </div>
+        {onBackToMixer ? (
+          <button
+            type="button"
+            className="dp-al-top-link"
+            data-al-action="back-to-mixer"
+            onClick={onBackToMixer}
+          >
+            {t('audioLab.mixerTitle')}
+          </button>
+        ) : null}
+      </header>
+
+      <div className="dp-al-mixes-grid">
+        {mixes.map((mix) => {
+          const isConfirming = confirmDeleteId === mix.id;
+          const isPlaying = playingMixId === mix.id;
+          const soundsText = Array.isArray(mix.sounds) ? mix.sounds.join(' + ') : String(mix.sounds || '');
+
+          if (isConfirming) {
+            return (
+              <article
+                key={mix.id}
+                className="dp-al-mix-card is-confirming"
+                data-al-mix-card={mix.id}
+                data-confirming="true"
+                aria-label={t('audioLab.removePrompt')}
+              >
+                <p className="dp-al-mix-confirm-prompt">{t('audioLab.removePrompt')}</p>
+                <div className="dp-al-mix-confirm-actions">
+                  <button
+                    type="button"
+                    className="dp-al-confirm-pill dp-al-confirm-pill--yes"
+                    data-al-action="confirm-yes"
+                    data-al-mix={mix.id}
+                    onClick={() => onConfirmRemove && onConfirmRemove(mix.id)}
+                  >
+                    {t('common.yes')}
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-al-confirm-pill dp-al-confirm-pill--no"
+                    data-al-action="confirm-no"
+                    data-al-mix={mix.id}
+                    onClick={() => onCancelRemove && onCancelRemove()}
+                  >
+                    {t('common.no')}
+                  </button>
+                </div>
+              </article>
+            );
+          }
+
+          return (
+            <article key={mix.id} className="dp-al-mix-card" data-al-mix-card={mix.id}>
+              <div className="dp-al-mix-card-top">
+                <span className="dp-al-mix-icon-tile">
+                  <AudioGlyph kind={mix.glyph || 'wave'} />
+                </span>
+                <span className={`dp-al-mix-pill${isPlaying ? ' is-playing' : ''}`}>
+                  {isPlaying ? t('audioLab.playing') : t('audioLab.mixChip')}
+                </span>
+              </div>
+
+              <div className="dp-al-mix-card-body">
+                <h2 className="dp-al-mix-title" dir="auto">{mix.name}</h2>
+                <p className="dp-al-mix-sounds" dir="auto">{soundsText}</p>
+              </div>
+
+              <div className="dp-al-mix-card-foot">
+                <button
+                  type="button"
+                  className="dp-al-mix-play-btn"
+                  data-al-action="toggle-mix"
+                  data-al-mix={mix.id}
+                  aria-label={isPlaying ? t('common.pause') : t('common.play')}
+                  onClick={() => onToggleMix && onToggleMix(mix.id)}
+                >
+                  <PlayPauseGlyph playing={isPlaying} />
+                </button>
+                <button
+                  type="button"
+                  className="dp-al-mix-remove-btn"
+                  data-al-action="remove-mix"
+                  data-al-mix={mix.id}
+                  onClick={() => onRequestRemove && onRequestRemove(mix.id)}
+                >
+                  {t('audioLab.removeBtn')}
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {mixLimitReached ? (
+        <p className="dp-al-mix-limit-note" role="status">
+          {t('audioLab.mixLimitReached')}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * Live Audio Lab container wired into Dashboard.jsx (`tab === 'audio-lab'`).
  * Preserves all existing Web Audio playback, volume, mode, and custom-mix callbacks (Rule 4).
  */
@@ -508,6 +641,8 @@ export default function AudioLabView({
   ownedMusicItems = [],
   mixBuilderSounds = [null, null],
   mixBuilderName = '',
+  customMixes = [],
+  deleteConfirmId = null,
   onStopAudio,
   onVolumeChange,
   onModeChange,
@@ -516,9 +651,14 @@ export default function AudioLabView({
   onAssignMixSlot,
   onMixNameChange,
   onSaveCustomMix,
+  onToggleMix,
+  onRequestDeleteMix,
+  onConfirmDeleteMix,
+  onCancelDeleteMix,
   getMusicName,
 }) {
   const { t, tp, direction } = useLanguage();
+  const [subView, setSubView] = useState('mixer');
   const [editingSlotIndex, setEditingSlotIndex] = useState(null);
   const [pendingSoundId, setPendingSoundId] = useState('');
 
@@ -562,6 +702,37 @@ export default function AudioLabView({
       })
     : null;
 
+  if (subView === 'mixes') {
+    const activeMixId = activeMusic && activeMusic.startsWith('mix:') ? activeMusic.slice(4) : '';
+    const formattedMixes = customMixes.map((m) => ({
+      id: m.id,
+      name: m.name,
+      sounds: (m.sounds || []).map((sid) => {
+        const found = localizedOwned.find((s) => s.id === sid);
+        return found ? found.name : (getMusicName ? getMusicName(sid) : sid);
+      }),
+      glyph: 'wave',
+    }));
+    return (
+      <AudioLabSavedMixesSurface
+        mixes={formattedMixes}
+        playingMixId={activeMixId}
+        confirmDeleteId={deleteConfirmId}
+        mixLimitReached={formattedMixes.length >= 6}
+        onToggleMix={onToggleMix}
+        onRequestRemove={onRequestDeleteMix}
+        onConfirmRemove={onConfirmDeleteMix}
+        onCancelRemove={onCancelDeleteMix}
+        onBackToMixer={() => {
+          if (onCancelDeleteMix) onCancelDeleteMix();
+          setSubView('mixer');
+        }}
+        t={t}
+        dir={direction}
+      />
+    );
+  }
+
   if (editingSlotIndex !== null) {
     return (
       <AudioLabPickerSurface
@@ -599,6 +770,8 @@ export default function AudioLabView({
       ownedSounds={localizedOwned}
       mixSlots={normalizedSlots}
       mixName={mixBuilderName}
+      topRightActionLabel={customMixes.length > 0 ? t('audioLab.savedMixesTitle') : ''}
+      onTopRightAction={() => setSubView('mixes')}
       onStopAudio={onStopAudio}
       onVolumeChange={onVolumeChange}
       onModeChange={onModeChange}

@@ -2697,6 +2697,8 @@ export default function Dashboard() {
               ownedMusicItems={ownedMusicItems}
               mixBuilderSounds={mixBuilderSounds}
               mixBuilderName={mixBuilderName}
+              customMixes={customMixes}
+              deleteConfirmId={deleteConfirmId}
               onStopAudio={() => {
                 setActiveMusic('none');
                 localStorage.setItem('dopapal_active_music_v1', 'none');
@@ -2720,6 +2722,10 @@ export default function Dashboard() {
                 setMixBuilderError('');
               }}
               onSaveCustomMix={saveCustomMix}
+              onToggleMix={handleMixToggle}
+              onRequestDeleteMix={(mixId) => setDeleteConfirmId(mixId)}
+              onConfirmDeleteMix={deleteCustomMix}
+              onCancelDeleteMix={() => setDeleteConfirmId(null)}
               getMusicName={getMusicName}
             />
           )}

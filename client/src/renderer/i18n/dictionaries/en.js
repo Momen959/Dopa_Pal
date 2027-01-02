@@ -1369,4 +1369,19 @@ export default {
   'audioLab.fiveSlotsLimit': 'Five sounds is one mix, and this one has five.',
   'audioLab.slotIsEmpty': 'Slot {label} is empty.',
   'audioLab.pickerEmptyHint': 'Own a sound in the Audio Lab and it appears here.',
+
+  // Flow 8 Phase 3 Run 12b (13-audio-lab screens 103-empty, 104, 106)
+  'audioLab.pickerEmptySub': 'With nothing owned there is nothing to pick, and the lift says so.',
+  'audioLab.kickerMixes': 'Audio Lab · saved mixes',
+  'audioLab.savedMixesTitle': 'Saved mixes',
+  'audioLab.savedMixesSub': 'A saved blend plays from here, and removing one asks first.',
+  'audioLab.savedMixesConfirmSub': 'The confirm opens on the card itself, and the limit is stated where the next mix would be saved.',
+  'audioLab.removeBtn': 'Remove',
+  'audioLab.kickerServerUnavailable': 'Audio Lab · server unavailable',
+  'audioLab.offlineSub': 'The mix is built on the server, so the page holds the transport instead of pretending.',
+  'audioLab.offlineBadge': 'Offline',
+  'audioLab.offlineMsg': 'The mix is rendered on the server, and it is not answering right now.',
+  'audioLab.resumedSub': 'Back again, and it picks the mix up where the connection dropped it.',
+  'audioLab.resumedBadge': 'Resumed',
+  'audioLab.resumedMsg': 'Playing again from {time}, where the connection dropped it.',
 };

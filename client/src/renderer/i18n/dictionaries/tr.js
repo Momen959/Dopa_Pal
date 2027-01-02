@@ -1347,4 +1347,19 @@ export default {
   'audioLab.fiveSlotsLimit': 'Beş ses tek bir karışımdır ve bunda beş ses var.',
   'audioLab.slotIsEmpty': 'Yuva {label} boş.',
   'audioLab.pickerEmptyHint': 'Ses Laboratuvarında bir sese sahip olunca burada görünür.',
+
+  // Flow 8 Phase 3 Run 12b (13-audio-lab screens 103-empty, 104, 106)
+  'audioLab.pickerEmptySub': 'Sahip olunan ses yoksa seçilecek bir şey yoktur ve kart bunu açıkça söyler.',
+  'audioLab.kickerMixes': 'Ses Laboratuvarı · kayıtlı karışımlar',
+  'audioLab.savedMixesTitle': 'Kayıtlı karışımlar',
+  'audioLab.savedMixesSub': 'Kayıtlı bir karışım buradan çalar ve kaldırmak önce sorar.',
+  'audioLab.savedMixesConfirmSub': 'Onay doğrudan kartın üzerinde açılır ve sınır, sonraki karışımın kaydedileceği yerde belirtilir.',
+  'audioLab.removeBtn': 'Kaldır',
+  'audioLab.kickerServerUnavailable': 'Ses Laboratuvarı · sunucuya ulaşılamıyor',
+  'audioLab.offlineSub': 'Karışım sunucuda oluşturulur; bu yüzden sayfa varmış gibi yapmak yerine kontrolleri tutar.',
+  'audioLab.offlineBadge': 'Çevrimdışı',
+  'audioLab.offlineMsg': 'Karışım sunucuda işleniyor ve şu an yanıt vermiyor.',
+  'audioLab.resumedSub': 'Tekrar bağlandı ve karışımı bağlantının koptuğu yerden sürdürüyor.',
+  'audioLab.resumedBadge': 'Devam ediyor',
+  'audioLab.resumedMsg': 'Bağlantının koptuğu {time} noktasından yeniden çalıyor.',
 };

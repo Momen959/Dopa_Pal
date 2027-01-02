@@ -1347,4 +1347,19 @@ export default {
   'audioLab.fiveSlotsLimit': '1つのミックスは5音までで、すでに5つ入っています。',
   'audioLab.slotIsEmpty': 'スロット {label} は空です。',
   'audioLab.pickerEmptyHint': 'オーディオラボで音を入手するとここに並びます。',
+
+  // Flow 8 Phase 3 Run 12b (13-audio-lab screens 103-empty, 104, 106)
+  'audioLab.pickerEmptySub': '所持している音がないため選べるものがなく、カードがそのまま伝えます。',
+  'audioLab.kickerMixes': 'オーディオラボ · 保存済みミックス',
+  'audioLab.savedMixesTitle': '保存済みミックス',
+  'audioLab.savedMixesSub': '保存したミックスはここから再生でき、削除するときは先に確認します。',
+  'audioLab.savedMixesConfirmSub': '確認はカード自身に開き、上限は次のミックスを保存する位置に示されます。',
+  'audioLab.removeBtn': '削除',
+  'audioLab.kickerServerUnavailable': 'オーディオラボ · サーバーに接続できません',
+  'audioLab.offlineSub': 'ミックスはサーバーで生成されるため、ごまかさずに再生操作を止めます。',
+  'audioLab.offlineBadge': 'オフライン',
+  'audioLab.offlineMsg': 'ミックスはサーバー側で処理されますが、現在応答がありません。',
+  'audioLab.resumedSub': '接続が戻り、途切れた位置からミックスを再開しています。',
+  'audioLab.resumedBadge': '再開',
+  'audioLab.resumedMsg': '接続が切れた {time} から再生を再開しています。',
 };

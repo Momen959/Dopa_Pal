@@ -1353,4 +1353,19 @@ export default {
   'audioLab.fiveSlotsLimit': 'Cinco sonidos forman una mezcla, y esta ya tiene cinco.',
   'audioLab.slotIsEmpty': 'La ranura {label} está vacía.',
   'audioLab.pickerEmptyHint': 'Consigue un sonido en el Laboratorio de audio y aparecerá aquí.',
+
+  // Flow 8 Phase 3 Run 12b (13-audio-lab screens 103-empty, 104, 106)
+  'audioLab.pickerEmptySub': 'Sin sonidos propios no hay nada que elegir, y el panel lo indica.',
+  'audioLab.kickerMixes': 'Laboratorio de audio · mezclas guardadas',
+  'audioLab.savedMixesTitle': 'Mezclas guardadas',
+  'audioLab.savedMixesSub': 'Una mezcla guardada suena desde aquí, y quitar una pregunta antes.',
+  'audioLab.savedMixesConfirmSub': 'La confirmación se abre en la propia tarjeta y el límite aparece donde se guardaría la siguiente.',
+  'audioLab.removeBtn': 'Quitar',
+  'audioLab.kickerServerUnavailable': 'Laboratorio de audio · servidor no disponible',
+  'audioLab.offlineSub': 'La mezcla se arma en el servidor, así que la página detiene el transporte en vez de fingir.',
+  'audioLab.offlineBadge': 'Sin conexión',
+  'audioLab.offlineMsg': 'La mezcla se procesa en el servidor y ahora mismo no responde.',
+  'audioLab.resumedSub': 'De vuelta, retomando la mezcla justo donde cayó la conexión.',
+  'audioLab.resumedBadge': 'Reanudado',
+  'audioLab.resumedMsg': 'Sonando otra vez desde {time}, donde se cortó la conexión.',
 };

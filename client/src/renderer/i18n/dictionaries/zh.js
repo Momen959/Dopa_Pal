@@ -1347,4 +1347,19 @@ export default {
   'audioLab.fiveSlotsLimit': '五个声音组成一个混音，这个混音已经满五个。',
   'audioLab.slotIsEmpty': '槽位 {label} 为空。',
   'audioLab.pickerEmptyHint': '在音频实验室中拥有声音后，它会出现在这里。',
+
+  // Flow 8 Phase 3 Run 12b (13-audio-lab screens 103-empty, 104, 106)
+  'audioLab.pickerEmptySub': '尚未拥有任何声音时没有可选项，卡片会直接说明。',
+  'audioLab.kickerMixes': '音频实验室 · 已保存混音',
+  'audioLab.savedMixesTitle': '已保存混音',
+  'audioLab.savedMixesSub': '已保存的混音从这里播放，移除前会先确认。',
+  'audioLab.savedMixesConfirmSub': '确认就在卡片本身展开，上限也显示在保存下一个混音的位置。',
+  'audioLab.removeBtn': '移除',
+  'audioLab.kickerServerUnavailable': '音频实验室 · 服务器不可用',
+  'audioLab.offlineSub': '混音在服务器生成，因此页面会暂停播控而不是假装在播放。',
+  'audioLab.offlineBadge': '离线',
+  'audioLab.offlineMsg': '混音由服务器渲染，当前没有响应。',
+  'audioLab.resumedSub': '连接恢复，已从断开的位置继续播放混音。',
+  'audioLab.resumedBadge': '已恢复',
+  'audioLab.resumedMsg': '正在从连接断开的 {time} 处继续播放。',
 };

@@ -1354,4 +1354,19 @@ export default {
   'audioLab.fiveSlotsLimit': 'पाँच ध्वनियाँ एक मिक्स बनाती हैं, और इसमें पाँचों हैं।',
   'audioLab.slotIsEmpty': 'स्लॉट {label} खाली है।',
   'audioLab.pickerEmptyHint': 'ऑडियो लैब में कोई ध्वनि अनलॉक करें और वह यहाँ दिखेगी।',
+
+  // Flow 8 Phase 3 Run 12b (13-audio-lab screens 103-empty, 104, 106)
+  'audioLab.pickerEmptySub': 'कोई ध्वनि न होने पर चुनने को कुछ नहीं है, और कार्ड यही बताता है।',
+  'audioLab.kickerMixes': 'ऑडियो लैब · सहेजे गए मिक्स',
+  'audioLab.savedMixesTitle': 'सहेजे गए मिक्स',
+  'audioLab.savedMixesSub': 'सहेजा गया मिक्स यहीं से बजता है, और हटाने से पहले पूछा जाता है।',
+  'audioLab.savedMixesConfirmSub': 'पुष्टि कार्ड के भीतर खुलती है और सीमा वहीं दिखती है जहाँ अगला मिक्स सहेजा जाता।',
+  'audioLab.removeBtn': 'हटाएँ',
+  'audioLab.kickerServerUnavailable': 'ऑडियो लैब · सर्वर अनुपलब्ध',
+  'audioLab.offlineSub': 'मिक्स सर्वर पर बनता है, इसलिए पेज दिखावा करने के बजाय नियंत्रण रोक लेता है।',
+  'audioLab.offlineBadge': 'ऑफ़लाइन',
+  'audioLab.offlineMsg': 'मिक्स सर्वर पर तैयार होता है, और वह अभी जवाब नहीं दे रहा है।',
+  'audioLab.resumedSub': 'फिर से जुड़ा, और मिक्स वहीं से शुरू हुआ जहाँ कनेक्शन टूटा था।',
+  'audioLab.resumedBadge': 'फिर शुरू',
+  'audioLab.resumedMsg': '{time} से फिर बज रहा है, जहाँ कनेक्शन टूटा था।',
 };

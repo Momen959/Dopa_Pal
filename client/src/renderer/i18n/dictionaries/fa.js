@@ -1354,4 +1354,19 @@ export default {
   'audioLab.fiveSlotsLimit': '5 صدا یک ترکیب کامل است و این ترکیب هر 5 تا را دارد.',
   'audioLab.slotIsEmpty': 'جایگاه {label} خالی است.',
   'audioLab.pickerEmptyHint': 'در آزمایشگاه صدا یک صدا داشته باش تا اینجا نمایش داده شود.',
+
+  // Flow 8 Phase 3 Run 12b (13-audio-lab screens 103-empty, 104, 106)
+  'audioLab.pickerEmptySub': 'وقتی صدایی نداری چیزی برای انتخاب نیست و کارت همین را می‌گوید.',
+  'audioLab.kickerMixes': 'آزمایشگاه صدا · ترکیب‌های ذخیره',
+  'audioLab.savedMixesTitle': 'ترکیب‌های ذخیره‌شده',
+  'audioLab.savedMixesSub': 'ترکیب ذخیره‌شده از همین‌جا پخش می‌شود و پیش از حذف می‌پرسد.',
+  'audioLab.savedMixesConfirmSub': 'تأیید روی خود کارت باز می‌شود و سقف تعداد جایی نمایش داده می‌شود که ترکیب بعدی ذخیره می‌شد.',
+  'audioLab.removeBtn': 'حذف',
+  'audioLab.kickerServerUnavailable': 'آزمایشگاه صدا · سرور در دسترس نیست',
+  'audioLab.offlineSub': 'ترکیب روی سرور ساخته می‌شود، پس صفحه به‌جای وانمود کردن پخش را نگه می‌دارد.',
+  'audioLab.offlineBadge': 'آفلاین',
+  'audioLab.offlineMsg': 'ترکیب روی سرور پردازش می‌شود و الان پاسخ نمی‌دهد.',
+  'audioLab.resumedSub': 'دوباره وصل شد و ترکیب را از همان جایی که قطع شد ادامه می‌دهد.',
+  'audioLab.resumedBadge': 'از سر گرفته شد',
+  'audioLab.resumedMsg': 'پخش دوباره از {time}، همان‌جایی که اتصال قطع شد.',
 };

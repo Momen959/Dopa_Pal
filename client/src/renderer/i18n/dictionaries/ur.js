@@ -1354,4 +1354,19 @@ export default {
   'audioLab.fiveSlotsLimit': '5 آوازیں ایک مکس بناتی ہیں، اور اس میں پانچوں موجود ہیں۔',
   'audioLab.slotIsEmpty': 'سلاٹ {label} خالی ہے۔',
   'audioLab.pickerEmptyHint': 'آڈیو لیب میں کوئی آواز حاصل کریں تو وہ یہاں دکھائی دے گی۔',
+
+  // Flow 8 Phase 3 Run 12b (13-audio-lab screens 103-empty, 104, 106)
+  'audioLab.pickerEmptySub': 'کوئی آواز موجود نہ ہو تو چننے کو کچھ نہیں ہوتا، اور کارڈ صاف بتا دیتا ہے۔',
+  'audioLab.kickerMixes': 'آڈیو لیب · محفوظ مکس',
+  'audioLab.savedMixesTitle': 'محفوظ مکس',
+  'audioLab.savedMixesSub': 'محفوظ مکس یہیں سے چلتا ہے، اور ہٹانے سے پہلے پوچھا جاتا ہے۔',
+  'audioLab.savedMixesConfirmSub': 'تصدیق خود کارڈ پر کھلتی ہے، اور حد وہیں لکھی ہوتی ہے جہاں اگلا مکس محفوظ ہوتا۔',
+  'audioLab.removeBtn': 'ہٹائیں',
+  'audioLab.kickerServerUnavailable': 'آڈیو لیب · سرور دستیاب نہیں',
+  'audioLab.offlineSub': 'مکس سرور پر تیار ہوتا ہے، اس لیے صفحہ دکھاوا کرنے کے بجائے پلے بیک روک دیتا ہے۔',
+  'audioLab.offlineBadge': 'آف لائن',
+  'audioLab.offlineMsg': 'مکس سرور پر بنتا ہے، اور وہ اس وقت جواب نہیں دے رہا۔',
+  'audioLab.resumedSub': 'واپس جڑ گیا، اور مکس وہیں سے چل پڑا جہاں رابطہ ٹوٹا تھا۔',
+  'audioLab.resumedBadge': 'بحال ہو گیا',
+  'audioLab.resumedMsg': '{time} سے دوبارہ چل رہا ہے، جہاں رابطہ منقطع ہوا تھا۔',
 };

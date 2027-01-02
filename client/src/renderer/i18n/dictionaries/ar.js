@@ -1398,4 +1398,19 @@ export default {
   'audioLab.fiveSlotsLimit': '5 أصوات هم مزيج واحد، وده فيه الـ 5 كاملين.',
   'audioLab.slotIsEmpty': 'الخانة {label} فاضية.',
   'audioLab.pickerEmptyHint': 'امتلك صوت في معمل الصوت وهيظهرلك هنا.',
+
+  // Flow 8 Phase 3 Run 12b (13-audio-lab screens 103-empty, 104, 106)
+  'audioLab.pickerEmptySub': 'من غير أصوات مملوكة مفيش حاجة تختار منها، والكارت بيقولك كده بوضوح.',
+  'audioLab.kickerMixes': 'معمل الصوت · خلطات محفوظة',
+  'audioLab.savedMixesTitle': 'الخلطات المحفوظة',
+  'audioLab.savedMixesSub': 'أي خلطة محفوظة بتشتغل من هنا، ولو هتمسحها بيسألك الأول.',
+  'audioLab.savedMixesConfirmSub': 'التأكيد بيفتح جوا الكارت نفسه، والحد الأقصى مكتوب في مكان حفظ الخلطة الجاية.',
+  'audioLab.removeBtn': 'امسح',
+  'audioLab.kickerServerUnavailable': 'معمل الصوت · السيرفر مش متاح',
+  'audioLab.offlineSub': 'الخلطة بتتجهز على السيرفر، فالصفحة بتوقف التشغيل مؤقتاً بدل ما تتظاهر.',
+  'audioLab.offlineBadge': 'أوفلاين',
+  'audioLab.offlineMsg': 'الخلطة بتتعالج على السيرفر، والسيرفر مش بيرد دلوقتي.',
+  'audioLab.resumedSub': 'رجع تاني، وبيكمل الخلطة من نفس اللحظة اللي الاتصال قطع فيها.',
+  'audioLab.resumedBadge': 'رجع يشتغل',
+  'audioLab.resumedMsg': 'شغال تاني من {time}، نفس المكان اللي الاتصال قطع عنده.',
 };

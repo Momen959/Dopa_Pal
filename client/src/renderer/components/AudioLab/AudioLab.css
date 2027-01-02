@@ -1,7 +1,8 @@
 /* ==========================================================================
    DopaPal Audio Lab — Interface System v1.1 (Purple & White)
-   Flow 8 Phase 3 Run 12a (13-audio-lab: 101-audio-lab-{b,one,timed,limit},
-   102-audio-lab-empty-b, 103-audio-lab-picker-b) & shared picker for 12b.
+   Flow 8 Phase 3 Runs 12a & 12b (13-audio-lab: 101-audio-lab-{b,one,timed,limit},
+   102-audio-lab-empty-b, 103-audio-lab-picker-{b,empty-b}, 104-audio-lab-mixes-{b,confirm-b},
+   106-audio-lab-{offline,resumed}-b).
    STRICT TOKEN DISCIPLINE: ZERO hex literals, ZERO non-var font families,
    ZERO raw pixel radii, ZERO SVG turbulence filters.
    ========================================================================== */
@@ -123,7 +124,7 @@
   background: var(--color-card-bg);
   border: 1px solid var(--color-card-edge);
   border-radius: var(--radius-skip-card);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-3) var(--space-5);
   box-shadow: var(--shadow-panel-lift);
   display: flex;
   flex-direction: column;
@@ -233,6 +234,7 @@
 
 .dp-al-btn-outline {
   width: fit-content;
+  margin-top: auto;
   min-height: 30px;
   min-width: 96px;
   padding: 0 var(--space-4);
@@ -440,7 +442,7 @@
 }
 
 .dp-al-slot {
-  min-height: 68px;
+  min-height: 62px;
   border-radius: var(--radius-card);
   border: 1px solid transparent;
   background: var(--color-soft-bg);
@@ -658,12 +660,203 @@
   color: var(--color-ink-muted);
 }
 
+/* ── 104: Saved Mixes Grid & Inline Card Delete Confirmation ──────────────── */
+.dp-al-mixes-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.dp-al-mix-card {
+  min-height: 158px;
+  box-sizing: border-box;
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-skip-card);
+  box-shadow: var(--shadow-panel-lift);
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.dp-al-mix-card.is-confirming {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-3);
+}
+
+.dp-al-mix-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dp-al-mix-icon-tile {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-nav);
+  background: var(--color-soft-bg);
+  color: var(--color-action);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dp-al-mix-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-soft-bg);
+  color: var(--color-ink-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  white-space: nowrap;
+}
+
+.dp-al-mix-pill.is-playing {
+  background: var(--color-chip-tasks-bg);
+  color: var(--color-chip-tasks-fg);
+}
+
+.dp-al-mix-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.dp-al-mix-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-card);
+  font-weight: var(--weight-serif-italic);
+  font-variation-settings: var(--font-serif-settings-card);
+  line-height: var(--lh-card);
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.dp-al-mix-sounds {
+  margin: 0;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  line-height: var(--lh-compact);
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.dp-al-mix-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.dp-al-mix-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-nav);
+  background: transparent;
+  color: var(--color-action);
+  cursor: pointer;
+}
+
+.dp-al-mix-play-btn:hover {
+  background: var(--color-hover-soft);
+}
+
+.dp-al-mix-remove-btn {
+  border: none;
+  background: transparent;
+  padding: 2px var(--space-1);
+  border-radius: var(--radius-checkbox-sm);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.dp-al-mix-remove-btn:hover {
+  background: var(--color-hover-soft);
+}
+
+.dp-al-mix-confirm-prompt {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+}
+
+.dp-al-mix-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.dp-al-confirm-pill {
+  min-width: 68px;
+  min-height: 28px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-soft-bg);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.dp-al-confirm-pill:hover {
+  border-color: var(--color-action);
+}
+
+.dp-al-confirm-pill--yes {
+  color: var(--color-error-fg);
+}
+
+.dp-al-mix-limit-note {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink-muted);
+}
+
+.dp-al-mix-play-btn:focus-visible,
+.dp-al-mix-remove-btn:focus-visible,
+.dp-al-confirm-pill:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
 /* ── RTL Normalization (Flow 8 §2C #3 — zero synthetic oblique) ───────────── */
 [dir="rtl"] .dp-al-title,
 [dir="rtl"] .dp-al-sub,
 [dir="rtl"] .dp-al-card-sub,
 [dir="rtl"] .dp-al-sound-desc,
-[dir="rtl"] .dp-al-picker-empty-sub {
+[dir="rtl"] .dp-al-picker-empty-sub,
+[dir="rtl"] .dp-al-mix-title {
   font-style: normal;
   font-family: var(--font-rtl);
 }
@@ -676,7 +869,8 @@
   .dp-al-top-grid,
   .dp-al-owned-grid,
   .dp-al-owned-grid--five,
-  .dp-al-slots-row {
+  .dp-al-slots-row,
+  .dp-al-mixes-grid {
     grid-template-columns: 1fr;
   }
 }

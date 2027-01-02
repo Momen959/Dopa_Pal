@@ -1353,4 +1353,19 @@ export default {
   'audioLab.fiveSlotsLimit': 'Fünf Klänge sind ein Mix, und dieser hat fünf.',
   'audioLab.slotIsEmpty': 'Platz {label} ist leer.',
   'audioLab.pickerEmptyHint': 'Besitze einen Klang im Audio-Labor, dann erscheint er hier.',
+
+  // Flow 8 Phase 3 Run 12b (13-audio-lab screens 103-empty, 104, 106)
+  'audioLab.pickerEmptySub': 'Ohne eigene Klänge gibt es nichts auszuwählen, und die Karte sagt es klar.',
+  'audioLab.kickerMixes': 'Audio-Labor · gespeicherte Mixe',
+  'audioLab.savedMixesTitle': 'Gespeicherte Mixe',
+  'audioLab.savedMixesSub': 'Ein gespeicherter Mix startet hier, und beim Entfernen wird zuerst gefragt.',
+  'audioLab.savedMixesConfirmSub': 'Die Bestätigung öffnet direkt auf der Karte, und das Limit steht dort, wo der nächste Mix hin käme.',
+  'audioLab.removeBtn': 'Entfernen',
+  'audioLab.kickerServerUnavailable': 'Audio-Labor · Server nicht erreichbar',
+  'audioLab.offlineSub': 'Der Mix entsteht auf dem Server, also hält die Seite die Steuerung an statt vorzutäuschen.',
+  'audioLab.offlineBadge': 'Offline',
+  'audioLab.offlineMsg': 'Der Mix wird auf dem Server erzeugt, und dieser antwortet gerade nicht.',
+  'audioLab.resumedSub': 'Wieder verbunden — der Mix läuft genau dort weiter, wo die Verbindung abbrach.',
+  'audioLab.resumedBadge': 'Fortgesetzt',
+  'audioLab.resumedMsg': 'Läuft wieder ab {time}, wo die Verbindung abbrach.',
 };
