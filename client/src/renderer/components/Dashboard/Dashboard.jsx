@@ -21,6 +21,7 @@ import AssistantConversationView from '../Assistant/AssistantConversationView';
 import CounterView from '../Counter/CounterView';
 import VaultView from '../Vault/VaultView';
 import HabitsView from '../Habits/HabitsView';
+import CalendarView from '../Calendar/CalendarView';
 import SettingsView from '../Settings/SettingsView';
 import TasksView from '../Tasks/TasksView';
 import AppRail from '../Shell/AppRail';
@@ -2287,18 +2288,7 @@ export default function Dashboard() {
 
         {/* ══ WEEK / HABITS / VAULT RAIL SURFACES (Phase 3 folders 10, 11, 12) ══ */}
         {tab === 'week' && (
-          <div className="dp-phase3-placeholder">
-            <span className="dp-phase3-kicker">{t('nav.week')}</span>
-            <h1 className="dp-phase3-title">{t('nav.week')}</h1>
-            <div className="dp-phase3-card">
-              <p className="dp-phase3-note">{t('shell.phase3Soon')}</p>
-              <div className="dp-phase3-links">
-                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('home')}>{t('nav.today')}</button>
-                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('tasks')}>{t('nav.tasks')}</button>
-                <button type="button" className="dp-phase3-link-btn" onClick={() => setTab('sync-queue')}>{t('nav.syncQueue')}</button>
-              </div>
-            </div>
-          </div>
+          <CalendarView tasks={tasks} />
         )}
 
         {tab === 'habits' && (
