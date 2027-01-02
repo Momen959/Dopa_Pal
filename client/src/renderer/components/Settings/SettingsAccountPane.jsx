@@ -53,6 +53,7 @@ export function SettingsAccountSurface({
   onSaveAccount,
   onRevokeSession,
   onSignOutAll,
+  onSwitchToProfile,
   onSelectCategory,
   t,
   dir,
@@ -87,9 +88,16 @@ export function SettingsAccountSurface({
       t={t}
       dir={dir}
     >
-      <div className="dp-set-pane-head">
-        <span className="dp-set-eyebrow">{t('settings.yourAccountEyebrow')}</span>
-        <p className="dp-set-pane-sub">{t('settings.yourAccountSub')}</p>
+      <div className="dp-set-pane-head-row">
+        <div className="dp-set-pane-head">
+          <span className="dp-set-eyebrow">{t('settings.yourAccountEyebrow')}</span>
+          <p className="dp-set-pane-sub">{t('settings.yourAccountSub')}</p>
+        </div>
+        {onSwitchToProfile ? (
+          <button type="button" className="dp-set-sub-link" onClick={onSwitchToProfile}>
+            {t('settings.subTabProfile')}
+          </button>
+        ) : null}
       </div>
 
       <form className="dp-set-sec-group" onSubmit={handleSubmit}>

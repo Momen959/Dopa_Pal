@@ -12,6 +12,8 @@ import { THEMES, ORB_MATERIALS, ORB_PALETTES, TEXT_SIZES } from '../../themes';
 import DopaPalOrb from '../Orb/DopaPalOrb';
 import SettingsShell from './SettingsShell';
 import { SettingsLoadingSurface, SettingsAccountSurface } from './SettingsAccountPane';
+import { SettingsLanguageSurface, SettingsProfileSurface } from './SettingsLanguageProfilePane';
+import { SettingsAppearanceOrbSurface, SettingsAppearanceThemeSurface } from './SettingsAppearancePane';
 
 const TONE_OPTION_KEYS = [
   { id: 'warm', titleKey: 'settings.tone.warm', descKey: 'settings.tone.warmDesc' },
@@ -80,6 +82,10 @@ export default function SettingsView({
   } = useTheme();
 
   const [section, setSection] = useState('account'); // appearance | account | language | notifications | sync | privacy | keys
+  const [accountSubView, setAccountSubView] = useState('account'); // account | profile
+  const [appearanceSubView, setAppearanceSubView] = useState('theme'); // theme | orb
+  const [profileExportReceipt, setProfileExportReceipt] = useState(null);
+  const [orbFollowsApp, setOrbFollowsApp] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [accountSaveState, setAccountSaveState] = useState('idle'); // idle | saving | saved | error
@@ -465,6 +471,58 @@ export default function SettingsView({
   }
 
   if (section === 'account') {
+    if (accountSubView === 'profile') {
+      const liveFacets = profileData?.fields?.length
+        ? profileData.fields.map((f) => ({
+            id: f.facet,
+            label: f.facet.replace(/_/g, ' '),
+            value: typeof f.value === 'object' ? JSON.stringify(f.value) : String(f.value),
+            sourceKind: f.source === 'observed' ? 'observed' : 'stated',
+          }))
+        : [
+            { id: 'name', label: t('settings.facetName'), value: nameInput || settingsData?.name || '', sourceKind: 'stated' },
+            { id: 'wake', label: t('settings.wakeTime'), value: wakeInput || '07:30', ltrValue: true, sourceKind: 'stated' },
+            { id: 'energy', label: t('settings.facetEnergyBaseline'), value: t('settings.notMeasuredYet'), muted: true, sourceKind: '' },
+          ];
+      return (
+        <SettingsProfileSurface
+          facets={liveFacets}
+          exportedReceipt={profileExportReceipt}
+          exportBusy={profileExportBusy}
+          onViewProfile={async () => {
+            try {
+              const p = await api.getProfile();
+              setProfileData(p);
+            } catch {
+              flashStatus('Could not load profile.', true);
+            }
+          }}
+          onExportProfile={async () => {
+            setProfileExportBusy(true);
+            try {
+              const exp = await api.exportProfile();
+              const fname = `dopapal-profile-${new Date().toISOString().slice(0, 10)}.json`;
+              const bytes = new Blob([JSON.stringify(exp, null, 2)]).size;
+              downloadJsonFile(exp, fname);
+              setProfileExportReceipt({
+                sizeLabel: `${Math.max(1, Math.round(bytes / 1024))} KB`,
+                filename: fname,
+              });
+              flashStatus(`${exp.format_version}`);
+            } catch {
+              flashStatus('Could not export profile.', true);
+            } finally {
+              setProfileExportBusy(false);
+            }
+          }}
+          onSwitchToAccount={() => setAccountSubView('account')}
+          onSelectCategory={setSection}
+          t={t}
+          dir={direction}
+        />
+      );
+    }
+
     const formattedSessions = sessions.slice(0, 6).map((s) => ({
       session_id: s.session_id,
       label: s.label || 'desktop',
@@ -491,6 +549,92 @@ export default function SettingsView({
         onSaveAccount={handleSaveProfile}
         onRevokeSession={handleRevokeSession}
         onSignOutAll={handleSignOutAll}
+        onSwitchToProfile={() => setAccountSubView('profile')}
+        onSelectCategory={setSection}
+        t={t}
+        dir={direction}
+      />
+    );
+  }
+
+  if (section === 'language') {
+    const pickerLangs = orderLanguagesForPicker(detectSystemLanguage()).map((option) => ({
+      code: option.code,
+      title: option.native,
+      dir: option.dir,
+      coverageText: option.isComplete
+        ? t('settings.coverageFull')
+        : option.allSurfacesCovered
+          ? t('locale.coveredAwaitingBadge', { covered: option.coveredCount, total: option.totalSurfaces })
+          : t('settings.coverageInterface'),
+    }));
+    const spokenOpts = ORB_SPOKEN_LANGUAGES.map((code) => {
+      const opt = LANGUAGE_OPTIONS.find((o) => o.code === code);
+      return { code, label: opt ? opt.native : code.toUpperCase() };
+    });
+    return (
+      <SettingsLanguageSurface
+        activeLang={lang}
+        activeSpokenLang={spokenLang}
+        languageOptions={pickerLangs}
+        spokenOptions={spokenOpts}
+        onSelectLanguage={handleLanguagePick}
+        onSelectSpokenLanguage={async (code) => {
+          await changeSpokenLanguage(code);
+        }}
+        onOpenLanguageChooser={onOpenLanguageChooser}
+        onSelectCategory={setSection}
+        t={t}
+        dir={direction}
+      />
+    );
+  }
+
+  if (section === 'appearance') {
+    if (appearanceSubView === 'orb') {
+      return (
+        <SettingsAppearanceOrbSurface
+          orbMaterial={orbMaterial}
+          orbPalette={orbPalette}
+          followsApp={orbFollowsApp}
+          reducedMotion={reducedMotion}
+          onSelectMaterial={(mat) => setOrbMaterial(mat)}
+          onSelectPalette={(pal) => setOrbPalette(pal)}
+          onToggleFollowsApp={setOrbFollowsApp}
+          onResetDefault={async () => {
+            await setOrbMaterial('gummy');
+            await setOrbPalette('plum');
+            setOrbFollowsApp(true);
+          }}
+          onSwitchToThemes={() => setAppearanceSubView('theme')}
+          onSelectCategory={setSection}
+          t={t}
+          dir={direction}
+        />
+      );
+    }
+
+    const themeKeyMap = {
+      'purple-white': 'handmade',
+      'calmed-light': 'toy',
+      default: 'poster',
+      ocean: 'diorama',
+    };
+    const reverseThemeMap = {
+      handmade: 'purple-white',
+      toy: 'calmed-light',
+      poster: 'default',
+      diorama: 'ocean',
+    };
+    return (
+      <SettingsAppearanceThemeSurface
+        activeThemeKey={themeKeyMap[theme?.id] || 'handmade'}
+        textSize={textSize}
+        reducedMotion={reducedMotion}
+        onSelectTheme={(k) => changeTheme(reverseThemeMap[k] || 'purple-white')}
+        onSelectTextSize={(sz) => setTextSize(sz)}
+        onToggleReducedMotion={(next) => setReducedMotion(next)}
+        onSwitchToOrb={() => setAppearanceSubView('orb')}
         onSelectCategory={setSection}
         t={t}
         dir={direction}
