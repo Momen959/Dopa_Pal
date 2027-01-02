@@ -8,9 +8,6 @@ import {
   ORB_SPOKEN_LANGUAGES,
   orderLanguagesForPicker,
 } from '../../i18n/localeCatalog';
-import { THEMES, ORB_MATERIALS, ORB_PALETTES, TEXT_SIZES } from '../../themes';
-import DopaPalOrb from '../Orb/DopaPalOrb';
-import SettingsShell from './SettingsShell';
 import { SettingsLoadingSurface, SettingsAccountSurface } from './SettingsAccountPane';
 import { SettingsLanguageSurface, SettingsProfileSurface } from './SettingsLanguageProfilePane';
 import { SettingsAppearanceOrbSurface, SettingsAppearanceThemeSurface } from './SettingsAppearancePane';
@@ -20,26 +17,14 @@ import {
   SettingsStorageExportSurface,
   SettingsStorageMoveSurface,
 } from './SettingsStoragePane';
+import {
+  DEFAULT_SHORTCUTS,
+  SettingsDeleteSurface,
+  SettingsReducedMotionSurface,
+  SettingsKeysSurface,
+} from './SettingsDeleteMotionKeysPane';
 
-const TONE_OPTION_KEYS = [
-  { id: 'warm', titleKey: 'settings.tone.warm', descKey: 'settings.tone.warmDesc' },
-  { id: 'concise', titleKey: 'settings.tone.concise', descKey: 'settings.tone.conciseDesc' },
-  { id: 'direct', titleKey: 'settings.tone.direct', descKey: 'settings.tone.directDesc' },
-  { id: 'gentle', titleKey: 'settings.tone.gentle', descKey: 'settings.tone.gentleDesc' },
-];
-
-const INTERRUPT_CLASS_KEYS = [
-  { key: 'checkup', titleKey: 'settings.int.checkup', descKey: 'settings.int.checkupDesc' },
-  { key: 'closeout', titleKey: 'settings.int.closeout', descKey: 'settings.int.closeoutDesc' },
-  { key: 'hard_deadline', titleKey: 'settings.int.hardDeadline', descKey: 'settings.int.hardDeadlineDesc' },
-];
-
-const FOCUS_DURATIONS = [
-  { labelKey: 'settings.focusUntilOff', minutes: null },
-  { minutes: 25 },
-  { minutes: 45 },
-  { minutes: 60 },
-];
+const SHORTCUTS_STORAGE_KEY = 'dopapal_shortcuts_v1';
 
 const LIVE_PROVIDERS = [
   { id: 'google', name: 'Google', apps: ['Tasks', 'Calendar', 'Gmail'] },
@@ -89,8 +74,16 @@ export default function SettingsView({
 
   const [section, setSection] = useState('account'); // appearance | account | language | notifications | sync | privacy | keys
   const [accountSubView, setAccountSubView] = useState('account'); // account | profile
-  const [appearanceSubView, setAppearanceSubView] = useState('theme'); // theme | orb
-  const [privacySubView, setPrivacySubView] = useState('overview'); // overview | export | move | delete
+  const [appearanceSubView, setAppearanceSubView] = useState('theme'); // theme | orb | motion
+  const [privacySubView, setPrivacySubView] = useState('overview'); // overview | export | move
+  const [shortcuts, setShortcuts] = useState(() => {
+    try {
+      const raw = localStorage.getItem(SHORTCUTS_STORAGE_KEY);
+      if (raw) return { ...DEFAULT_SHORTCUTS, ...JSON.parse(raw) };
+    } catch {}
+    return { ...DEFAULT_SHORTCUTS };
+  });
+  const [recordingKeyId, setRecordingKeyId] = useState(null);
   const [profileExportReceipt, setProfileExportReceipt] = useState(null);
   const [orbFollowsApp, setOrbFollowsApp] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -598,6 +591,20 @@ export default function SettingsView({
   }
 
   if (section === 'appearance') {
+    if (appearanceSubView === 'motion') {
+      return (
+        <SettingsReducedMotionSurface
+          reducedMotion={reducedMotion}
+          orbMaterial={orbMaterial}
+          orbPalette={orbPalette}
+          onToggleReducedMotion={(next) => setReducedMotion(next)}
+          onBackToAppearance={() => setAppearanceSubView('theme')}
+          t={t}
+          dir={direction}
+        />
+      );
+    }
+
     if (appearanceSubView === 'orb') {
       return (
         <SettingsAppearanceOrbSurface
@@ -716,7 +723,28 @@ export default function SettingsView({
     );
   }
 
-  if (section === 'privacy' && !deletePreview) {
+  if (section === 'privacy') {
+    if (deletePreview) {
+      return (
+        <SettingsDeleteSurface
+          removes={deletePreview.will_delete?.categories}
+          cannotDelete={deletePreview.cannot_delete}
+          confirmationPhrase={deletePreview.confirmation_phrase || 'delete my account'}
+          phraseValue={deletePhrase}
+          deleting={deleteBusy}
+          onChangePhrase={setDeletePhrase}
+          onCancel={() => {
+            setDeletePreview(null);
+            setDeletePhrase('');
+          }}
+          onConfirmDelete={handleConfirmDeleteAccount}
+          onSelectCategory={setSection}
+          t={t}
+          dir={direction}
+        />
+      );
+    }
+
     if (privacySubView === 'export') {
       return (
         <SettingsStorageExportSurface
@@ -794,740 +822,24 @@ export default function SettingsView({
   }
 
   return (
-    <SettingsShell
-      screenId={`settings-${section}`}
-      activeCategory={section}
+    <SettingsKeysSurface
+      shortcuts={shortcuts}
+      recordingId={recordingKeyId}
+      onStartRecord={(id) => setRecordingKeyId(id)}
+      onCancelRecord={() => setRecordingKeyId(null)}
+      onCommitShortcut={(id, combo) => {
+        setShortcuts((prev) => {
+          const next = { ...prev, [id]: combo };
+          try {
+            localStorage.setItem(SHORTCUTS_STORAGE_KEY, JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+        setRecordingKeyId(null);
+      }}
       onSelectCategory={setSection}
       t={t}
       dir={direction}
-    >
-      {statusMsg ? (
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <span className={`dp-set-status-pill${statusError ? ' dp-set-status-pill--error' : ''}`}>
-            {statusMsg}
-          </span>
-        </div>
-      ) : null}
-
-      <div className="dp-set-stack">
-        {/* ── LANGUAGE, TONE & PROFILE (rebuilt in Run 13b) ── */}
-        {section === 'language' && (
-            <>
-              <div className="dp-set-card">
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.toneHeading')}</h2>
-                </div>
-                <p className="dp-set-help">
-                  {t('settings.toneHelp')}
-                </p>
-                <div className="dp-set-choices">
-                  {TONE_OPTION_KEYS.map(opt => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`dp-set-choice${assistantTone === opt.id ? ' active' : ''}`}
-                      onClick={() => handleTonePick(opt.id)}
-                      disabled={saving}
-                    >
-                      <span className="dp-set-choice-title">{t(opt.titleKey)}</span>
-                      <span className="dp-set-choice-sub">{t(opt.descKey)}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="dp-set-card">
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.languageHeading')}</h2>
-                  {onOpenLanguageChooser && (
-                    <button type="button" className="dp-set-btn" onClick={onOpenLanguageChooser}>
-                      {t('settings.openLanguageChooser')}
-                    </button>
-                  )}
-                </div>
-                <p className="dp-set-help">
-                  {t('settings.languageHelp')}
-                </p>
-                <div className="dp-set-choices" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-                  {orderLanguagesForPicker(detectSystemLanguage()).map(option => (
-                    <button
-                      key={option.code}
-                      type="button"
-                      className={`dp-set-choice${lang === option.code ? ' active' : ''}`}
-                      dir={option.dir}
-                      onClick={() => handleLanguagePick(option.code)}
-                    >
-                      <span className="dp-set-choice-title">{option.native}</span>
-                      <span className="dp-set-choice-sub" dir="ltr">{option.label}</span>
-                      <span className="dp-set-choice-sub" style={{ fontSize: '0.74rem', opacity: 0.8 }}>
-                        {option.isComplete
-                          ? t('locale.completeBadge')
-                          : option.allSurfacesCovered
-                            ? t('locale.coveredAwaitingBadge', { covered: option.coveredCount, total: option.totalSurfaces })
-                            : t('locale.fallbackNotice', { surfaces: option.uncoveredSurfaces.map(s => t(`surface.${s}`)).join(', ') })}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-
-                <div style={{ marginTop: 14 }}>
-                  <div className="dp-set-label" style={{ marginBottom: 6 }}>{t('settings.spokenLanguageLabel')}</div>
-                  <div className="dp-set-pills">
-                    {ORB_SPOKEN_LANGUAGES.map(code => {
-                      const opt = LANGUAGE_OPTIONS.find(o => o.code === code);
-                      return (
-                        <button
-                          key={code}
-                          type="button"
-                          className={`dp-set-pill${spokenLang === code ? ' active' : ''}`}
-                          onClick={async () => {
-                            await changeSpokenLanguage(code);
-                            flashStatus(`${opt?.native || code} (${opt?.label || code})`);
-                          }}
-                        >
-                          {opt ? `${opt.native} (${opt.label})` : code.toUpperCase()}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* FR-ONB-06, 09, 10: Visible & exportable profile with field sources & 7-day provisional badges */}
-              <div className="dp-set-card">
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.profileHeading')}</h2>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="dp-set-btn"
-                      onClick={async () => {
-                        try {
-                          const p = await api.getProfile();
-                          setProfileData(p);
-                        } catch {
-                          flashStatus('Could not load profile.', true);
-                        }
-                      }}
-                    >
-                      {profileData ? t('settings.refreshProfile') : t('settings.viewProfile')}
-                    </button>
-                    <button
-                      type="button"
-                      className="dp-set-btn"
-                      disabled={profileExportBusy}
-                      onClick={async () => {
-                        setProfileExportBusy(true);
-                        try {
-                          const exp = await api.exportProfile();
-                          downloadJsonFile(exp, `dopapal-profile-${new Date().toISOString().slice(0, 10)}.json`);
-                          flashStatus(`${exp.format_version}`);
-                        } catch {
-                          flashStatus('Could not export profile.', true);
-                        } finally {
-                          setProfileExportBusy(false);
-                        }
-                      }}
-                    >
-                      {profileExportBusy ? t('settings.exporting') : t('settings.exportProfile')}
-                    </button>
-                  </div>
-                </div>
-                <p className="dp-set-help">
-                  {t('settings.profileHelp')}
-                </p>
-                {profileData?.fields?.length > 0 && (
-                  <ul className="dp-set-list">
-                    {profileData.fields.map(f => (
-                      <li key={f.facet}>
-                        <strong>{f.facet.replace(/_/g, ' ')}:</strong>{' '}
-                        <code>{typeof f.value === 'object' ? JSON.stringify(f.value) : String(f.value)}</code>{' '}
-                        <span className="dp-set-badge" style={{ marginInlineStart: 6 }}>{f.source}</span>
-                        {f.provisional && <span className="dp-set-badge dp-set-badge--warn" style={{ marginInlineStart: 6 }}>7d</span>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </>
-          )}
-
-          {/* ── 2. APPEARANCE & ORB (FR-SET-03, FR-SET-05, AC-SET-02) ── */}
-          {section === 'appearance' && (
-            <>
-              <div className="dp-set-card">
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.orbAppearanceHeading')}</h2>
-                </div>
-                <p className="dp-set-help">
-                  {t('settings.orbAppearanceHelp')}
-                </p>
-
-                <div className="dp-set-orb-preview">
-                  <DopaPalOrb
-                    state="idle"
-                    material={orbMaterial}
-                    paletteId={orbPalette}
-                    size={72}
-                    reducedMotion={reducedMotion}
-                  />
-                  <div>
-                    <strong style={{ display: 'block', marginBottom: 4 }}>{t('settings.livePreview')}</strong>
-                    <span className="dp-set-help" style={{ margin: 0 }}>
-                      {t('settings.materialLabel')}: <strong>{orbMaterial}</strong> · {t('settings.paletteLabel')}: <strong>{orbPalette}</strong>
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ marginBottom: 14 }}>
-                  <div className="dp-set-label" style={{ marginBottom: 8 }}>{t('settings.materialLabel')}</div>
-                  <div className="dp-set-choices">
-                    {ORB_MATERIALS.map(mat => (
-                      <button
-                        key={mat.id}
-                        type="button"
-                        className={`dp-set-choice${orbMaterial === mat.id ? ' active' : ''}`}
-                        onClick={async () => {
-                          await setOrbMaterial(mat.id);
-                          flashStatus(mat.name);
-                        }}
-                      >
-                        <span className="dp-set-choice-title">{mat.name}</span>
-                        <span className="dp-set-choice-sub">{mat.description}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="dp-set-label" style={{ marginBottom: 8 }}>{t('settings.paletteLabel')}</div>
-                  <div className="dp-set-choices">
-                    {ORB_PALETTES.map(pal => (
-                      <button
-                        key={pal.id}
-                        type="button"
-                        className={`dp-set-choice${orbPalette === pal.id ? ' active' : ''}`}
-                        onClick={async () => {
-                          await setOrbPalette(pal.id);
-                          flashStatus(pal.name);
-                        }}
-                      >
-                        <span className="dp-set-choice-title">
-                          <span className="dp-set-swatch" style={{ background: pal.base }} />
-                          {pal.name}
-                        </span>
-                        <span className="dp-set-choice-sub">{pal.base}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="dp-set-card">
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.themeTextMotion')}</h2>
-                </div>
-                <p className="dp-set-help">
-                  {t('settings.themeHelp')}
-                </p>
-
-                <div style={{ marginBottom: 14 }}>
-                  <div className="dp-set-label" style={{ marginBottom: 8 }}>{t('settings.appTheme')}</div>
-                  <div className="dp-set-choices">
-                    {availableThemes.map(th => (
-                      <button
-                        key={th.id}
-                        type="button"
-                        className={`dp-set-choice${theme.id === th.id ? ' active' : ''}`}
-                        onClick={async () => {
-                          await changeTheme(th.id);
-                          flashStatus(th.name);
-                        }}
-                      >
-                        <span className="dp-set-choice-title">
-                          <span className="dp-set-swatch" style={{ background: th.accent }} />
-                          {th.name}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div style={{ marginBottom: 14 }}>
-                  <div className="dp-set-label" style={{ marginBottom: 8 }}>{t('settings.textSize')}</div>
-                  <div className="dp-set-choices">
-                    {TEXT_SIZES.map(sz => (
-                      <button
-                        key={sz.id}
-                        type="button"
-                        className={`dp-set-choice${textSize === sz.id ? ' active' : ''}`}
-                        onClick={async () => {
-                          await setTextSize(sz.id);
-                          flashStatus(sz.name);
-                        }}
-                      >
-                        <span className="dp-set-choice-title">{sz.name}</span>
-                        <span className="dp-set-choice-sub">{sz.description}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="dp-set-toggle-row">
-                  <div className="dp-set-toggle-info">
-                    <strong>{t('settings.reduceMotion')}</strong>
-                    <span>{t('settings.reduceMotionDesc')}</span>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={reducedMotion}
-                    className={`dp-set-switch${reducedMotion ? ' on' : ''}`}
-                    onClick={async () => {
-                      await setReducedMotion(!reducedMotion);
-                    }}
-                  >
-                    {reducedMotion ? t('common.on') : t('common.off')}
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* ── 3. INTERRUPTS & FOCUS MODE (FR-SET-02, FR-SET-06, AC-SET-02, AC-SET-04) ── */}
-          {section === 'notifications' && (
-            <>
-              <div className="dp-set-card">
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.focusModeHeading')}</h2>
-                  <span className={`dp-set-badge${focusMode.on ? ' dp-set-badge--connected' : ''}`}>
-                    {focusMode.on ? t('settings.sessionActive') : t('common.off')}
-                  </span>
-                </div>
-                <p className="dp-set-help">
-                  {t('settings.focusModeHelp')}
-                </p>
-
-                <div className="dp-set-toggle-row">
-                  <div className="dp-set-toggle-info">
-                    <strong>{t('settings.focusModeHeading')}</strong>
-                    <span>
-                      {focusMode.on
-                        ? (focusMode.until ? new Date(focusMode.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : t('settings.focusUntilOff'))
-                        : t('common.off')}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={Boolean(focusMode.on)}
-                    className={`dp-set-switch${focusMode.on ? ' on' : ''}`}
-                    disabled={saving}
-                    onClick={() => handleToggleFocusMode(!focusMode.on, focusDuration)}
-                  >
-                    {focusMode.on ? t('common.on') : t('common.off')}
-                  </button>
-                </div>
-
-                <div className="dp-set-pills">
-                  {FOCUS_DURATIONS.map(opt => (
-                    <button
-                      key={opt.minutes ?? 'off'}
-                      type="button"
-                      className={`dp-set-pill${focusDuration === opt.minutes ? ' active' : ''}`}
-                      onClick={() => {
-                        setFocusDuration(opt.minutes);
-                        if (focusMode.on) {
-                          handleToggleFocusMode(true, opt.minutes);
-                        }
-                      }}
-                    >
-                      {opt.labelKey ? t(opt.labelKey) : tp('plural.minutes', opt.minutes)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="dp-set-card">
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.permittedInterrupts')}</h2>
-                </div>
-                <p className="dp-set-help">
-                  {t('settings.permittedInterruptsHelp')}
-                </p>
-                {INTERRUPT_CLASS_KEYS.map(item => (
-                  <div key={item.key} className="dp-set-toggle-row">
-                    <div className="dp-set-toggle-info">
-                      <strong>{t(item.titleKey)}</strong>
-                      <span>{t(item.descKey)}</span>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={Boolean(notifications[item.key])}
-                      className={`dp-set-switch${notifications[item.key] ? ' on' : ''}`}
-                      disabled={saving}
-                      onClick={() => handleToggleInterrupt(item.key)}
-                    >
-                      {notifications[item.key] ? t('common.on') : t('common.off')}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          {/* ── 4. CONNECTED SERVICES ── */}
-          {section === 'sync' && (
-            <div className="dp-set-card">
-              <div className="dp-set-card-head">
-                <h2 className="dp-set-card-title">{t('settings.servicesHeading')}</h2>
-              </div>
-              <p className="dp-set-help">
-                {t('settings.servicesHelp')}
-              </p>
-
-              <div className="dp-set-services-grid">
-                {LIVE_PROVIDERS.map(provider => {
-                  const st = getProviderStatus(provider.id);
-                  const rawConnected = Boolean(st.connected);
-                  const expired = Boolean(st.is_expired);
-                  const notionMissingDb = provider.id === 'notion' && rawConnected && !st.settings?.notion_database_id;
-                  const jiraMissingCfg = provider.id === 'jira' && rawConnected && !(st.settings?.jira_cloud_id || (st.settings?.jira_instance_url && st.settings?.jira_email));
-                  const needsAttention = (rawConnected && expired) || notionMissingDb || jiraMissingCfg;
-                  const connected = rawConnected && !needsAttention;
-
-                  let primaryLabel = t('settings.connect');
-                  let primaryAction = () => {};
-                  if (provider.id === 'google') {
-                    primaryLabel = needsAttention ? t('settings.reconnect') : connected ? t('settings.disconnect') : t('settings.connect');
-                    primaryAction = connected ? onDisconnectGoogle : onConnectGoogle;
-                  } else if (provider.id === 'notion') {
-                    primaryLabel = expired ? t('settings.reconnect') : notionMissingDb ? t('settings.configure') : connected ? t('settings.disconnect') : t('settings.connect');
-                    primaryAction = notionMissingDb ? () => onOpenSyncSettings?.('notion') : (connected ? onDisconnectNotion : onConnectNotion);
-                  } else if (provider.id === 'jira') {
-                    primaryLabel = jiraMissingCfg ? t('settings.configure') : connected ? t('settings.disconnect') : t('settings.connect');
-                    primaryAction = connected ? onDisconnectJira : onConnectJira;
-                  }
-
-                  return (
-                    <div key={provider.id} className="dp-set-service-card">
-                      <div className="dp-set-service-top">
-                        <strong>{provider.name}</strong>
-                        <span className={`dp-set-badge${connected ? ' dp-set-badge--connected' : needsAttention ? ' dp-set-badge--warn' : ''}`}>
-                          {connected ? t('settings.connected') : needsAttention ? (expired ? t('settings.expired') : t('settings.needsSetup')) : t('settings.notConnected')}
-                        </span>
-                      </div>
-                      <span className="dp-set-choice-sub">{provider.apps.join(' · ')}</span>
-                      <div style={{ display: 'flex', gap: 8, marginTop: 'auto', flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          className={`dp-set-btn${connected ? '' : ' dp-set-btn--primary'}`}
-                          style={{ flex: 1 }}
-                          disabled={Boolean(integrationSaving)}
-                          onClick={primaryAction}
-                        >
-                          {integrationSaving === provider.id ? t('common.working') : primaryLabel}
-                        </button>
-                        <button
-                          type="button"
-                          className="dp-set-btn"
-                          onClick={() => onOpenSyncSettings?.(provider.id)}
-                          title={`${provider.name}`}
-                        >
-                          {t('settings.configure')}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {integrationMessage && <div className="dp-set-note">{integrationMessage}</div>}
-            </div>
-          )}
-
-          {/* ── 5. STORAGE, DATA TRANSPARENCY, PLANNED CONTROLS & ACCOUNT (FR-SET-01, 04, 07, 08, NFR-ENC-06) ── */}
-          {section === 'privacy' && (
-            <>
-              <div className="dp-set-card">
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.whereDataLives')}</h2>
-                  <span className="dp-set-badge">{storage?.current_mode || 'server'}</span>
-                </div>
-                <p className="dp-set-help">
-                  <strong>{t('settings.currentStore')}</strong> {storage?.database_location || 'PostgreSQL'}
-                </p>
-
-                {storage?.backup_honesty_notice && (
-                  <div
-                    className="dp-set-note"
-                    style={{
-                      marginTop: 10,
-                      borderInlineStart: '3px solid var(--color-warning-underline)',
-                      paddingInlineStart: 12,
-                    }}
-                  >
-                    <p dir="auto" style={{ margin: 0, fontWeight: 600 }}>
-                      {storage.backup_honesty_notice.text || storage.backup_honesty_notice[lang] || storage.backup_honesty_notice.en}
-                    </p>
-                  </div>
-                )}
-
-                {storage?.record_counts && (
-                  <div className="dp-set-counts">
-                    {Object.entries(storage.record_counts)
-                      .filter(([, count]) => Number(count) > 0)
-                      .map(([table, count]) => (
-                        <span key={table} className="dp-set-count-chip">
-                          {table.replace(/_/g, ' ')}: <strong>{count}</strong>
-                        </span>
-                      ))}
-                  </div>
-                )}
-
-                <div style={{ marginTop: 16 }}>
-                  <div className="dp-set-label">{t('settings.whatLeavesDevice')}</div>
-                  <ul className="dp-set-list">
-                    {(storage?.what_leaves_device || []).map((entry, i) => (
-                      <li key={i}>
-                        {typeof entry === 'string' ? entry : (
-                          <><strong>{entry.item}</strong> → {entry.destination}. <span>{entry.when}</span></>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="dp-set-grid-2" style={{ marginTop: 16 }}>
-                  <div>
-                    <div className="dp-set-label">{t('settings.whatIsEncrypted')}</div>
-                    <ul className="dp-set-list">
-                      {(storage?.what_is_encrypted || []).map((entry, i) => (
-                        <li key={i}>
-                          {typeof entry === 'string' ? entry : (
-                            <><strong>{entry.data}:</strong> {entry.protection}</>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div>
-                    <div className="dp-set-label">{t('settings.orbAndNotes')}</div>
-                    <p className="dp-set-help" style={{ marginTop: 4 }} dir="auto">
-                      <strong>Focus Orb:</strong> {storage?.orb_compatibility?.explanation}
-                    </p>
-                    <ul className="dp-set-list">
-                      {(storage?.what_is_not_encrypted || []).map((line, i) => (
-                        <li key={i}>{line}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </div>
-
-              {/* FR-SET-07 / FR-ACC-08 / AC-ACC-05: Real verified copy -> verify -> flip -> purge move */}
-              <div className="dp-set-card">
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.moveStorage')}</h2>
-                  <span className="dp-set-badge">
-                    {storage?.current_mode === 'device' ? 'Device → Server' : 'Server → Device'}
-                  </span>
-                </div>
-                <p className="dp-set-help">
-                  {t('settings.moveStorageHelp')}
-                </p>
-
-                <ul className="dp-set-list" style={{ marginBottom: 12 }}>
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <li key={n}>{t(`storage.consequence${n}`)}</li>
-                  ))}
-                </ul>
-
-                {storage?.current_mode !== 'device' && (
-                  <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 8, fontSize: '0.85rem' }}>
-                    <input
-                      type="checkbox"
-                      checked={moveAckChecked}
-                      onChange={(e) => setMoveAckChecked(e.target.checked)}
-                    />
-                    <span>{t('storage.ackCheckbox')}</span>
-                  </label>
-                )}
-
-                <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 12, fontSize: '0.85rem' }}>
-                  <input
-                    type="checkbox"
-                    checked={moveConfirmChecked}
-                    onChange={(e) => setMoveConfirmChecked(e.target.checked)}
-                  />
-                  <span>
-                    {storage?.current_mode === 'device' ? t('settings.moveToServer') : t('settings.moveToDevice')}
-                  </span>
-                </label>
-
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="dp-set-btn dp-set-btn--primary"
-                    disabled={moveBusy || !moveConfirmChecked || (storage?.current_mode !== 'device' && !moveAckChecked)}
-                    onClick={handleConfirmedStorageMove}
-                  >
-                    {moveBusy
-                      ? t('settings.copyingVerifying')
-                      : storage?.current_mode === 'device'
-                        ? t('settings.moveToServer')
-                        : t('settings.moveToDevice')}
-                  </button>
-                </div>
-
-                {moveReceipt && (
-                  <div className="dp-set-note" style={{ marginTop: 10 }}>
-                    <code>{moveReceipt?.move?.move_id?.slice(0, 12)}…</code> → <strong>{moveReceipt?.storage_mode}</strong>
-                  </div>
-                )}
-              </div>
-
-              {/* FR-SET-01 / UC-SET-03: Planned controls shown honestly as disabled */}
-              <div className="dp-set-card">
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.plannedHeading')}</h2>
-                  <span className="dp-set-badge dp-set-badge--planned">{t('settings.notActiveYet')}</span>
-                </div>
-                <p className="dp-set-help">
-                  {t('settings.plannedHelp')}
-                </p>
-                {plannedControls.map(ctrl => (
-                  <div key={ctrl.id} className="dp-set-planned-row" aria-disabled="true">
-                    <div>
-                      <strong style={{ display: 'block', fontSize: '0.88rem', marginBottom: 2 }}>{ctrl.label}</strong>
-                      <span className="dp-set-choice-sub">{ctrl.description}</span>
-                    </div>
-                    <span className="dp-set-badge dp-set-badge--planned">{t('settings.plannedChip')}</span>
-                  </div>
-                ))}
-              </div>
-
-              {/* FR-SET-08: Export & Account Deletion */}
-              <div className="dp-set-card dp-set-card--clay">
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.exportDeleteHeading')}</h2>
-                </div>
-                <p className="dp-set-help">
-                  {t('settings.exportDeleteHelp')}
-                </p>
-
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="dp-set-btn"
-                    disabled={exportBusy}
-                    onClick={handleExportAccount}
-                  >
-                    {exportBusy ? t('settings.exporting') : t('settings.exportJson')}
-                  </button>
-                  <label className="dp-set-btn" style={{ cursor: 'pointer' }}>
-                    {importBusy ? t('settings.importing') : t('settings.importFile')}
-                    <input
-                      type="file"
-                      accept="application/json,.json"
-                      style={{ display: 'none' }}
-                      disabled={importBusy}
-                      onChange={handleImportFile}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="dp-set-btn dp-set-btn--clay-outline"
-                    disabled={deleteBusy}
-                    onClick={handleLoadDeletionPreview}
-                  >
-                    {deleteBusy ? t('common.loading') : t('settings.reviewDeletion')}
-                  </button>
-                  <button
-                    type="button"
-                    className="dp-set-btn"
-                    onClick={handleDeleteLocalDeviceCopy}
-                  >
-                    {deviceCopyDeleted ? t('settings.deviceCopyDeleted') : t('settings.deleteDeviceCopy')}
-                  </button>
-                </div>
-
-                {exportInfo && (
-                  <div className="dp-set-note">
-                    {tp('plural.records', exportInfo.total)} · SHA-256 <code>{String(exportInfo.sha256).slice(0, 16)}…</code>
-                  </div>
-                )}
-
-                {deletePreview && (
-                  <div className="dp-set-preview-box dp-set-preview-box--danger">
-                    <strong style={{ display: 'block', color: 'var(--color-due)', marginBottom: 6 }}>
-                      {t('settings.deleteRemoves')}
-                    </strong>
-                    <ul className="dp-set-list">
-                      {(deletePreview.will_delete?.categories || []).map((line, i) => (
-                        <li key={i}>{line}</li>
-                      ))}
-                    </ul>
-
-                    <strong style={{ display: 'block', marginTop: 12, marginBottom: 6 }}>
-                      {t('settings.deleteCannot')}
-                    </strong>
-                    <ul className="dp-set-list">
-                      {(deletePreview.cannot_delete || []).map((line, i) => (
-                        <li key={i}>{line}</li>
-                      ))}
-                    </ul>
-
-                    <div className="dp-set-field" style={{ marginTop: 14 }}>
-                      <label className="dp-set-label" htmlFor="dp-delete-confirm-phrase">
-                        <code>{deletePreview.confirmation_phrase}</code>
-                      </label>
-                      <input
-                        id="dp-delete-confirm-phrase"
-                        className="dp-set-input"
-                        value={deletePhrase}
-                        onChange={e => setDeletePhrase(e.target.value)}
-                        placeholder={deletePreview.confirmation_phrase}
-                      />
-                    </div>
-
-                    <div className="dp-set-actions">
-                      <button
-                        type="button"
-                        className="dp-set-btn"
-                        disabled={deleteBusy}
-                        onClick={() => {
-                          setDeletePreview(null);
-                          setDeletePhrase('');
-                        }}
-                      >
-                        {t('common.cancel')}
-                      </button>
-                      <button
-                        type="button"
-                        className="dp-set-btn dp-set-btn--clay"
-                        disabled={deleteBusy || deletePhrase.trim() !== deletePreview.confirmation_phrase}
-                        onClick={handleConfirmDeleteAccount}
-                      >
-                        {deleteBusy ? t('settings.deleting') : t('settings.deletePermanently')}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-
-          {section === 'keys' && (
-            <div className="dp-set-card">
-              <div className="dp-set-card-head">
-                <h2 className="dp-set-card-title">{t('settings.catKeys')}</h2>
-              </div>
-              <p className="dp-set-help">{t('settings.catKeysDesc')}</p>
-            </div>
-          )}
-        </div>
-    </SettingsShell>
+    />
   );
 }
