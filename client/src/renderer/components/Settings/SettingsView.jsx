@@ -15,6 +15,11 @@ import { SettingsLoadingSurface, SettingsAccountSurface } from './SettingsAccoun
 import { SettingsLanguageSurface, SettingsProfileSurface } from './SettingsLanguageProfilePane';
 import { SettingsAppearanceOrbSurface, SettingsAppearanceThemeSurface } from './SettingsAppearancePane';
 import { SettingsFocusSurface, SettingsServicesSurface } from './SettingsFocusServicesPane';
+import {
+  SettingsStorageOverviewSurface,
+  SettingsStorageExportSurface,
+  SettingsStorageMoveSurface,
+} from './SettingsStoragePane';
 
 const TONE_OPTION_KEYS = [
   { id: 'warm', titleKey: 'settings.tone.warm', descKey: 'settings.tone.warmDesc' },
@@ -85,6 +90,7 @@ export default function SettingsView({
   const [section, setSection] = useState('account'); // appearance | account | language | notifications | sync | privacy | keys
   const [accountSubView, setAccountSubView] = useState('account'); // account | profile
   const [appearanceSubView, setAppearanceSubView] = useState('theme'); // theme | orb
+  const [privacySubView, setPrivacySubView] = useState('overview'); // overview | export | move | delete
   const [profileExportReceipt, setProfileExportReceipt] = useState(null);
   const [orbFollowsApp, setOrbFollowsApp] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -703,6 +709,83 @@ export default function SettingsView({
           else if (id === 'jira') onDisconnectJira?.();
         }}
         onConfigure={(id) => onOpenSyncSettings?.(id)}
+        onSelectCategory={setSection}
+        t={t}
+        dir={direction}
+      />
+    );
+  }
+
+  if (section === 'privacy' && !deletePreview) {
+    if (privacySubView === 'export') {
+      return (
+        <SettingsStorageExportSurface
+          exportBusy={exportBusy}
+          importBusy={importBusy}
+          deleteBusy={deleteBusy}
+          deviceCopyDeleted={deviceCopyDeleted}
+          exportFeedback={
+            exportInfo
+              ? `${tp('plural.records', exportInfo.total)} · SHA-256 ${String(exportInfo.sha256).slice(0, 12)}…`
+              : ''
+          }
+          onExportNow={handleExportAccount}
+          onImportFile={handleImportFile}
+          onDeleteLocalCopy={handleDeleteLocalDeviceCopy}
+          onReviewDeletion={handleLoadDeletionPreview}
+          onOpenOverview={() => setPrivacySubView('overview')}
+          onSelectCategory={setSection}
+          t={t}
+          dir={direction}
+        />
+      );
+    }
+
+    if (privacySubView === 'move') {
+      const movePhase = moveBusy ? 'moving' : moveReceipt ? 'receipt' : 'ready';
+      return (
+        <SettingsStorageMoveSurface
+          phase={movePhase}
+          targetMode={storage?.current_mode === 'device' ? 'server' : 'device'}
+          check1={moveAckChecked}
+          check2={moveConfirmChecked}
+          currentStep={2}
+          receipt={
+            moveReceipt
+              ? {
+                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+                  rows: String(Object.values(storage?.record_counts || {}).reduce((a, n) => a + Number(n || 0), 0)),
+                }
+              : null
+          }
+          onToggleCheck1={setMoveAckChecked}
+          onToggleCheck2={setMoveConfirmChecked}
+          onStartMove={handleConfirmedStorageMove}
+          onBackOverview={() => setPrivacySubView('overview')}
+          onSelectCategory={setSection}
+          t={t}
+          dir={direction}
+        />
+      );
+    }
+
+    const rc = storage?.record_counts || {};
+    const liveCounts = [
+      { id: 'tasks', value: String(rc.tasks ?? 0), labelKey: 'settings.countTasks' },
+      { id: 'blocks', value: String(rc.sub_blocks ?? 0), labelKey: 'settings.countBlocks' },
+      { id: 'notes', value: String(rc.task_drafts ?? 0), labelKey: 'settings.countNotes' },
+      { id: 'recordings', value: String(rc.focus_sessions ?? 0), labelKey: 'settings.countRecordings' },
+    ];
+    const noticeText = storage?.backup_honesty_notice
+      ? (storage.backup_honesty_notice.text || storage.backup_honesty_notice[lang] || storage.backup_honesty_notice.en || '')
+      : '';
+    return (
+      <SettingsStorageOverviewSurface
+        currentStoreLine={storage?.database_location ? `${t('settings.currentStore')} ${storage.database_location}` : t('settings.currentStoreServer')}
+        backupNoticeText={noticeText}
+        counts={liveCounts}
+        onReviewSteps={() => setPrivacySubView('move')}
+        onOpenExport={() => setPrivacySubView('export')}
         onSelectCategory={setSection}
         t={t}
         dir={direction}
