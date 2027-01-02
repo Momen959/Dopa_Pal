@@ -318,6 +318,249 @@ export function NewHabitFormSurface({
 }
 
 /**
+ * Isolates LTR colon-delimited timer values (e.g. "1:10") inside RTL text.
+ */
+function isolateLtr(value) {
+  return `\u2066${String(value)}\u2069`;
+}
+
+/**
+ * 94-habit-{cue,doing,after,smallest}-b — Unified three-beat Habit card
+ * covering all four live execution states.
+ */
+export function HabitBeatSurface({
+  variant = 'cue', // 'cue' | 'doing' | 'after' | 'smallest'
+  habitName = '',
+  metaText = '',
+  beforeText = '',
+  doingText = '',
+  afterText = '',
+  timerText = '1:10',
+  feelValue = '',
+  onFeelChange,
+  onPrimaryAction,
+  onSecondaryAction,
+  onBack,
+  t,
+  dir,
+}) {
+  const isCue = variant === 'cue';
+  const isDoing = variant === 'doing';
+  const isAfter = variant === 'after';
+  const isSmallest = variant === 'smallest';
+
+  const screenAttr =
+    isAfter ? '94-habit-after'
+      : isDoing ? '94-habit-doing'
+        : isSmallest ? '94-habit-smallest'
+          : '94-habit-cue';
+
+  const pageTitle = isAfter
+    ? t('habits.afterBeatTitle')
+    : isSmallest
+      ? t('habits.atItsCueTitle')
+      : t('habits.atTheCueTitle');
+
+  const pageSub = isAfter ? t('habits.afterSub') : t('habits.cueSub');
+
+  const activeBeat = isAfter ? 'after' : (isDoing || isSmallest) ? 'doing' : null;
+
+  return (
+    <div className="dp-hab-page" dir={dir} data-screen={screenAttr}>
+      <header className="dp-hab-header">
+        <div className="dp-hab-header-copy">
+          <span className="dp-hab-kicker">{t('habits.kicker')}</span>
+          <h1 className="dp-hab-title">{pageTitle}</h1>
+          <p className="dp-hab-sub">{pageSub}</p>
+        </div>
+        {onBack ? (
+          <button type="button" className="dp-hab-top-link" onClick={onBack}>
+            {t('habits.backToHabits')}
+          </button>
+        ) : null}
+      </header>
+
+      <section className="dp-hab-beat-card" aria-label={habitName}>
+        <div className="dp-hab-beat-head">
+          <div className="dp-hab-beat-head-copy">
+            <h2 className="dp-hab-card-heading" dir="auto">{habitName}</h2>
+            {metaText ? <p className="dp-hab-card-meta" dir="auto">{metaText}</p> : null}
+          </div>
+          {isSmallest ? (
+            <span className="dp-hab-pill">{t('habits.smallestBadge')}</span>
+          ) : null}
+        </div>
+
+        <div className="dp-hab-beats-stack">
+          <div className={`dp-hab-beat-row${activeBeat === 'before' ? ' dp-hab-beat-row--active' : ''}`}>
+            <div className="dp-hab-beat-copy">
+              <span className="dp-hab-beat-kicker">{t('habits.beatBefore')}</span>
+              <p className="dp-hab-beat-text" dir="auto">{beforeText}</p>
+            </div>
+          </div>
+
+          <div className={`dp-hab-beat-row${activeBeat === 'doing' ? ' dp-hab-beat-row--active' : ''}`}>
+            <div className="dp-hab-beat-copy">
+              <span className="dp-hab-beat-kicker">{t('habits.beatDoing')}</span>
+              <p className="dp-hab-beat-text" dir="auto">{doingText}</p>
+            </div>
+            {isDoing && timerText ? (
+              <span className="dp-hab-timer-pill">{isolateLtr(timerText)}</span>
+            ) : null}
+          </div>
+
+          <div className={`dp-hab-beat-row${activeBeat === 'after' ? ' dp-hab-beat-row--active' : ''}`}>
+            <div className="dp-hab-beat-copy">
+              <span className="dp-hab-beat-kicker">{t('habits.beatAfter')}</span>
+              <p className="dp-hab-beat-text" dir="auto">{afterText}</p>
+            </div>
+          </div>
+        </div>
+
+        {isSmallest ? (
+          <p className="dp-hab-smallest-note">{t('habits.smallestEarnNote')}</p>
+        ) : null}
+
+        {isAfter ? (
+          <>
+            <div className="dp-hab-field">
+              <label className="dp-hab-label" htmlFor="dp-hab-feel">
+                {t('habits.howDidItFeel')}
+              </label>
+              <input
+                id="dp-hab-feel"
+                type="text"
+                className="dp-hab-input"
+                value={feelValue}
+                placeholder={t('habits.howDidItFeelPlaceholder')}
+                onChange={(e) => onFeelChange && onFeelChange(e.target.value)}
+              />
+            </div>
+
+            <div className="dp-hab-beat-actions">
+              <button
+                type="button"
+                className="dp-hab-btn-primary"
+                onClick={onPrimaryAction}
+              >
+                {t('habits.keepWordsBtn')}
+              </button>
+              <p className="dp-hab-foot-note">{t('habits.keepWordsHint')}</p>
+            </div>
+          </>
+        ) : (
+          <div className="dp-hab-beat-actions">
+            <button
+              type="button"
+              className="dp-hab-btn-primary"
+              onClick={onPrimaryAction}
+            >
+              {isCue ? t('habits.startTwoMinBtn') : t('habits.doneBtn')}
+            </button>
+            <button
+              type="button"
+              className="dp-hab-btn-ghost"
+              onClick={onSecondaryAction}
+            >
+              {isDoing ? t('habits.stopTimerBtn') : t('habits.notNowBtn')}
+            </button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+const PERIOD_PLAN_OPTIONS = [
+  { id: 'same_cue', labelKey: 'habits.optSameCue' },
+  { id: 'smaller_version', labelKey: 'habits.optSmallerVersion' },
+  { id: 'pause_habit', labelKey: 'habits.optPauseHabit' },
+  { id: 'move_cue', labelKey: 'habits.optMoveCue' },
+];
+
+/**
+ * 96-period-end-b — End-of-period gentle review and single-change plan selector.
+ */
+export function HabitPeriodEndSurface({
+  doneCount = 3,
+  targetCount = 5,
+  habitSummary = '',
+  selectedOption = 'smaller_version',
+  onSelectOption,
+  onSavePlan,
+  onBack,
+  t,
+  dir,
+}) {
+  return (
+    <div className="dp-hab-page" dir={dir} data-screen="96-period-end">
+      <header className="dp-hab-header">
+        <div className="dp-hab-header-copy">
+          <span className="dp-hab-kicker">{t('habits.kicker')}</span>
+          <h1 className="dp-hab-title">{t('habits.periodEndTitle')}</h1>
+          <p className="dp-hab-sub">{t('habits.periodEndSub')}</p>
+        </div>
+        {onBack ? (
+          <button type="button" className="dp-hab-top-link" onClick={onBack}>
+            {t('habits.backToHabits')}
+          </button>
+        ) : null}
+      </header>
+
+      <section className="dp-hab-beat-card" aria-label={t('habits.periodEndTitle')}>
+        <div className="dp-hab-period-summary">
+          <span className="dp-hab-label">{t('habits.weekEnded')}</span>
+          <h2 className="dp-hab-period-count">
+            {t('habits.periodCountOf', { done: doneCount, target: targetCount })}
+          </h2>
+          {habitSummary ? (
+            <p className="dp-hab-card-meta" dir="auto">{habitSummary}</p>
+          ) : null}
+          <p className="dp-hab-period-reassure">{t('habits.shortWeekNote')}</p>
+        </div>
+
+        <div className="dp-hab-hairline" />
+
+        <div className="dp-hab-field">
+          <span className="dp-hab-label">{t('habits.whatChangesNext')}</span>
+          <div className="dp-hab-plan-list" role="radiogroup" aria-label={t('habits.whatChangesNext')}>
+            {PERIOD_PLAN_OPTIONS.map((opt) => {
+              const selected = selectedOption === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`dp-hab-plan-opt${selected ? ' is-selected' : ''}`}
+                  onClick={() => onSelectOption && onSelectOption(opt.id)}
+                >
+                  <span className="dp-hab-plan-radio" aria-hidden="true">
+                    {selected ? <span className="dp-hab-plan-radio-dot" /> : null}
+                  </span>
+                  <span>{t(opt.labelKey)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="dp-hab-beat-actions">
+          <button
+            type="button"
+            className="dp-hab-btn-primary"
+            onClick={onSavePlan}
+          >
+            {t('habits.savePlanBtn')}
+          </button>
+          <p className="dp-hab-foot-note">{t('habits.savePlanHint')}</p>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/**
  * Lightweight client-only one-sentence parser for live habit creation (Rule 4: no backend call).
  */
 function parseHabitSentence(raw) {
@@ -340,7 +583,11 @@ function parseHabitSentence(raw) {
  */
 export default function HabitsView() {
   const { t, direction } = useLanguage();
-  const [mode, setMode] = useState('list'); // 'list' | 'new'
+  const [mode, setMode] = useState('list'); // 'list' | 'new' | 'beat' | 'period_end'
+  const [activeHabitId, setActiveHabitId] = useState(null);
+  const [beatStage, setBeatStage] = useState('cue'); // 'cue' | 'doing' | 'after' | 'smallest'
+  const [feelNote, setFeelNote] = useState('');
+  const [periodOption, setPeriodOption] = useState('smaller_version');
   const [habits, setHabits] = useState(() => {
     try {
       const saved = localStorage.getItem(LOCAL_HABITS_KEY);
@@ -465,6 +712,81 @@ export default function HabitsView() {
     );
   }
 
+  const activeHabit = habits.find((h) => h.id === activeHabitId) || null;
+
+  if (mode === 'beat' && activeHabit) {
+    return (
+      <HabitBeatSurface
+        variant={beatStage}
+        habitName={activeHabit.name}
+        metaText={activeHabit.cadence || activeHabit.quote || ''}
+        beforeText={activeHabit.cue || t('habits.placeholderCue')}
+        doingText={activeHabit.quote || activeHabit.name}
+        afterText={t('habits.howDidItFeelPlaceholder')}
+        timerText="2:00"
+        feelValue={feelNote}
+        onFeelChange={setFeelNote}
+        onPrimaryAction={() => {
+          if (beatStage === 'cue') {
+            setBeatStage('doing');
+          } else if (beatStage === 'doing' || beatStage === 'smallest') {
+            setBeatStage('after');
+          } else {
+            const next = habits.map((h) =>
+              h.id === activeHabit.id
+                ? {
+                    ...h,
+                    doneCount: (h.doneCount || 0) + 1,
+                    state: 'done_today',
+                    last14: [...(h.last14 || Array(14).fill(false)).slice(1), true],
+                    lastFeel: feelNote.trim(),
+                  }
+                : h
+            );
+            persistHabits(next);
+            setFeelNote('');
+            setMode('list');
+          }
+        }}
+        onSecondaryAction={() => setMode('list')}
+        onBack={() => setMode('list')}
+        t={t}
+        dir={direction}
+      />
+    );
+  }
+
+  if (mode === 'period_end' && activeHabit) {
+    return (
+      <HabitPeriodEndSurface
+        doneCount={activeHabit.doneCount ?? 0}
+        targetCount={activeHabit.targetCount ?? 5}
+        habitSummary={activeHabit.cadence ? `${activeHabit.name}, ${activeHabit.cadence}` : activeHabit.name}
+        selectedOption={periodOption}
+        onSelectOption={setPeriodOption}
+        onSavePlan={() => {
+          const next = habits.map((h) =>
+            h.id === activeHabit.id
+              ? {
+                  ...h,
+                  state: periodOption === 'pause_habit'
+                    ? 'paused'
+                    : periodOption === 'smaller_version'
+                      ? 'smallest'
+                      : 'not_yet',
+                }
+              : h
+          );
+          persistHabits(next);
+          setMode('list');
+        }}
+        onBack={() => setMode('list')}
+        t={t}
+        dir={direction}
+      />
+    );
+  }
+
   return (
     <HabitsListSurface
       habits={habits}
@@ -472,7 +794,17 @@ export default function HabitsView() {
         resetForm();
         setMode('new');
       }}
-      onSelectHabit={() => {}}
+      onSelectHabit={(habit) => {
+        setActiveHabitId(habit.id);
+        if (habit.state === 'period_ended') {
+          setPeriodOption('smaller_version');
+          setMode('period_end');
+        } else {
+          setBeatStage(habit.state === 'smallest' ? 'smallest' : 'cue');
+          setFeelNote('');
+          setMode('beat');
+        }
+      }}
       t={t}
       dir={direction}
     />
