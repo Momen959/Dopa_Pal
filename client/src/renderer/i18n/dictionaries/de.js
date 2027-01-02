@@ -1336,4 +1336,21 @@ export default {
   'calendar.moveThatBlock': 'Den anderen bewegen',
   'calendar.notNow': 'Nicht jetzt',
   'calendar.inspectOverlap': 'Überschneidung prüfen',
+
+  // Flow 8 Phase 3 Run 12a (13-audio-lab screens 101-103)
+  'audioLab.mixerTitle': 'Der Mixer',
+  'audioLab.kickerNothingOwned': 'Audio-Labor · nichts im Besitz',
+  'audioLab.kickerSlot': 'Audio-Labor · ein Platz',
+  'audioLab.subOneOwned': 'Ein einzelner Klang reicht zum Mischen nicht, und die Seite sagt es vor dem Klick.',
+  'audioLab.subTimed': 'Eine zeitgesteuerte Schleife endet von selbst und nennt die Zeit.',
+  'audioLab.subLimit': 'Alle fünf Plätze sind voll, daher bietet der Mixer keinen sechsten an.',
+  'audioLab.subEmpty': 'Noch nichts im Besitz — die Seite erklärt den ersten Schritt statt eines leeren Rasters.',
+  'audioLab.pickerTitle': 'Einen Platz füllen',
+  'audioLab.pickerSub': 'Die Auswahl öffnet unter dem Platz, damit der Mixer auf der Seite bleibt.',
+  'audioLab.nothingPlaying': 'Gerade läuft nichts.',
+  'audioLab.playsUntilStop': 'Läuft, bis du es stoppst.',
+  'audioLab.minutesUnit': 'Minuten',
+  'audioLab.fiveSlotsLimit': 'Fünf Klänge sind ein Mix, und dieser hat fünf.',
+  'audioLab.slotIsEmpty': 'Platz {label} ist leer.',
+  'audioLab.pickerEmptyHint': 'Besitze einen Klang im Audio-Labor, dann erscheint er hier.',
 };

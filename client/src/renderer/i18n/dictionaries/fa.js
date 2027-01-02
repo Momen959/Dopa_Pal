@@ -1337,4 +1337,21 @@ export default {
   'calendar.moveThatBlock': 'بلوک دیگر را جابه‌جا کن',
   'calendar.notNow': 'الان نه',
   'calendar.inspectOverlap': 'بررسی تداخل',
+
+  // Flow 8 Phase 3 Run 12a (13-audio-lab screens 101-103)
+  'audioLab.mixerTitle': 'میکسر صدا',
+  'audioLab.kickerNothingOwned': 'آزمایشگاه صدا · بدون صدای فعال',
+  'audioLab.kickerSlot': 'آزمایشگاه صدا · یک جایگاه',
+  'audioLab.subOneOwned': 'یک صدا برای ترکیب کافی نیست و صفحه پیش از لمس این را می‌گوید.',
+  'audioLab.subTimed': 'حلقه زمان‌دار خودش متوقف می‌شود و صفحه زمانش را می‌گوید.',
+  'audioLab.subLimit': 'هر 5 جایگاه پر است، پس میکسر جایگاه ششم پیشنهاد نمی‌دهد.',
+  'audioLab.subEmpty': 'هنوز صدایی نداری؛ صفحه به‌جای جدول خالی می‌گوید چطور اولی را بگیری.',
+  'audioLab.pickerTitle': 'پر کردن یک جایگاه',
+  'audioLab.pickerSub': 'انتخابگر زیر همان جایگاه باز می‌شود تا میکسر از صفحه خارج نشود.',
+  'audioLab.nothingPlaying': 'چیزی پخش نمی‌شود.',
+  'audioLab.playsUntilStop': 'تا وقتی متوقفش نکنی پخش می‌شود.',
+  'audioLab.minutesUnit': 'دقیقه',
+  'audioLab.fiveSlotsLimit': '5 صدا یک ترکیب کامل است و این ترکیب هر 5 تا را دارد.',
+  'audioLab.slotIsEmpty': 'جایگاه {label} خالی است.',
+  'audioLab.pickerEmptyHint': 'در آزمایشگاه صدا یک صدا داشته باش تا اینجا نمایش داده شود.',
 };

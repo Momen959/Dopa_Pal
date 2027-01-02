@@ -1337,4 +1337,21 @@ export default {
   'calendar.moveThatBlock': 'उस ब्लॉक को खिसकाएँ',
   'calendar.notNow': 'अभी नहीं',
   'calendar.inspectOverlap': 'टकराव देखें',
+
+  // Flow 8 Phase 3 Run 12a (13-audio-lab screens 101-103)
+  'audioLab.mixerTitle': 'मिक्सर',
+  'audioLab.kickerNothingOwned': 'ऑडियो लैब · कोई ध्वनि नहीं',
+  'audioLab.kickerSlot': 'ऑडियो लैब · एक स्लॉट',
+  'audioLab.subOneOwned': 'मिक्स करने के लिए एक ध्वनि काफ़ी नहीं है, और पेज टैप से पहले यह बताता है।',
+  'audioLab.subTimed': 'समयबद्ध लूप अपने आप बंद होता है, और पेज बताता है कब।',
+  'audioLab.subLimit': 'सभी पाँच स्लॉट भरे हैं, इसलिए मिक्सर छठा नहीं दिखाता।',
+  'audioLab.subEmpty': 'अभी कोई ध्वनि नहीं है, इसलिए खाली ग्रिड के बजाय पहली ध्वनि पाने का तरीका दिखता है।',
+  'audioLab.pickerTitle': 'स्लॉट भरना',
+  'audioLab.pickerSub': 'चयनकर्ता स्लॉट के नीचे खुलता है ताकि मिक्सर पेज पर बना रहे।',
+  'audioLab.nothingPlaying': 'कुछ भी नहीं बज रहा है।',
+  'audioLab.playsUntilStop': 'जब तक आप न रोकें, बजता रहता है।',
+  'audioLab.minutesUnit': 'मिनट',
+  'audioLab.fiveSlotsLimit': 'पाँच ध्वनियाँ एक मिक्स बनाती हैं, और इसमें पाँचों हैं।',
+  'audioLab.slotIsEmpty': 'स्लॉट {label} खाली है।',
+  'audioLab.pickerEmptyHint': 'ऑडियो लैब में कोई ध्वनि अनलॉक करें और वह यहाँ दिखेगी।',
 };

@@ -1381,4 +1381,21 @@ export default {
   'calendar.moveThatBlock': 'حرّك التاني',
   'calendar.notNow': 'مش دلوقتي',
   'calendar.inspectOverlap': 'شوف التداخل',
+
+  // Flow 8 Phase 3 Run 12a (13-audio-lab screens 101-103)
+  'audioLab.mixerTitle': 'الخلاط الصوتي',
+  'audioLab.kickerNothingOwned': 'معمل الصوت · مفيش أصوات مملوكة',
+  'audioLab.kickerSlot': 'معمل الصوت · خانة',
+  'audioLab.subOneOwned': 'صوت واحد بس مش كفاية عشان تخلط، والصفحة بتقولك كده قبل ما تدوس.',
+  'audioLab.subTimed': 'التكرار بوقت بيقف لوحده، والصفحة بتقولك إمتى.',
+  'audioLab.subLimit': 'الـ 5 خانات كلهم اتملوا، فالخلاط بيوقف عرض خانة سادسة.',
+  'audioLab.subEmpty': 'لسه معندكش أصوات، فالصفحة بتقولك تجيب أول صوت إزاي بدل شبكة فاضية.',
+  'audioLab.pickerTitle': 'اختيار صوت لخانة',
+  'audioLab.pickerSub': 'قائمة الاختيار بتفتح تحت الخانة عشان الخلاط يفضل قدامك.',
+  'audioLab.nothingPlaying': 'مفيش حاجة شغالة دلوقتي.',
+  'audioLab.playsUntilStop': 'بيفضل شغال لحد ما توقفه.',
+  'audioLab.minutesUnit': 'دقيقة',
+  'audioLab.fiveSlotsLimit': '5 أصوات هم مزيج واحد، وده فيه الـ 5 كاملين.',
+  'audioLab.slotIsEmpty': 'الخانة {label} فاضية.',
+  'audioLab.pickerEmptyHint': 'امتلك صوت في معمل الصوت وهيظهرلك هنا.',
 };

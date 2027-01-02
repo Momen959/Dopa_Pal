@@ -1352,4 +1352,21 @@ export default {
   'calendar.moveThatBlock': 'Move that block',
   'calendar.notNow': 'Not now',
   'calendar.inspectOverlap': 'Check overlap',
+
+  // Flow 8 Phase 3 Run 12a (13-audio-lab screens 101-103)
+  'audioLab.mixerTitle': 'The mixer',
+  'audioLab.kickerNothingOwned': 'Audio Lab · nothing owned',
+  'audioLab.kickerSlot': 'Audio Lab · a slot',
+  'audioLab.subOneOwned': 'One sound owned is not enough to mix, and the page says so before the tap.',
+  'audioLab.subTimed': 'A timed loop ends by itself, and the page says when.',
+  'audioLab.subLimit': 'All five slots are full, so the mixer stops offering a sixth.',
+  'audioLab.subEmpty': 'Nothing owned yet, so the page says how to get a first sound instead of showing an empty grid.',
+  'audioLab.pickerTitle': 'Filling a slot',
+  'audioLab.pickerSub': 'The picker sits under the slot it fills, so the mixer never leaves the page.',
+  'audioLab.nothingPlaying': 'Nothing is playing.',
+  'audioLab.playsUntilStop': 'It plays until you stop it.',
+  'audioLab.minutesUnit': 'minutes',
+  'audioLab.fiveSlotsLimit': 'Five sounds is one mix, and this one has five.',
+  'audioLab.slotIsEmpty': 'Slot {label} is empty.',
+  'audioLab.pickerEmptyHint': 'Own a sound in the Audio Lab and it appears here.',
 };

@@ -1330,4 +1330,21 @@ export default {
   'calendar.moveThatBlock': 'Diğer bloğu taşı',
   'calendar.notNow': 'Şimdi değil',
   'calendar.inspectOverlap': 'Çakışmayı incele',
+
+  // Flow 8 Phase 3 Run 12a (13-audio-lab screens 101-103)
+  'audioLab.mixerTitle': 'Mikser',
+  'audioLab.kickerNothingOwned': 'Ses Laboratuvarı · henüz ses yok',
+  'audioLab.kickerSlot': 'Ses Laboratuvarı · bir yuva',
+  'audioLab.subOneOwned': 'Tek ses karıştırmak için yetmez ve sayfa dokunmadan önce bunu söyler.',
+  'audioLab.subTimed': 'Zamanlı döngü kendiliğinden durur ve sayfa ne zaman olduğunu söyler.',
+  'audioLab.subLimit': 'Beş yuva da dolu; mikser altıncıyı önermez.',
+  'audioLab.subEmpty': 'Henüz sahip olunan ses yok; boş ızgara yerine ilk sesi nasıl alacağını gösterir.',
+  'audioLab.pickerTitle': 'Bir yuvayı doldurma',
+  'audioLab.pickerSub': 'Seçici yuvanın altında açılır, böylece mikser ekrandan ayrılmaz.',
+  'audioLab.nothingPlaying': 'Şu an bir şey çalmıyor.',
+  'audioLab.playsUntilStop': 'Sen durdurana kadar çalar.',
+  'audioLab.minutesUnit': 'dakika',
+  'audioLab.fiveSlotsLimit': 'Beş ses tek bir karışımdır ve bunda beş ses var.',
+  'audioLab.slotIsEmpty': 'Yuva {label} boş.',
+  'audioLab.pickerEmptyHint': 'Ses Laboratuvarında bir sese sahip olunca burada görünür.',
 };

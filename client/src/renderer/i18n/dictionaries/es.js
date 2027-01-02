@@ -1336,4 +1336,21 @@ export default {
   'calendar.moveThatBlock': 'Mover aquel bloque',
   'calendar.notNow': 'Ahora no',
   'calendar.inspectOverlap': 'Ver solapamiento',
+
+  // Flow 8 Phase 3 Run 12a (13-audio-lab screens 101-103)
+  'audioLab.mixerTitle': 'El mezclador',
+  'audioLab.kickerNothingOwned': 'Laboratorio de audio · sin sonidos',
+  'audioLab.kickerSlot': 'Laboratorio de audio · una ranura',
+  'audioLab.subOneOwned': 'Un solo sonido no basta para mezclar, y la página lo dice antes de tocar.',
+  'audioLab.subTimed': 'Un bucle con tiempo se detiene solo, y la página indica cuándo.',
+  'audioLab.subLimit': 'Las cinco ranuras están llenas, así que el mezclador no ofrece una sexta.',
+  'audioLab.subEmpty': 'Aún no tienes sonidos; la página explica cómo conseguir el primero en vez de mostrar una rejilla vacía.',
+  'audioLab.pickerTitle': 'Rellenar una ranura',
+  'audioLab.pickerSub': 'El selector se abre bajo la ranura para que el mezclador no salga de la página.',
+  'audioLab.nothingPlaying': 'No suena nada.',
+  'audioLab.playsUntilStop': 'Suena hasta que lo detengas.',
+  'audioLab.minutesUnit': 'minutos',
+  'audioLab.fiveSlotsLimit': 'Cinco sonidos forman una mezcla, y esta ya tiene cinco.',
+  'audioLab.slotIsEmpty': 'La ranura {label} está vacía.',
+  'audioLab.pickerEmptyHint': 'Consigue un sonido en el Laboratorio de audio y aparecerá aquí.',
 };

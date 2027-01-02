@@ -1330,4 +1330,21 @@ export default {
   'calendar.moveThatBlock': '移动另一个时间块',
   'calendar.notNow': '暂时不用',
   'calendar.inspectOverlap': '查看冲突',
+
+  // Flow 8 Phase 3 Run 12a (13-audio-lab screens 101-103)
+  'audioLab.mixerTitle': '混音台',
+  'audioLab.kickerNothingOwned': '音频实验室 · 尚未拥有声音',
+  'audioLab.kickerSlot': '音频实验室 · 槽位',
+  'audioLab.subOneOwned': '只有一个声音不足以混音，页面会在点击前说明。',
+  'audioLab.subTimed': '定时循环会自动停止，页面会说明何时结束。',
+  'audioLab.subLimit': '五个槽位都已填满，混音台不再提供第六个。',
+  'audioLab.subEmpty': '还没有已拥有的声音，页面会说明如何获取第一个，而不显示空网格。',
+  'audioLab.pickerTitle': '填入一个槽位',
+  'audioLab.pickerSub': '选择器就在槽位下方展开，混音台始终留在当前页面。',
+  'audioLab.nothingPlaying': '当前没有播放任何声音。',
+  'audioLab.playsUntilStop': '会持续播放，直到你停止。',
+  'audioLab.minutesUnit': '分钟',
+  'audioLab.fiveSlotsLimit': '五个声音组成一个混音，这个混音已经满五个。',
+  'audioLab.slotIsEmpty': '槽位 {label} 为空。',
+  'audioLab.pickerEmptyHint': '在音频实验室中拥有声音后，它会出现在这里。',
 };

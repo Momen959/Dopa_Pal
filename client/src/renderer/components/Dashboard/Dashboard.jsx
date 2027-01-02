@@ -22,6 +22,7 @@ import CounterView from '../Counter/CounterView';
 import VaultView from '../Vault/VaultView';
 import HabitsView from '../Habits/HabitsView';
 import CalendarView from '../Calendar/CalendarView';
+import AudioLabView from '../AudioLab/AudioLabView';
 import SettingsView from '../Settings/SettingsView';
 import TasksView from '../Tasks/TasksView';
 import AppRail from '../Shell/AppRail';
@@ -2688,297 +2689,39 @@ export default function Dashboard() {
           )}
 
           {tab === 'audio-lab' && (
-            <div className="d-section fade-in" style={{ gap: '20px' }}>
-              <div className="d-section-header" style={{ paddingBottom: '12px', borderBottom: '1px solid var(--border)' }}>
-                <div>
-                  <h1 className="d-h1" style={{ margin: 0 }}>{t('audioLab.title')}</h1>
-                  <p className="d-sub">{t('audioLab.subtitle')}</p>
-                </div>
-              </div>
-
-              <div className="audio-lab-top-grid">
-                <div className="audio-lab-panel">
-                  <div>
-                    <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.4px', color: 'var(--text3)', marginBottom: '8px' }}>{t('audioLab.currentSound')}</div>
-                    <strong style={{ fontSize: '16px', color: 'var(--accent)' }}>
-                      {activeMusic === 'none'
-                        ? t('common.none')
-                        : activeMusic === 'music-brown-noise'
-                          ? t('audioLab.sound.brownNoise')
-                          : activeMusic === 'music-lofi'
-                            ? t('audioLab.sound.lofi')
-                            : activeMusic === 'music-rain'
-                              ? t('audioLab.sound.rain')
-                              : (SHOP_ITEMS.find(item => item.id === activeMusic)?.name || activeMusic)}
-                    </strong>
-                  </div>
-                  <button
-                    className="d-btn d-btn--secondary"
-                    onClick={() => { setActiveMusic('none'); localStorage.setItem('dopapal_active_music_v1', 'none'); }}
-                    style={{ alignSelf: 'flex-start' }}
-                  >
-                    {t('audioLab.stopAudio')}
-                  </button>
-                </div>
-
-                <div className="audio-lab-panel">
-                  <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.4px', color: 'var(--text3)', marginBottom: '12px' }}>{t('audioLab.playbackMode')}</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                    {[
-                      { id: 'Forever', label: t('audioLab.modeForever') },
-                      { id: 'Timed loop', label: t('audioLab.modeTimed') },
-                    ].map(modeOpt => (
-                      <button
-                        key={modeOpt.id}
-                        className={`d-pill${audioMode === modeOpt.id ? ' active' : ''}`}
-                        onClick={() => {
-                          setAudioMode(modeOpt.id);
-                          localStorage.setItem('dopapal_audio_mode_v1', modeOpt.id);
-                        }}
-                        type="button"
-                        style={{ padding: '10px 12px' }}
-                      >
-                        {modeOpt.label}
-                      </button>
-                    ))}
-                  </div>
-                  {audioMode === 'Timed loop' && (
-                    <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                      <label style={{ fontSize: '12px', color: 'var(--text3)', minWidth: 120, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {t('audioLab.durationMinutes')}
-                        <input
-                          type="number"
-                          min="1"
-                          value={audioLoopDuration}
-                          onChange={e => {
-                            const next = Math.max(1, parseInt(e.target.value, 10) || 1);
-                            setAudioLoopDuration(next);
-                            localStorage.setItem('dopapal_audio_loop_duration_v1', next);
-                          }}
-                          style={{ width: '72px', padding: '8px 10px', borderRadius: '10px', border: `1px solid ${overlayColor(0.18)}`, background: 'var(--surface)', color: 'var(--text)' }}
-                        />
-                      </label>
-                      <span style={{ color: 'var(--text3)', fontSize: '12px' }}>
-                        {t('audioLab.willStopAfter', { duration: tp('plural.minutes', audioLoopDuration) })}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-
-                <div>
-                  <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.4px', color: 'var(--text3)', marginBottom: '12px' }}>{t('audioLab.volume')}</div>
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={audioVolume}
-                    onChange={e => {
-                      const vol = parseFloat(e.target.value);
-                      setAudioVolume(vol);
-                      localStorage.setItem('dopapal_audio_volume_v1', vol);
-                    }}
-                    style={{ width: '100%', cursor: 'pointer', accentColor: 'var(--accent)' }}
-                  />
-                  <div style={{ marginTop: '8px', color: 'var(--text3)', fontSize: '12px', textAlign: 'end' }}>{Math.round(audioVolume * 100)}%</div>
-                </div>
-
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '14px', flexWrap: 'wrap' }}>
-                    <div>
-                      <div className="audio-lab-section-label">{t('audioLab.ownedSounds')}</div>
-                      <div className="audio-lab-section-note">{t('audioLab.ownedSoundsSub')}</div>
-                    </div>
-                  </div>
-
-                  <div className="audio-lab-grid">
-                    {ownedMusicItems.map(item => {
-                      const isActiveSound = activeMusic === item.id;
-                      const locName = item.id === 'music-brown-noise'
-                        ? t('audioLab.sound.brownNoise')
-                        : item.id === 'music-lofi'
-                          ? t('audioLab.sound.lofi')
-                          : item.id === 'music-rain'
-                            ? t('audioLab.sound.rain')
-                            : item.name;
-                      const locDesc = item.id === 'music-brown-noise'
-                        ? t('audioLab.sound.brownNoiseDesc')
-                        : item.id === 'music-lofi'
-                          ? t('audioLab.sound.lofiDesc')
-                          : item.id === 'music-rain'
-                            ? t('audioLab.sound.rainDesc')
-                            : item.description;
-                      return (
-                        <div
-                          key={item.id}
-                          className={`audio-lab-cartridge${isActiveSound ? ' active' : ''}`}
-                          onClick={() => handleOwnedItemSelection(item)}
-                          style={{ textAlign: 'start' }}
-                        >
-                          <div className="audio-lab-cartridge-head">
-                            <div className="audio-lab-cartridge-left">
-                              <div className="audio-lab-cartridge-icon" style={{ background: item.accent ? 'var(--color-soft-bg)' : overlayColor(0.08), color: item.accent || 'var(--accent)' }}>
-                                {isActiveSound ? <IconEqualizer size={18} /> : <IconMusic size={18} />}
-                              </div>
-                              <div className="audio-lab-cartridge-text">
-                                <div className="audio-lab-cartridge-title">{locName}</div>
-                                <div className="audio-lab-cartridge-meta">{locDesc}</div>
-                              </div>
-                            </div>
-                            <div className="audio-lab-cartridge-actions">
-                              <button
-                                type="button"
-                                className="audio-lab-cartridge-button"
-                                onClick={e => {
-                                  e.stopPropagation();
-                                  handleOwnedItemSelection(item);
-                                }}
-                                title={isActiveSound ? t('audioLab.stopAudio') : t('common.play')}
-                              >
-                                {isActiveSound ? <IconStop size={16} /> : <IconPlay size={16} />}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {ownedMusicItems.length === 0 && (
-                    <div style={{ padding: '18px', background: overlayColor(0.04), border: `1px solid ${overlayColor(0.07)}`, borderRadius: '18px', color: 'var(--text3)', textAlign: 'center' }}>
-                      {t('audioLab.unlockTwoHint')}
-                    </div>
-                  )}
-                </div>
-
-                <div className="audio-mix-builder">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '14px', flexWrap: 'wrap' }}>
-                    <div>
-                      <div className="audio-lab-section-label">{t('audioLab.mixedSounds')}</div>
-                      <div className="audio-lab-section-note">{t('audioLab.mixedSoundsSub')}</div>
-                    </div>
-                  </div>
-
-                  <div className="audio-mix-actions">
-                    <div className="audio-mix-slots">
-                      {mixBuilderSounds.map((selectedId, index) => {
-                        const filledCount = mixBuilderSounds.filter(id => id).length;
-                        return (
-                          <MixSlot
-                            key={index}
-                            index={index}
-                            selectedSoundId={selectedId}
-                            onAssign={(soundId) => assignMixSlot(index, soundId)}
-                            onClear={() => clearMixSlot(index)}
-                            onRemoveSlot={() => removeMixSlot(index)}
-                            ownedSounds={ownedMusicItems.map(item => ({
-                              ...item,
-                              name: item.id === 'music-brown-noise'
-                                ? t('audioLab.sound.brownNoise')
-                                : item.id === 'music-lofi'
-                                  ? t('audioLab.sound.lofi')
-                                  : item.id === 'music-rain'
-                                    ? t('audioLab.sound.rain')
-                                    : item.name,
-                            }))}
-                            getSlotLabel={getSlotLabel}
-                            getMusicName={getMusicName}
-                            totalFilledSlots={filledCount}
-                            totalSlots={mixBuilderSounds.length}
-                          />
-                        );
-                      })}
-
-                      <button type="button" className="audio-mix-slot-add" onClick={addMixSlot}>
-                        {t('audioLab.addAnotherSound')}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="audio-mix-builder-inputs">
-                    <input
-                      type="text"
-                      value={mixBuilderName}
-                      onChange={e => { setMixBuilderName(e.target.value.slice(0, 24)); setMixBuilderError(''); }}
-                      disabled={ownedMusicItems.length < 1}
-                      placeholder={t('audioLab.mixNamePlaceholder')}
-                      style={{ padding: '14px 16px', borderRadius: '14px', border: `1px solid ${overlayColor(0.12)}`, background: 'var(--surface)', color: 'var(--text)', width: '100%' }}
-                    />
-                    {mixBuilderError && <div style={{ color: 'var(--color-due)', fontSize: '12px' }}>{mixBuilderError}</div>}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                      <button
-                        className="d-btn d-btn--primary"
-                        onClick={saveCustomMix}
-                        disabled={ownedMusicItems.length < 1 || !mixBuilderName.trim() || mixBuilderSounds.filter(Boolean).length < 2 || customMixes.length >= 10}
-                        style={{ minWidth: '160px' }}
-                      >
-                        {t('audioLab.saveAndPlay')}
-                      </button>
-                      <div className="audio-mix-builder-note" style={{ flex: '1 1 180px' }}>
-                        {ownedMusicItems.length < 1
-                          ? t('audioLab.unlockOneHint')
-                          : t('audioLab.pickTwoHint')}
-                      </div>
-                    </div>
-                    {customMixes.length >= 10 && (
-                      <div style={{ color: 'var(--text3)', fontSize: '12px' }}>{t('audioLab.mixLimitReached')}</div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="audio-lab-grid">
-                  {customMixes.map(mix => {
-                    const isActive = activeMusic === `mix:${mix.id}`;
-                    return (
-                      <div key={mix.id} className={`audio-lab-cartridge${isActive ? ' active' : ''}`} onClick={() => handleMixToggle(mix.id)} style={{ textAlign: 'start' }}>
-                        <div className="audio-lab-cartridge-head">
-                          <div className="audio-lab-cartridge-icon">
-                            <IconEqualizer size={18} />
-                          </div>
-                          <span className={`audio-lab-chip${isActive ? ' active' : ''}`}>
-                            {isActive ? t('audioLab.playing') : t('audioLab.mixChip')}
-                          </span>
-                        </div>
-                        <div className="audio-lab-cartridge-title" dir="auto">{mix.name}</div>
-                        <div className="audio-lab-cartridge-meta">{(mix.sounds || [mix.sound_a, mix.sound_b]).filter(Boolean).map(getMusicName).join(' + ')}</div>
-                        <div className="audio-lab-cartridge-actions">
-                          <button
-                            type="button"
-                            className="audio-lab-cartridge-button"
-                            onClick={e => {
-                              e.stopPropagation();
-                              handleMixToggle(mix.id);
-                            }}
-                            title={isActive ? t('common.stop') : t('common.play')}
-                          >
-                            {isActive ? <IconStop size={16} /> : <IconPlay size={16} />}
-                          </button>
-                          {deleteConfirmId === mix.id ? (
-                            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                              <span style={{ color: 'var(--text3)', fontSize: '12px' }}>{t('audioLab.removePrompt')}</span>
-                              <button onClick={() => deleteCustomMix(mix.id)} style={{ background: 'transparent', border: 'none', color: 'var(--color-error-fg)', cursor: 'pointer', fontSize: '12px' }}>{t('common.yes')}</button>
-                              <button onClick={() => setDeleteConfirmId(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text3)', cursor: 'pointer', fontSize: '12px' }}>{t('common.no')}</button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={e => { e.stopPropagation(); setDeleteConfirmId(mix.id); }}
-                              style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text3)', padding: '8px', borderRadius: '10px', fontSize: '14px' }}
-                              title={t('common.delete')}
-                            >
-                              🗑
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+            <AudioLabView
+              activeMusic={activeMusic}
+              audioVolume={audioVolume}
+              audioMode={audioMode}
+              audioLoopDuration={audioLoopDuration}
+              ownedMusicItems={ownedMusicItems}
+              mixBuilderSounds={mixBuilderSounds}
+              mixBuilderName={mixBuilderName}
+              onStopAudio={() => {
+                setActiveMusic('none');
+                localStorage.setItem('dopapal_active_music_v1', 'none');
+              }}
+              onVolumeChange={(vol) => {
+                setAudioVolume(vol);
+                localStorage.setItem('dopapal_audio_volume_v1', vol);
+              }}
+              onModeChange={(nextMode) => {
+                setAudioMode(nextMode);
+                localStorage.setItem('dopapal_audio_mode_v1', nextMode);
+              }}
+              onLoopMinutesChange={(next) => {
+                setAudioLoopDuration(next);
+                localStorage.setItem('dopapal_audio_loop_duration_v1', next);
+              }}
+              onSelectOwnedSound={handleOwnedItemSelection}
+              onAssignMixSlot={(idx, sid) => assignMixSlot(idx, sid)}
+              onMixNameChange={(val) => {
+                setMixBuilderName(val.slice(0, 24));
+                setMixBuilderError('');
+              }}
+              onSaveCustomMix={saveCustomMix}
+              getMusicName={getMusicName}
+            />
           )}
 
           {tab === 'shop' && (

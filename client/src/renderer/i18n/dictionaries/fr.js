@@ -1337,4 +1337,21 @@ export default {
   'calendar.moveThatBlock': 'Déplacer l’autre bloc',
   'calendar.notNow': 'Pas maintenant',
   'calendar.inspectOverlap': 'Voir le conflit',
+
+  // Flow 8 Phase 3 Run 12a (13-audio-lab screens 101-103)
+  'audioLab.mixerTitle': 'Le mixeur',
+  'audioLab.kickerNothingOwned': 'Labo audio · aucun son',
+  'audioLab.kickerSlot': 'Labo audio · un emplacement',
+  'audioLab.subOneOwned': 'Un seul son ne suffit pas pour mixer, et la page l’indique avant le clic.',
+  'audioLab.subTimed': 'Une boucle minutée s’arrête d’elle-même, et la page dit quand.',
+  'audioLab.subLimit': 'Les cinq emplacements sont pleins : le mixeur n’en propose pas un sixième.',
+  'audioLab.subEmpty': 'Aucun son possédé pour l’instant : la page indique comment en obtenir un premier.',
+  'audioLab.pickerTitle': 'Remplir un emplacement',
+  'audioLab.pickerSub': 'Le sélecteur s’ouvre sous l’emplacement pour garder le mixeur à l’écran.',
+  'audioLab.nothingPlaying': 'Rien n’est en lecture.',
+  'audioLab.playsUntilStop': 'Continue jusqu’à votre arrêt.',
+  'audioLab.minutesUnit': 'minutes',
+  'audioLab.fiveSlotsLimit': 'Cinq sons font un mix, et celui-ci en a cinq.',
+  'audioLab.slotIsEmpty': 'L’emplacement {label} est vide.',
+  'audioLab.pickerEmptyHint': 'Possédez un son dans le Labo audio et il apparaîtra ici.',
 };

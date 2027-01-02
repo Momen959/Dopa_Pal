@@ -1,0 +1,682 @@
+/* ==========================================================================
+   DopaPal Audio Lab — Interface System v1.1 (Purple & White)
+   Flow 8 Phase 3 Run 12a (13-audio-lab: 101-audio-lab-{b,one,timed,limit},
+   102-audio-lab-empty-b, 103-audio-lab-picker-b) & shared picker for 12b.
+   STRICT TOKEN DISCIPLINE: ZERO hex literals, ZERO non-var font families,
+   ZERO raw pixel radii, ZERO SVG turbulence filters.
+   ========================================================================== */
+
+.dp-al-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: calc(784px + var(--content-pad-inline-start) + var(--content-pad-inline-end));
+  box-sizing: border-box;
+  padding-block-start: var(--content-pad-top);
+  padding-inline-start: var(--content-pad-inline-start);
+  padding-inline-end: var(--content-pad-inline-end);
+  padding-block-end: var(--content-pad-bottom);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* ── Header ───────────────────────────────────────────────────────────────── */
+.dp-al-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.dp-al-header-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.dp-al-kicker {
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-kicker);
+  letter-spacing: var(--tracking-kicker);
+  line-height: var(--lh-compact);
+}
+
+.dp-al-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-title);
+  font-weight: var(--weight-serif-italic);
+  font-variation-settings: var(--font-serif-settings-title);
+  line-height: var(--lh-title);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-ink);
+}
+
+.dp-al-sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-md);
+  font-style: italic;
+  font-weight: var(--weight-sans-regular);
+  line-height: var(--lh-body);
+  color: var(--color-ink-muted);
+}
+
+.dp-al-top-link {
+  margin-top: var(--space-2);
+  border: none;
+  background: transparent;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-nav);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-action);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dp-al-top-link:hover {
+  background: var(--color-hover-soft);
+}
+
+/* ── Status Strip (106 offline / resumed in 12b) ──────────────────────────── */
+.dp-al-status-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.dp-al-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-error-pill-bg);
+  color: var(--color-error-fg);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.dp-al-status-msg {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+}
+
+/* ── Top Grid: Current Sound + Playback Mode ──────────────────────────────── */
+.dp-al-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.dp-al-card {
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-skip-card);
+  padding: var(--space-4) var(--space-5);
+  box-shadow: var(--shadow-panel-lift);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dp-al-eyebrow {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.dp-al-card-sub {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-style: italic;
+  color: var(--color-ink-muted);
+  line-height: var(--lh-compact);
+}
+
+.dp-al-now-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: var(--color-soft-bg);
+  border-radius: var(--radius-soft);
+  padding: var(--space-2) var(--space-3);
+}
+
+.dp-al-now-name {
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+}
+
+.dp-al-playing-pill {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-tasks-bg);
+  color: var(--color-chip-tasks-fg);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+}
+
+.dp-al-idle-line {
+  margin: var(--space-2) 0 auto;
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+}
+
+.dp-al-volume-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.dp-al-slider {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--color-action);
+  cursor: pointer;
+}
+
+.dp-al-vol-pct {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink-muted);
+  min-width: 32px;
+  text-align: end;
+}
+
+/* ── Shared Buttons ───────────────────────────────────────────────────────── */
+.dp-al-btn-primary {
+  min-height: 34px;
+  min-width: 112px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-action);
+  background: var(--color-action);
+  color: var(--color-wordmark);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dp-al-btn-primary:hover:not(:disabled) {
+  opacity: 0.94;
+}
+
+.dp-al-btn-primary:disabled {
+  background: var(--color-soft-bg);
+  border-color: var(--color-soft-bg);
+  color: var(--color-ink-muted);
+  cursor: default;
+}
+
+.dp-al-btn-outline {
+  width: fit-content;
+  min-height: 30px;
+  min-width: 96px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-card-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dp-al-btn-outline:hover:not(:disabled) {
+  background: var(--color-hover-soft);
+}
+
+.dp-al-btn-outline:disabled {
+  background: var(--color-soft-bg);
+  border-color: var(--color-soft-bg);
+  color: var(--color-ink-muted);
+  cursor: default;
+}
+
+.dp-al-mode-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.dp-al-mode-pill {
+  min-height: 30px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-card-edge);
+  background: var(--color-card-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dp-al-mode-pill.is-active {
+  background: var(--color-action);
+  border-color: var(--color-action);
+  color: var(--color-wordmark);
+}
+
+.dp-al-timed-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.dp-al-minutes-input {
+  width: 58px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-nav);
+  border: 1px solid var(--color-soft-bg);
+  background: var(--color-soft-bg);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+  text-align: start;
+  outline: none;
+}
+
+.dp-al-minutes-input:focus {
+  border-color: var(--color-action);
+}
+
+.dp-al-minutes-unit {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink-muted);
+}
+
+.dp-al-btn-primary:focus-visible,
+.dp-al-btn-outline:focus-visible,
+.dp-al-mode-pill:focus-visible,
+.dp-al-sound-tile:focus-visible,
+.dp-al-slot:focus-visible,
+.dp-al-picker-option:focus-visible,
+.dp-al-text-link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* ── Owned Sounds Grid ────────────────────────────────────────────────────── */
+.dp-al-owned-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.dp-al-owned-grid--one {
+  grid-template-columns: 1fr;
+}
+
+.dp-al-owned-grid--five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.dp-al-sound-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  text-align: start;
+  background: var(--color-soft-bg);
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.dp-al-sound-tile:hover:not(:disabled) {
+  border-color: var(--color-action);
+}
+
+.dp-al-sound-tile:disabled {
+  cursor: default;
+}
+
+.dp-al-sound-tile--compact {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.dp-al-sound-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dp-al-sound-icon {
+  color: var(--color-action);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dp-al-sound-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dp-al-sound-name {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+  line-height: var(--lh-compact);
+  overflow-wrap: anywhere;
+}
+
+.dp-al-sound-desc {
+  font-size: var(--text-xs);
+  font-style: italic;
+  color: var(--color-ink-muted);
+  line-height: var(--lh-compact);
+}
+
+.dp-al-sound-play {
+  margin-inline-start: auto;
+  color: var(--color-action);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dp-al-sound-play.is-muted {
+  color: var(--color-ink-muted);
+}
+
+.dp-al-empty-owned-line {
+  margin: var(--space-2) 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+}
+
+/* ── Mixed Sounds 5-Slot Builder ──────────────────────────────────────────── */
+.dp-al-slots-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.dp-al-slot {
+  min-height: 68px;
+  border-radius: var(--radius-card);
+  border: 1px solid transparent;
+  background: var(--color-soft-bg);
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  cursor: pointer;
+  text-align: center;
+  color: var(--color-ink-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  min-width: 0;
+}
+
+.dp-al-slot:hover {
+  border-color: var(--color-action);
+}
+
+.dp-al-slot.is-filled {
+  background: var(--color-chip-tasks-bg);
+  border-color: var(--color-card-edge);
+  align-items: flex-start;
+  justify-content: space-between;
+  text-align: start;
+  color: var(--color-ink);
+}
+
+.dp-al-slot.is-active-slot {
+  border-color: var(--color-action);
+}
+
+.dp-al-slot-icon-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  background: var(--color-ground);
+  color: var(--color-action);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dp-al-slot-name {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+  line-height: var(--lh-compact);
+  overflow-wrap: anywhere;
+}
+
+.dp-al-mix-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.dp-al-mix-input {
+  width: 210px;
+  min-height: 34px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-nav);
+  background: var(--color-card-bg);
+  padding: 0 var(--space-3);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+  outline: none;
+}
+
+.dp-al-mix-input:focus {
+  border-color: var(--color-action);
+}
+
+.dp-al-mix-input:disabled {
+  background: var(--color-soft-bg);
+  color: var(--color-ink-muted);
+}
+
+.dp-al-text-link {
+  border: none;
+  background: transparent;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-nav);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-action);
+  cursor: pointer;
+}
+
+.dp-al-text-link:hover {
+  background: var(--color-hover-soft);
+}
+
+.dp-al-mix-hint {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-action);
+}
+
+.dp-al-mix-hint--muted {
+  color: var(--color-ink-muted);
+}
+
+/* ── 103: Unified Slot Picker Card (filled & empty states) ────────────────── */
+.dp-al-picker-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-2);
+}
+
+.dp-al-picker-card {
+  width: 100%;
+  max-width: 340px;
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-skip-card);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-deck-lift);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dp-al-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dp-al-slot-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-soft-bg);
+  color: var(--color-ink-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+}
+
+.dp-al-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.dp-al-picker-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2);
+  border-radius: var(--radius-soft);
+  border: 1.5px solid transparent;
+  background: var(--color-soft-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-sans-semibold);
+  text-align: center;
+  cursor: pointer;
+}
+
+.dp-al-picker-option:hover {
+  border-color: var(--color-action);
+}
+
+.dp-al-picker-option.is-selected {
+  background: var(--color-chip-tasks-bg);
+  border-color: var(--color-action);
+}
+
+.dp-al-picker-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-6) 0;
+}
+
+.dp-al-picker-empty-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-sans-semibold);
+  color: var(--color-ink);
+}
+
+.dp-al-picker-empty-sub {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-style: italic;
+  color: var(--color-ink-muted);
+}
+
+.dp-al-picker-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.dp-al-picker-status {
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+
+/* ── RTL Normalization (Flow 8 §2C #3 — zero synthetic oblique) ───────────── */
+[dir="rtl"] .dp-al-title,
+[dir="rtl"] .dp-al-sub,
+[dir="rtl"] .dp-al-card-sub,
+[dir="rtl"] .dp-al-sound-desc,
+[dir="rtl"] .dp-al-picker-empty-sub {
+  font-style: normal;
+  font-family: var(--font-rtl);
+}
+
+[dir="rtl"] .dp-al-play-glyph {
+  transform: scaleX(-1);
+}
+
+@media (max-width: 900px) {
+  .dp-al-top-grid,
+  .dp-al-owned-grid,
+  .dp-al-owned-grid--five,
+  .dp-al-slots-row {
+    grid-template-columns: 1fr;
+  }
+}

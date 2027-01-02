@@ -1337,4 +1337,21 @@ export default {
   'calendar.moveThatBlock': 'دوسرا بلاک منتقل کریں',
   'calendar.notNow': 'ابھی نہیں',
   'calendar.inspectOverlap': 'ٹکراؤ دیکھیں',
+
+  // Flow 8 Phase 3 Run 12a (13-audio-lab screens 101-103)
+  'audioLab.mixerTitle': 'مکسر',
+  'audioLab.kickerNothingOwned': 'آڈیو لیب · کوئی آواز نہیں',
+  'audioLab.kickerSlot': 'آڈیو لیب · ایک سلاٹ',
+  'audioLab.subOneOwned': 'ایک آواز مکس کے لیے کافی نہیں، اور صفحہ ٹیپ سے پہلے بتا دیتا ہے۔',
+  'audioLab.subTimed': 'وقتی لوپ خود رک جاتا ہے اور صفحہ وقت بتاتا ہے۔',
+  'audioLab.subLimit': 'پانچوں سلاٹ بھر چکے ہیں، اس لیے مکسر چھٹا نہیں دکھاتا۔',
+  'audioLab.subEmpty': 'ابھی کوئی آواز موجود نہیں؛ خالی گرڈ کے بجائے پہلی آواز لینے کا طریقہ دکھایا گیا ہے۔',
+  'audioLab.pickerTitle': 'سلاٹ بھرنا',
+  'audioLab.pickerSub': 'انتخاب کار سلاٹ کے نیچے کھلتا ہے تاکہ مکسر صفحے پر ہی رہے۔',
+  'audioLab.nothingPlaying': 'اس وقت کچھ نہیں چل رہا۔',
+  'audioLab.playsUntilStop': 'جب تک آپ نہ روکیں، چلتا رہتا ہے۔',
+  'audioLab.minutesUnit': 'منٹ',
+  'audioLab.fiveSlotsLimit': '5 آوازیں ایک مکس بناتی ہیں، اور اس میں پانچوں موجود ہیں۔',
+  'audioLab.slotIsEmpty': 'سلاٹ {label} خالی ہے۔',
+  'audioLab.pickerEmptyHint': 'آڈیو لیب میں کوئی آواز حاصل کریں تو وہ یہاں دکھائی دے گی۔',
 };

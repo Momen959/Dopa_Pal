@@ -1330,4 +1330,21 @@ export default {
   'calendar.moveThatBlock': 'もう一方を動かす',
   'calendar.notNow': '今はしない',
   'calendar.inspectOverlap': '重なりを確認',
+
+  // Flow 8 Phase 3 Run 12a (13-audio-lab screens 101-103)
+  'audioLab.mixerTitle': 'ミキサー',
+  'audioLab.kickerNothingOwned': 'オーディオラボ · 未所持',
+  'audioLab.kickerSlot': 'オーディオラボ · スロット',
+  'audioLab.subOneOwned': '1つだけではミックスできないため、押す前に画面が知らせます。',
+  'audioLab.subTimed': '時間指定ループは自動で止まり、その時刻をここに示します。',
+  'audioLab.subLimit': '5つのスロットがすべて埋まったため、6つ目は出しません。',
+  'audioLab.subEmpty': 'まだ音がないため、空のグリッドではなく最初の入手方法を示します。',
+  'audioLab.pickerTitle': 'スロットを埋める',
+  'audioLab.pickerSub': 'ピッカーはスロットの下に開き、ミキサーは画面に残ります。',
+  'audioLab.nothingPlaying': '再生中の音はありません。',
+  'audioLab.playsUntilStop': '停止するまで再生されます。',
+  'audioLab.minutesUnit': '分',
+  'audioLab.fiveSlotsLimit': '1つのミックスは5音までで、すでに5つ入っています。',
+  'audioLab.slotIsEmpty': 'スロット {label} は空です。',
+  'audioLab.pickerEmptyHint': 'オーディオラボで音を入手するとここに並びます。',
 };
