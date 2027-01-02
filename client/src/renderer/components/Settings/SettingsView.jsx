@@ -10,6 +10,8 @@ import {
 } from '../../i18n/localeCatalog';
 import { THEMES, ORB_MATERIALS, ORB_PALETTES, TEXT_SIZES } from '../../themes';
 import DopaPalOrb from '../Orb/DopaPalOrb';
+import SettingsShell from './SettingsShell';
+import { SettingsLoadingSurface, SettingsAccountSurface } from './SettingsAccountPane';
 
 const TONE_OPTION_KEYS = [
   { id: 'warm', titleKey: 'settings.tone.warm', descKey: 'settings.tone.warmDesc' },
@@ -60,7 +62,7 @@ export default function SettingsView({
   onAccountNameUpdated,
   onAccountDeleted,
 }) {
-  const { lang, spokenLang, changeLanguage, changeSpokenLanguage, t, tp } = useLanguage();
+  const { lang, spokenLang, changeLanguage, changeSpokenLanguage, t, tp, direction } = useLanguage();
   const [profileData, setProfileData] = useState(null);
   const [profileExportBusy, setProfileExportBusy] = useState(false);
   const {
@@ -77,9 +79,11 @@ export default function SettingsView({
     hydrateAppearance,
   } = useTheme();
 
-  const [section, setSection] = useState('general'); // general | appearance | notifications | services | storage
+  const [section, setSection] = useState('account'); // appearance | account | language | notifications | sync | privacy | keys
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [accountSaveState, setAccountSaveState] = useState('idle'); // idle | saving | saved | error
+  const [accountSaveError, setAccountSaveError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [statusError, setStatusError] = useState(false);
 
@@ -193,16 +197,26 @@ export default function SettingsView({
   };
 
   const handleSaveProfile = async (e) => {
-    e.preventDefault();
+    if (e?.preventDefault) e.preventDefault();
     const trimmed = nameInput.trim();
     if (!trimmed) {
+      setAccountSaveState('error');
+      setAccountSaveError(t('settings.saveErrorMsg'));
       flashStatus('Display name cannot be empty.', true);
       return;
     }
-    await applyPatch(
+    setAccountSaveState('saving');
+    setAccountSaveError('');
+    const updated = await applyPatch(
       { name: trimmed, wake_time_pref: wakeInput, assistant_tone: assistantTone },
       'Profile saved — applies across app & Orb.'
     );
+    if (updated) {
+      setAccountSaveState('saved');
+    } else {
+      setAccountSaveState('error');
+      setAccountSaveError(t('settings.saveErrorMsg'));
+    }
   };
 
   const handleTonePick = async (toneId) => {
@@ -439,146 +453,71 @@ export default function SettingsView({
   const storage = settingsData?.storage;
   const plannedControls = settingsData?.planned_controls || [];
 
+  if (loading && !settingsData) {
+    return (
+      <SettingsLoadingSurface
+        activeCategory={section}
+        onSelectCategory={setSection}
+        t={t}
+        dir={direction}
+      />
+    );
+  }
+
+  if (section === 'account') {
+    const formattedSessions = sessions.slice(0, 6).map((s) => ({
+      session_id: s.session_id,
+      label: s.label || 'desktop',
+      subtitle: s.last_seen_at || s.created_at || (s.active ? t('settings.sessionActive') : ''),
+      active: Boolean(s.active),
+    }));
+
+    return (
+      <SettingsAccountSurface
+        displayName={nameInput}
+        wakeTime={wakeInput}
+        saveState={accountSaveState}
+        saveErrorText={accountSaveError}
+        sessions={formattedSessions}
+        sessionBusy={sessionBusy}
+        onChangeDisplayName={(val) => {
+          setNameInput(val);
+          if (accountSaveState !== 'idle') setAccountSaveState('idle');
+        }}
+        onChangeWakeTime={(val) => {
+          setWakeInput(val);
+          if (accountSaveState !== 'idle') setAccountSaveState('idle');
+        }}
+        onSaveAccount={handleSaveProfile}
+        onRevokeSession={handleRevokeSession}
+        onSignOutAll={handleSignOutAll}
+        onSelectCategory={setSection}
+        t={t}
+        dir={direction}
+      />
+    );
+  }
+
   return (
-    <div className="dp-set-root fade-in">
-      <div className="dp-set-header">
-        <div>
-          <h1 className="dp-set-title">{t('settings.title')}</h1>
-          <p className="dp-set-subtitle">
-            {t('settings.subtitle')}
-          </p>
-        </div>
-        {statusMsg && (
+    <SettingsShell
+      screenId={`settings-${section}`}
+      activeCategory={section}
+      onSelectCategory={setSection}
+      t={t}
+      dir={direction}
+    >
+      {statusMsg ? (
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <span className={`dp-set-status-pill${statusError ? ' dp-set-status-pill--error' : ''}`}>
             {statusMsg}
           </span>
-        )}
-      </div>
+        </div>
+      ) : null}
 
-      <div className="dp-set-tabs" role="tablist" aria-label={t('settings.title')}>
-        {[
-          { id: 'general', label: t('settings.tabGeneral') },
-          { id: 'appearance', label: t('settings.tabAppearance') },
-          { id: 'notifications', label: t('settings.tabNotifications') },
-          { id: 'services', label: t('settings.tabServices') },
-          { id: 'storage', label: t('settings.tabStorage') },
-        ].map(tab => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={section === tab.id}
-            className={`dp-set-tab${section === tab.id ? ' active' : ''}`}
-            onClick={() => setSection(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {loading && !settingsData ? (
-        <div className="dp-set-card">{t('settings.loading')}</div>
-      ) : (
-        <div className="dp-set-stack">
-          {/* ── 1. ACCOUNT, PROFILE & LANGUAGE (FR-SET-03, FR-SET-05, FR-SET-09) ── */}
-          {section === 'general' && (
+      <div className="dp-set-stack">
+        {/* ── LANGUAGE, TONE & PROFILE (rebuilt in Run 13b) ── */}
+        {section === 'language' && (
             <>
-              <form className="dp-set-card" onSubmit={handleSaveProfile}>
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.accountHeading')}</h2>
-                </div>
-                <p className="dp-set-help">
-                  {t('settings.accountHelp', { email: settingsData?.email || 'default' })}
-                </p>
-                <div className="dp-set-grid-2">
-                  <label className="dp-set-field">
-                    <span className="dp-set-label">{t('settings.displayName')}</span>
-                    <input
-                      className="dp-set-input"
-                      value={nameInput}
-                      onChange={e => setNameInput(e.target.value)}
-                      placeholder={t('settings.namePlaceholder')}
-                    />
-                  </label>
-                  <label className="dp-set-field">
-                    <span className="dp-set-label">{t('settings.wakeTime')}</span>
-                    <input
-                      className="dp-set-input"
-                      type="time"
-                      value={wakeInput}
-                      onChange={e => setWakeInput(e.target.value)}
-                    />
-                  </label>
-                </div>
-                <div className="dp-set-actions">
-                  <button type="submit" className="dp-set-btn dp-set-btn--primary" disabled={saving}>
-                    {saving ? t('common.saving') : t('settings.saveAccount')}
-                  </button>
-                </div>
-              </form>
-
-              <div className="dp-set-card">
-                <div className="dp-set-card-head">
-                  <h2 className="dp-set-card-title">{t('settings.sessionsHeading')}</h2>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="dp-set-btn"
-                      disabled={sessionBusy}
-                      onClick={handleSignOut}
-                    >
-                      {t('settings.signOut')}
-                    </button>
-                    <button
-                      type="button"
-                      className="dp-set-btn"
-                      disabled={sessionBusy}
-                      onClick={handleSignOutAll}
-                    >
-                      {t('settings.signOutAll')}
-                    </button>
-                  </div>
-                </div>
-                <p className="dp-set-help">
-                  {t('settings.sessionsHelp')}
-                </p>
-                {sessions.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
-                    {sessions.slice(0, 6).map((s) => (
-                      <div
-                        key={s.session_id}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          padding: '8px 10px',
-                          borderRadius: 10,
-                          border: '1px solid var(--dp-border, rgba(29,27,24,0.12))',
-                          fontSize: '0.84rem',
-                        }}
-                      >
-                        <div>
-                          <strong>{s.label || 'desktop'}</strong>{' '}
-                          <span style={{ opacity: 0.7 }}>
-                            · {s.active ? t('settings.sessionActive') : t('settings.sessionRevoked')}
-                          </span>
-                        </div>
-                        {s.active && (
-                          <button
-                            type="button"
-                            className="dp-set-btn"
-                            disabled={sessionBusy}
-                            onClick={() => handleRevokeSession(s.session_id)}
-                          >
-                            {t('settings.revoke')}
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
                   <h2 className="dp-set-card-title">{t('settings.toneHeading')}</h2>
@@ -944,7 +883,7 @@ export default function SettingsView({
           )}
 
           {/* ── 4. CONNECTED SERVICES ── */}
-          {section === 'services' && (
+          {section === 'sync' && (
             <div className="dp-set-card">
               <div className="dp-set-card-head">
                 <h2 className="dp-set-card-title">{t('settings.servicesHeading')}</h2>
@@ -1014,7 +953,7 @@ export default function SettingsView({
           )}
 
           {/* ── 5. STORAGE, DATA TRANSPARENCY, PLANNED CONTROLS & ACCOUNT (FR-SET-01, 04, 07, 08, NFR-ENC-06) ── */}
-          {section === 'storage' && (
+          {section === 'privacy' && (
             <>
               <div className="dp-set-card">
                 <div className="dp-set-card-head">
@@ -1284,8 +1223,16 @@ export default function SettingsView({
               </div>
             </>
           )}
+
+          {section === 'keys' && (
+            <div className="dp-set-card">
+              <div className="dp-set-card-head">
+                <h2 className="dp-set-card-title">{t('settings.catKeys')}</h2>
+              </div>
+              <p className="dp-set-help">{t('settings.catKeysDesc')}</p>
+            </div>
+          )}
         </div>
-      )}
-    </div>
+    </SettingsShell>
   );
 }
